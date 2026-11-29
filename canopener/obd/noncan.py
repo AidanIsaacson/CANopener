@@ -14,7 +14,10 @@ off CAN:
   message counts (CAN has no such PIDs);
 * one PID per Mode 01 request (no multi-PID requests);
 * Mode 06 uses an older layout (test ID, component ID, value, one limit) that has nothing in common
-  with the CAN one: ``normalize`` leaves it out (the backend doesn't ask for it).
+  with the CAN one: ``normalize`` leaves it out, and ``ElmBackend.legacy_test_results`` reads it
+  separately (``obd.monitors.decode_legacy``).
+* Module addresses come in ranges: 0x10-0x17 are engine computers and 0x18-0x1F transmissions
+  (SAE J2178-1); a 2000 BMW 328i's engine answers from 0x12.
 
 ``normalize`` merges one request's messages per module and rebuilds each module's answer the way
 a CAN module would have sent it, so ``obd.decode`` and everything above it work unchanged.
@@ -31,6 +34,21 @@ KNOWN_IDS = {0x10: 0x7E8, 0x18: 0x7E9, 0x28: 0x7EA, 0x40: 0x7EB}
 ADDRESS_NAMES = {0x10: "engine", 0x11: "engine 2", 0x18: "transmission", 0x19: "transmission 2",
                  0x28: "ABS / brakes", 0x40: "body"}
 DTC_MODES = (0x43, 0x47, 0x4A)
+RANGES = ((0x10, 0x17, "engine", 0x7E8), (0x18, 0x1F, "transmission", 0x7E9))
+
+
+def address_name(address: int) -> str:
+    """'engine', 'transmission' ... for a module address, '' if it isn't a known one."""
+    if address in ADDRESS_NAMES:
+        return ADDRESS_NAMES[address]
+    return next((name for lo, hi, name, _ in RANGES if lo <= address <= hi), "")
+
+
+def known_id(address: int) -> int | None:
+    """The response ID a module at this address gets if it's free (the engine range on 0x7E8 ...)."""
+    if address in KNOWN_IDS:
+        return KNOWN_IDS[address]
+    return next((rid for lo, hi, _, rid in RANGES if lo <= address <= hi), None)
 INFO_MODE = 0x49
 
 
@@ -59,7 +77,7 @@ class IdMap:
     def response_id(self, address: int) -> int:
         if address not in self.by_address:
             used = set(self.by_address.values())
-            want = KNOWN_IDS.get(address)
+            want = known_id(address)
             if want is None or want in used:
                 spare = [i for i in range(0x7E8, 0x7F0) if i not in used and i not in KNOWN_IDS.values()]
                 want = (spare or [i for i in range(0x7E8, 0x7F0) if i not in used] or [0x7EF])[0]
@@ -73,7 +91,7 @@ class IdMap:
         a = self.address(response_id)
         if a is None:
             return ""
-        name = ADDRESS_NAMES.get(a)
+        name = address_name(a)
         return f"{name} (0x{a:02X})" if name else f"module 0x{a:02X}"
 
 

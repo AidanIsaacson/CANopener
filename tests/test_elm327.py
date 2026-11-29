@@ -197,8 +197,10 @@ def test_non_can_cars_read_like_can_ones(vehicle, protocol):
         assert c.ecu_label(ECM) == "ECM (engine (0x10))" and c.ecu_label(TCM) == "TCM (transmission (0x18))"
         assert {r.name for r in c.read_live()} >= {"Engine speed", "Vehicle speed"}
         assert c.read_readiness()[ECM].mil
-        assert c.read_test_results() == []                  # Mode 06's older layout: not asked for
-        assert "Mode 06" in conn.session.health.tx_error
+        tests = c.read_test_results()                       # Mode 06 in its older layout, read raw
+        assert [(e, t.mid, t.tid, t.passed) for e, t in tests] == [
+            (ECM, 0x01, 0x01, True), (ECM, 0x01, 0x02, True), (ECM, 0x03, 0x05, True), (ECM, 0x05, 0x09, False)]
+        assert tests[2][1].minimum == 0x20 and tests[3][1].maximum == 0x40 and tests[0][1].legacy
         assert c.clear_dtcs()[ECM] == (True, "cleared") and conn.simulator.cleared
         u = UdsClient(conn.session, timeout=0.3)
         with pytest.raises(uds.UdsError):
@@ -210,6 +212,22 @@ def test_non_can_cars_read_like_can_ones(vehicle, protocol):
     finally:
         c.close()
         conn.close()
+
+
+def test_older_mode06_layout_from_a_real_car():
+    """Replies a 2000 BMW 328i gave on ISO 9141-2 (our own capture, 2026-11-28; docs/BLUETOOTH-OBD.md)."""
+    from canopener.obd import monitors, noncan
+    support = noncan.parse_message("486B124600FFEC000001F7")
+    assert support[0] == 0x12 and monitors.legacy_supported(support[1]) == [1, 2, 3, 5, 6, 0x20]
+    lines = ["486B124606010000FFFF10", "486B124606020000001E31", "486B12460385FFFF000091"]
+    got = monitors.decode_legacy([noncan.parse_message(line)[1] for line in lines])
+    assert [(t.mid, t.tid, t.value, t.minimum, t.maximum, t.passed) for t in got] == [
+        (6, 1, 0, 0, 0xFFFF, True), (6, 2, 0, 0, 0x1E, True), (3, 5, 0xFFFF, 0, 0xFFFF, True)]
+    assert got[1].monitor == "Test 0x06 (maker's)" and got[1].test == "Component 0x02"
+    assert monitors.decode_legacy([support[1]]) == []          # a support answer isn't a result
+    ids = noncan.IdMap()                                        # its engine answers from 0x12
+    assert ids.response_id(0x12) == 0x7E8 and ids.label(0x7E8) == "engine (0x12)"
+    assert noncan.address_name(0x1A) == "transmission" and noncan.address_name(0x33) == ""
 
 
 def test_noncan_messages_become_can_answers():

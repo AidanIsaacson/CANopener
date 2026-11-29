@@ -171,9 +171,11 @@ exercise the real backend.
 * **Non-CAN cars** (J1850 PWM / VPW, ISO 9141-2, KWP2000, ATDPN 1-5): `obd/noncan.py` turns each
   request's messages (3-byte header, check byte, codes three per message with no count, Mode 09 in
   numbered 4-byte pieces) into the answer a CAN module would give, and the backend delivers it as
-  ISO-TP frames on stand-in IDs (engine 0x10 on 0x7E8, transmission 0x18 on 0x7E9;
-  `module_label()` names the real address for `ObdClient.ecu_label`). UDS and Mode 06 are refused
-  there.
+  ISO-TP frames on stand-in IDs (the engine range 0x10-0x17 on 0x7E8, transmissions 0x18-0x1F
+  on 0x7E9; `module_label()` names the real address for `ObdClient.ecu_label`). UDS is refused
+  there. Mode 06 comes in an older layout (one test per message, the maker's test numbers):
+  `legacy_test_results()` reads it outside the frame path and `obd.monitors.decode_legacy` decodes
+  it raw, so `ObdClient.read_test_results` works the same on both.
 * **J1939** (protocol A, chosen explicitly, never by the automatic search): a thread runs `ATMA`
   and feeds every frame to the session like a wired bus (`answers_only` is off); any command
   pauses it (`_paused`), so J1939 Requests and TP flow control go out raw (`ATCAF0`) in between.
@@ -451,7 +453,7 @@ these by name.
   commands we worked out ourselves can live here (with their evidence, CLAUDE.md "Provenance");
   ones from dealer tools stay in private plugins.
 * **Bluetooth OBD adapters:** check everything against a real adapter and vehicles, then
-  multi-PID requests and the non-CAN Mode 06 decoder: [BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#gaps-to-fill).
+  multi-PID requests: [BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#gaps-to-fill).
 * **Ideas from the first thin K-line machine (2026-11-13), not done yet.** That day's work is in
   [BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#thin-k-line-computers-the-deep-probe); the health watch,
   honest captures, the thin-answer warning and the simulated thin computer came out of it. Still open:
