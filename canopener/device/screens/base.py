@@ -65,6 +65,104 @@ class Screen:
 
 
 # ----------------------------------------------------------------------------
+# Buttons laid out freely (cards, tiles): the encoder steps through them
+# ----------------------------------------------------------------------------
+class Targets:
+    """For a page drawn as cards and tiles rather than a list: each frame the page ``add``s its
+    buttons in reading order; rotating the encoder (or up / down) moves the focus through them and
+    Select presses the focused one. Taps go through ``ui.hit`` as usual."""
+
+    def __init__(self):
+        self.focus = 0
+        self.items: list = []           # (rect, fn) from the last frame drawn
+        self._next: list = []
+
+    def begin(self):
+        self._next = []
+
+    def add(self, rect, fn) -> bool:
+        """Register a button; True when it's the focused one (draw its ring)."""
+        self._next.append((pygame.Rect(rect), fn))
+        return len(self._next) - 1 == self.focus
+
+    def end(self, ui: UI):
+        self.items = self._next
+        if self.items and self.focus >= len(self.items):
+            self.focus = len(self.items) - 1
+        if 0 <= self.focus < len(self.items):
+            ui.focus_ring(self.items[self.focus][0])
+
+    def on_action(self, action: str, n: int = 1) -> bool:
+        if action in (inp.UP, inp.DOWN, inp.ROTATE):
+            if self.items:
+                delta = n if action == inp.ROTATE else (-1 if action == inp.UP else 1)
+                self.focus = max(0, min(len(self.items) - 1, self.focus + delta))
+            return True
+        if action == inp.SELECT and 0 <= self.focus < len(self.items):
+            fn = self.items[self.focus][1]
+            if fn is not None:
+                fn()
+            return True
+        return False
+
+
+def progress_card(ui: UI, rect, ctx, title: str = "") -> pygame.Rect:
+    """What the running job is doing: a spinner, its step, how long it's taken and (when it can
+    say) a bar against how long it usually takes. Returns the card's rect."""
+    import time
+    t = ui.theme
+    rect = pygame.Rect(rect)
+    ui.card(rect, "panel")
+    rad = min(rect.h * .28, t.touch * .45)
+    ui.spinner((rect.x + t.pad * 2 + rad, rect.centery - (t.pad if ctx.busy_expect else 0)), rad)
+    x = rect.x + t.pad * 4 + rad * 2
+    label = title or (ctx.busy or "Working")
+    step = ctx.progress
+    lh = t.font("big").get_linesize()
+    y = rect.centery - (lh * .5 if step else 0) - (t.pad if ctx.busy_expect else 0)
+    ui.text(label + "…", (x, y), "big", "text", max_w=rect.right - x - t.pad * 6)
+    elapsed = max(0.0, time.time() - ctx.busy_since) if ctx.busy_since else 0.0
+    ui.text(f"{elapsed:.0f} s", (rect.right - t.pad * 2, y), "body", "dim", align="right")
+    if step:
+        ui.text(step, (x, y + lh * .9), "body", "dim", max_w=rect.right - x - t.pad * 2)
+    if ctx.busy_expect:
+        frac = min(0.95, elapsed / ctx.busy_expect)
+        ui.bar(pygame.Rect(x, rect.bottom - t.pad * 2.2, rect.right - x - t.pad * 2, max(4, t.pad // 2)), frac)
+    return rect
+
+
+def empty_state(ui: UI, rect, title: str, text: str = "", button: str = "", fn=None, icon=None,
+                level: str = "dim", targets: "Targets | None" = None):
+    """A page with nothing to show yet: a short title, a line on why, and the one thing to do."""
+    t = ui.theme
+    rect = pygame.Rect(rect)
+    lines = ui.wrap(text, "body", min(rect.w - 4 * t.pad, t.touch * 12)) if text else []
+    lh = t.font("body").get_linesize()
+    block = t.touch * (1.2 if icon else 0) + t.font("big").get_linesize() + lh * len(lines) + \
+        (t.touch * 1.5 if button else 0)
+    y = rect.centery - block / 2
+    if icon is not None:
+        size = round(t.touch * .9)
+        ir = pygame.Rect(0, 0, size, size)
+        ir.midtop = (rect.centerx, round(y))
+        icon(ui, ir, ui.color(level))
+        y += t.touch * 1.2
+    ui.text(title, (rect.centerx, y + t.font("big").get_linesize() / 2), "big", "text", align="center",
+            max_w=rect.w - 2 * t.pad)
+    y += t.font("big").get_linesize()
+    for line in lines:
+        ui.text(line, (rect.centerx, y + lh / 2), "body", "dim", align="center")
+        y += lh
+    if button:
+        w = min(rect.w - 4 * t.pad, max(t.touch * 4, ui.theme.font("big").size(button)[0] + t.touch))
+        b = pygame.Rect(0, 0, w, round(t.touch * 1.1))
+        b.midtop = (rect.centerx, round(y + t.touch * .35))
+        ui.button(b, button, fn, active=True, font="big")
+        if targets is not None:
+            targets.add(b, fn)
+
+
+# ----------------------------------------------------------------------------
 # Row lists (settings, connection setup, anything that's "label: value")
 # ----------------------------------------------------------------------------
 @dataclass

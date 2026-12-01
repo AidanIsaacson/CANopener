@@ -71,7 +71,7 @@ class HomeScreen(Screen):
         """Quick actions (the tiles already open each mode): connect, codes, live data, the log."""
         ctx = self.ctx
         connected = ctx.connection is not None
-        return [SoftKey("Disconnect" if connected else "Connect", ctx.disconnect if connected else ctx.connect,
+        return [SoftKey("Disconnect" if connected else "Connect", ctx.disconnect if connected else self.connect,
                         enabled=not ctx.busy and not ctx.finding),
                 SoftKey("Codes", lambda: self._can("Codes")),
                 SoftKey("Live data", lambda: self._can("Live")),
@@ -79,6 +79,11 @@ class HomeScreen(Screen):
 
     def key5(self):
         return SoftKey("Meter", lambda: self.app.open_mode("meter"))
+
+    def connect(self):
+        """Connect from Home: open CAN > Connect, which shows it listening, then what it found."""
+        self._can("Connect")
+        self.ctx.auto_connect()
 
     def _can(self, page: str):
         self.app.open_mode("can")
@@ -134,6 +139,26 @@ class HomeScreen(Screen):
             self._chip_tile(ui, m, r, focused, carried)
         else:
             self._disc_tile(ui, m, r, focused, carried)
+        b = m.badge(self.ctx) if m.badge else None
+        if b is not None:
+            self._badge(ui, r, *b)
+
+    def _badge(self, ui, r, text: str, level: str):
+        """A count (codes found) in the tile's top right corner; "" is a tick (none)."""
+        t = ui.theme
+        rad = round(t.touch * .32)
+        c = (r.right - t.pad - rad, r.y + t.pad + rad)
+        w = max(rad * 2, ui.theme.font("body").size(text)[0] + t.pad * 2) if text else rad * 2
+        box = pygame.Rect(0, 0, w, rad * 2)
+        box.center = (r.right - t.pad - w // 2, c[1])
+        ui.fill(box, level, rad)
+        fg = ui.color("on_bad") if level == "bad" else ui.color("black")
+        if text:
+            ui.text(text, box.center, "body", fg, align="center")
+        else:
+            pts = [(box.x + box.w * .3, box.y + box.h * .52), (box.x + box.w * .45, box.y + box.h * .68),
+                   (box.x + box.w * .72, box.y + box.h * .34)]
+            pygame.draw.lines(ui.surface, fg, False, pts, max(2, rad // 4))
 
     def _disc_tile(self, ui, m, r, focused, carried=False):
         """A tile with its icon on a disc in the middle, the title and status under it."""

@@ -72,13 +72,21 @@ def no_toast():
 
 ctx.connect("sim")
 ctx.wait_idle()
-run(1)
+app.open_mode("can")
+run(3)                                      # it works out what the machine is, then reads the codes
+ctx.wait_idle(15)
+run(0.5)
+ctx.suggestion = None                       # (the profile it would offer: the lamps show instead)
+no_toast()
+save("connect.png")
+
+app.home()                                  # the CAN tile: what it's connected to, and the code count
+run(0.3)
 no_toast()
 save("home.png")
-
 app.open_mode("can")
+
 page("Codes")
-ctx.read_codes("active")
 ctx.wait_idle(10)
 run(0.3)
 no_toast()

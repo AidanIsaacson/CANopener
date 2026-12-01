@@ -17,6 +17,7 @@ class Mode:
     status: object = None       # status(ctx) -> short text under the tile
     order: int = 50
     visible: object = None      # visible(ctx) -> bool: hidden from the home screen when False
+    badge: object = None        # badge(ctx) -> (text, level) or None: a count in the tile's corner ("" = a tick)
 
 
 _modes: dict[str, Mode] = {}
@@ -56,7 +57,7 @@ def get(mode_id: str) -> Mode | None:
 def register_builtin():
     from . import ui
     from .screens import can, controls, games, guide, log, meter, settings
-    register_mode(Mode("can", "CAN", ui.icon_can, can.CanScreen, can.status, 10))
+    register_mode(Mode("can", "CAN", ui.icon_can, can.CanScreen, can.status, 10, badge=can.badge))
     register_mode(Mode("meter", "Meter", ui.icon_meter, meter.MeterScreen, meter.status, 20))
     register_mode(Mode("log", "Data log", ui.icon_log, log.LogScreen, log.status, 30))
     register_mode(Mode("settings", "System", ui.icon_settings, settings.SettingsScreen, settings.status, 90))

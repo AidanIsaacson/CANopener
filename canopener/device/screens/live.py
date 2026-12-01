@@ -23,7 +23,7 @@ from ...core import profiles, units
 from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, sections
 from .. import input as inp
 from ..ui import GridView, ListView
-from .base import Screen, SoftKey
+from .base import Screen, SoftKey, empty_state
 
 TRACE_SECONDS = 60
 VIEW = "device.live_view"           # {"grid": bool, "picks": [[model, signal key, source], ...], "zoom": pick,
@@ -240,8 +240,12 @@ class LivePage(Screen):
     def picked(self):
         return [(m, k) for m in self.models() for k in m.selected if k in m.rows]
 
+    def on_leave(self):
+        self.ctx.live_closed()             # a car's streaming stops with the page (not while logging)
+
     def on_enter(self):
         ctx = self.ctx
+        ctx.live_opened()                  # a car only sends values when asked: ask while the page is open
         if ctx.focus_spn is not None:
             key = ctx.j1939_live.find_spn(ctx.focus_spn)
             if key is not None:
@@ -292,6 +296,12 @@ class LivePage(Screen):
 
     def toggle_big(self):
         self.big = not self.big
+
+    def _connect(self):
+        self.ctx.auto_connect()
+        parent = getattr(self, "parent", None)
+        if parent is not None:
+            parent.show_page_titled("Connect")
 
     def toggle_picked(self):
         self.only_picked = not self.only_picked
@@ -365,11 +375,24 @@ class LivePage(Screen):
                     ui.hit(r, lambda i=i: self._tap_tile(i, items))
                 return
         if not self.entries:
-            msg = ("Nothing yet. Connect to a bus (Connect page), or switch on a meter."
-                   if not self.only_picked else "Nothing picked: press All, then tick values with Select.")
-            if self.ctx.protocol == profiles.OBD2 and self.ctx.live:
-                msg = "A car only answers when asked: press Stream."
-            ui.paragraph(msg, rect.inflate(-ui.theme.pad * 4, -ui.theme.pad * 4), "body", "dim")
+            ctx = self.ctx
+            if self.only_picked:
+                empty_state(ui, rect, "Nothing picked", "Press All, then tick values with Select.")
+            elif not ctx.live:
+                empty_state(ui, rect, "Not connected", "Connect to a machine, or switch on a meter (Meter).",
+                            "Connect", self._connect)
+            elif ctx.protocol == profiles.OBD2:
+                st = ctx.obd_streamer
+                if ctx.busy or (st is not None and st.running):
+                    t = ui.theme
+                    ui.spinner((rect.centerx, rect.centery - t.touch), t.touch * .4)
+                    ui.text("Asking the car for its values…", (rect.centerx, rect.centery), "big", "text",
+                            align="center")
+                else:
+                    empty_state(ui, rect, "Live data stopped", "A car only sends values when asked.", "Stream",
+                                ctx.toggle_obd_stream)
+            else:
+                empty_state(ui, rect, "Nothing decoded yet", "Values show up as the machine sends them.")
             return
         t = ui.theme
 

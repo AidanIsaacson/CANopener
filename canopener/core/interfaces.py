@@ -134,11 +134,15 @@ def usb_adapters(sys_usb: str = SYS_USB, sys_tty: str = SYS_TTY) -> list[UsbAdap
     return out
 
 
-def no_adapter_hint(sys_usb: str = SYS_USB, sys_tty: str = SYS_TTY) -> str:
-    """Why there is no CAN interface to connect to, as specifically as we can tell."""
+def no_adapter_hint(sys_usb: str = SYS_USB, sys_tty: str = SYS_TTY, *, handheld: bool = False) -> str:
+    """Why there is no CAN interface to connect to, as specifically as we can tell. ``handheld``:
+    worded for the handheld UI (no re-scan button there; it keeps looking by itself)."""
     found = usb_adapters(sys_usb, sys_tty)
     if found:
         return "\n".join(a.hint() for a in found)
+    if handheld:
+        return ("No CAN adapter found. Check the adapter's USB plug; it's picked up as soon as it's in. "
+                "To try without one: System > Simulators.")
     return ("No CAN adapter found. Is it plugged in? Press ⟳ to re-scan after plugging it in, or pick "
             "'Simulator' to try the app without hardware.")
 

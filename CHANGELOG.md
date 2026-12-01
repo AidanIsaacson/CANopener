@@ -3,6 +3,36 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+- **Handheld: connecting is one button, and it says what it found.** **CAN > Connect** (or
+  **Connect** on Home) listens, works out what kind of machine it is from its traffic (J1939,
+  CANopen, OBD-II) and reads the codes by itself, then shows a summary: what it is, the speed, how
+  many modules answered, the dashboard lamps, and big tiles for **Codes**, **Live data** and the
+  **Data log**. A generic profile for another kind of machine is swapped for the right one, and the
+  profile that fits better is offered on the summary instead of a pop-up ([DEVICE.md](docs/DEVICE.md#connecting)).
+- **Handheld: Connect gives up with a reason.** Listening used to go on for ever. After about 15
+  seconds (and every speed tried) it says why: no adapter, only errors on the wires, a signal that
+  comes and goes, or nothing at all. On a silent port (most newer cars only answer when asked) it
+  offers **Ask the vehicle**: the standard OBD-II question at 500k and 250k, after a yes, since it
+  transmits. While listening, it shows the speeds being tried and what was heard at each.
+- **Fixed: Auto-Connect listened again instead of connecting.** After the signal finder locked on
+  a bitrate, Auto-Connect (bitrate left on Auto) started listening all over again rather than
+  connecting at that bitrate.
+- **Handheld: plainer codes.** Each code leads with what it means (*DPF soot load*), then *Above
+  normal (moderately severe) · Active · Engine #1 · 3 times*, with *SPN 3719 FMI 16* (or *P0420*) at
+  the side; the lamps are four labelled lights instead of `MIL:off Stop:off Warn:ON`; the page says
+  when the codes were read and what was found. **Read again**, **More...** (active only, history
+  only) and **Clear...** are the soft keys.
+- **Handheld: a car's live data starts by itself** while the Live page is open, and stops when you
+  leave it (unless a log is recording).
+- **Handheld: see what it's doing.** The status strip's connection lamp is three dots (adapter, bus,
+  machine) with a few words and **TX** / **RX** lights that blink with the traffic, and **LISTEN**
+  when the connection is listen-only. Running jobs show a spinner, the step and a progress bar on
+  the page; empty pages say why and offer the one thing to do (**Connect**, **Read codes**); the CAN
+  tile on Home shows the code count. The Connect page's other settings moved to **Connection
+  settings**.
+
 ## 0.5.3 (2026-11-25)
 
 - **Team access from a browser.** The upload server has an admin page at `/admin`: paste the

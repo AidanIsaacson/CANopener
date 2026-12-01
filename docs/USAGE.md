@@ -25,12 +25,13 @@ Installing: [INSTALL.md](INSTALL.md).
    and the machine may log them as communication faults. Add CAN GND only if the bus is
    unreliable without it.
 2. Open **🔌 Connection** (top left, or **F3**) and press **Auto-Connect** (on the handheld:
-   **CAN > Connect > Auto-Connect**). It listens first, listen-only, so it never disturbs the bus,
+   **CAN > Connect > Connect**, which also says what kind of machine it is and reads the codes:
+   [DEVICE.md](DEVICE.md#connecting)). It listens first, listen-only, so it never disturbs the bus,
    until it hears steady traffic; that gives the bitrate (and, on a handheld with two ports, the
    busier bus). It connects at that, and a few seconds later offers the known profile that fits
    the bus and the values other profiles know for what's still undecoded ([how that
    works](#working-out-a-machine-from-what-its-bus-does)).
-3. Only when that can't do it, open **Manual settings**: the source (Bluetooth OBD, a simulator,
+3. Only when that can't do it, open **Manual settings** (handheld: **Connection settings**): the source (Bluetooth OBD, a simulator,
    a log to replay), the interface, the bitrate (**250k** for most equipment and trucks, **500k**
    for cars and some newer machines, **125k** or **250k** for many CANopen controllers), and
    **listen-only**. With anything set there the big button says so (*Connect (250k,

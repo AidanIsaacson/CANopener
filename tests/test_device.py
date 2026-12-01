@@ -158,7 +158,7 @@ def test_context_logs_meters_without_a_bus_and_refuses_with_nothing(ctx):
 
 def test_context_finder_lock_connects(ctx, monkeypatch):
     connected = []
-    monkeypatch.setattr(ctx, "connect", lambda kind=None: connected.append(kind))
+    monkeypatch.setattr(ctx, "connect", lambda kind=None, _found=None: connected.append((kind, _found)))
     from canopener.core.link import FinderEvent
 
     class FakeFinder:
@@ -168,7 +168,12 @@ def test_context_finder_lock_connects(ctx, monkeypatch):
     ctx._finder_event(FinderEvent("searching", "250k: nothing heard", 250000))
     assert ctx.finding and "250k" in ctx.finder_log[-1]
     ctx._finder_event(FinderEvent("locked", "Locked on 500k", 500000))
-    assert not ctx.finding and connected == ["socketcan"] and ctx.settings.get("can.last_bitrate") == 500000
+    # it connects at the bitrate it locked on, rather than listening all over again (the setting stays Auto)
+    assert not ctx.finding and connected == [("socketcan", (500000, 0))]
+    assert ctx.settings.get("can.last_bitrate") == 500000 and not ctx.settings.get("can.bitrate")
+    ctx.finder = FakeFinder()                              # a time limit: why it stopped, said on the page
+    ctx._finder_event(FinderEvent("gave_up", "Nothing heard at any speed", verdict="silent"))
+    assert not ctx.finding and ctx.verdict == ("silent", "Nothing heard at any speed")
 
 
 def test_context_job_errors_become_toasts(ctx):
@@ -314,6 +319,8 @@ def test_live_list_groups_by_controller_and_folds(app_for):
     assert ctx.wait_idle()
     app.open_mode("can")
     can = app.top
+    assert can.page.title == "Connect"                    # what it found, first
+    press(app, pygame.K_RIGHT)
     press(app, pygame.K_RIGHT)
     assert can.page.title == "Live"
     for _ in range(20):
@@ -392,8 +399,10 @@ def test_can_mode_against_the_simulator(app_for):
     assert ctx.wait_idle()
     app.open_mode("can")
     can = app.top
+    assert can.page.title == "Connect"                    # the summary: what it is, codes, live data
+    press(app, pygame.K_RIGHT)
     assert can.page.title == "Codes"
-    press(app, pygame.K_F1)                               # Active
+    press(app, pygame.K_F1)                               # Read again (or the read it started by itself)
     assert ctx.wait_idle(10) and ctx.result is not None
     app.step([])
     assert can.page.items
@@ -436,7 +445,9 @@ def test_obd_car_codes_to_live_data(app_for):
     assert ctx.wait_idle() and ctx.protocol == "obd2"
     app.open_mode("can")
     can = app.top
-    press(app, pygame.K_F1)                               # Read codes
+    press(app, pygame.K_RIGHT)                            # Codes: read by themselves
+    for _ in range(5):
+        app.step([])
     assert ctx.wait_idle(15) and ctx.obd_codes
     app.step([])
     codes = can.page
@@ -680,16 +691,15 @@ def test_clearing_j1939_codes_asks_first_then_reads_back(app_for):
     ctx.connect("sim")
     assert ctx.wait_idle()
     app.open_mode("can")
+    press(app, pygame.K_RIGHT)                            # Codes (read by themselves once it's identified)
     codes = app.top.page
-    press(app, pygame.K_F1)                               # Active
+    ctx.wait_idle(10)
+    press(app, pygame.K_F1)                               # Read again
     assert ctx.wait_idle(10) and any(r.spn == 3719 for r in ctx.result.rows)
     app.step([])
 
     def to_confirm():
-        press(app, pygame.K_F3)                           # More...
-        assert isinstance(app.top, ChoiceDialog)
-        app.action(inp.ROTATE, 1)                         # "Clear codes..."
-        app.action(inp.SELECT)
+        press(app, pygame.K_F3)                           # Clear...
         assert isinstance(app.top, ChoiceDialog) and app.top.title == "Clear which codes?"
         labels = [lb for lb, _ in app.top.options]
         assert labels[0] == "Active codes (DM11), every module" and "00 Engine #1 only" in labels[3]
@@ -717,15 +727,20 @@ def test_canopen_codes_show_on_the_codes_page_and_clearing_asks_first(app_for):
     assert ctx.wait_idle()
     time.sleep(1.5)                                       # heartbeats: the nodes are heard
     app.open_mode("can")
+    press(app, pygame.K_RIGHT)                            # Codes
     codes = app.top.page
-    press(app, pygame.K_F2)                               # Stored
+    ctx.wait_idle(15)                                     # (the read it starts by itself)
+    press(app, pygame.K_F2)                               # More... > only the history (stored)
+    assert isinstance(app.top, ChoiceDialog)
+    app.action(inp.ROTATE, 2)
+    app.action(inp.SELECT)
     assert ctx.wait_idle(15)
     app.step([])
     items = codes._items()
     stored = [c for kind, c in items if kind == "canopen" and c.status == "Stored"]
     assert {c.code for c in stored} >= {0x3220, 0x8130} and all(c.code for c in stored)
     codes.details(next(i for i, it in enumerate(items) if it[0] == "canopen"))
-    assert isinstance(app.top, InfoDialog) and app.top.title.startswith("EMCY ")
+    assert isinstance(app.top, InfoDialog) and any(line.startswith("Code: EMCY ") for line in app.top.lines)
     app.pop()
     codes.clear_j1939()                                   # (the page's Clear...: CANopen here)
     assert isinstance(app.top, ChoiceDialog) and app.top.options[0][0].startswith("Error history, every node")
@@ -747,7 +762,8 @@ def test_clearing_obd_codes_asks_first(app_for):
     ctx.connect("obd-sim")
     assert ctx.wait_idle()
     app.open_mode("can")
-    press(app, pygame.K_F1)
+    press(app, pygame.K_RIGHT)                            # Codes: read by themselves
+    app.step([])
     assert ctx.wait_idle(15) and any(c for k in ctx.obd_codes.values() for c in k.values())
     app.step([])
     press(app, pygame.K_F3)                               # Clear...
@@ -1030,10 +1046,15 @@ def test_context_connects_through_the_simulated_adapter(ctx):
 def test_connect_page_and_bluetooth_screen(app_for, fake_bt):
     from canopener.core.connection import ELM
     from canopener.device.screens.bluetooth import BluetoothScreen, name_choices
+    from canopener.device.screens.connect import ConnectionSettings
     app = app_for(can__source=ELM)
     ctx = app.ctx
     app.open_mode("can")
-    rows = app.top.page.rows.refresh()
+    page = app.top.page                                   # nothing paired: the big button pairs one
+    assert page.connect_label()[0] == "Pair a Bluetooth adapter" and page.softkeys()[1].label == "Settings"
+    page.softkeys()[1].fn()                               # Settings: everything Auto-Connect doesn't need
+    assert isinstance(app.top, ConnectionSettings)
+    rows = app.top.rows.refresh()
     labels = [r.label for r in rows]
     assert "Adapter" in labels and "Bluetooth adapters" in labels and "Slower than a wired CAN adapter" in labels
     assert "Interface" not in labels and "Bitrate" not in labels and "Listen-only (never transmit)" not in labels
@@ -1066,14 +1087,15 @@ def test_connect_page_and_bluetooth_screen(app_for, fake_bt):
 
 def test_handheld_vehicle_choice_j1939_and_battery_channel(app_for):
     from canopener.core.connection import ELM_SIM
+    from canopener.device.screens.connect import ConnectionSettings
     app = app_for(show_simulators=True, can__source=ELM_SIM)
     ctx = app.ctx
-    app.open_mode("can")
-    rows = {r.label: r for r in app.top.page.rows.refresh()}
+    page = ConnectionSettings(app)
+    rows = {r.label: r for r in page.rows.refresh()}
     assert rows["Vehicle"].value_text() == "Car or light truck (OBD-II)"
     assert "Listen-only (never transmit)" not in rows
     ctx.settings.set("elm.protocol", "A")
-    rows = {r.label: r for r in app.top.page.rows.refresh()}
+    rows = {r.label: r for r in page.rows.refresh()}
     assert rows["Vehicle"].value_text() == "Truck or equipment (J1939, 250k)" and "Listen-only (never transmit)" in rows
     ctx.connect()
     assert ctx.wait_idle(15) and ctx.connection is not None and ctx.session.backend.j1939
@@ -1256,6 +1278,8 @@ def test_kline_deep_probe_runs_from_the_codes_page_and_lands_in_a_saved_log(app_
     assert ctx.wait_idle(15) and ctx.session.backend.protocol == "3"
     assert ctx.kline_probe_refusal() == ""
     app.open_mode("can")
+    press(app, pygame.K_RIGHT)                            # Codes (read by themselves: wait for that)
+    assert ctx.wait_idle(30)
     press(app, pygame.K_F2)                               # More...
     assert isinstance(app.top, ChoiceDialog)
     app.action(inp.SELECT)
@@ -1324,7 +1348,8 @@ def test_thin_module_warning_on_the_handheld(app_for):
     app.open_mode("can")
     assert ctx.read_codes() and ctx.wait_idle(15)
     assert ctx.obd_thin == [0x7E8] and "may not be the whole story" in ctx.current_toast()
-    app.step([])
+    press(app, pygame.K_RIGHT)                            # Codes (already read: not read again by itself)
+    assert not ctx.busy
     press(app, pygame.K_F2)                               # More...
     assert isinstance(app.top, ChoiceDialog)
     app.action(inp.SELECT)                                # the first entry: why 'no codes' may be wrong
@@ -1834,52 +1859,124 @@ def test_profile_sharing_does_not_wait_for_the_job_slot(app_for, monkeypatch, tm
 
 
 def test_auto_connect_listens_first_then_offers_what_fits(app_for, monkeypatch):
-    """CAN > Connect: one big Auto-Connect button. Nothing set by hand: it starts the (listen-only)
-    finder. Once connected it offers the profile that fits and the values other profiles know."""
+    """CAN > Connect: one big Connect button. Nothing set by hand: it starts the (listen-only)
+    finder. Once connected it says what the machine is and offers, in place (no pop-up), the profile
+    that fits and the values other profiles know."""
     from canopener.core import autoconnect
     from canopener.device import context
-    from canopener.device.screens.base import ChoiceDialog
     from canopener.device.screens.can import CanScreen, ConnectPage
+    from canopener.device.screens.connect import ConnectionSettings
     app = app_for()
     ctx = app.ctx
     autoconnect.reset(ctx.settings)
     app.open_mode("can")
     page = app.top.page if isinstance(app.top, CanScreen) else app.top
-    if not isinstance(page, ConnectPage):
-        page = ConnectPage(app)
-    labels = [r.label for r in page.rows.refresh()]
-    assert labels[0] == "Auto-Connect" and "Manual settings" in labels and "Bitrate" not in labels
-    assert page.softkeys()[0].label == "Auto-Connect"
+    assert isinstance(page, ConnectPage)
+    assert page.connect_label()[0] == "Connect" and page.softkeys()[0].label == "Connect"
     started = []
     monkeypatch.setattr(ctx, "start_finder", lambda connect_after=True: started.append(connect_after) or True)
-    page._big_connect()
+    page.connect()
     assert started == [True] and ctx._auto_pending           # Auto: listens first
     ctx.settings.set("can.bitrate", 250000)                  # something set by hand: it says so
-    labels = [r.label for r in page.rows.refresh()]
-    assert labels[0] == "Connect (250k)" and "Back to Auto-Connect" in labels and "Bitrate" in labels
+    assert page.connect_label()[0] == "Connect (250k)"
+    labels = [r.label for r in ConnectionSettings(app).rows.refresh()]
+    assert labels[0] == "Back to automatic" and "Bitrate" in labels
+    ctx.settings.set("can.source", "elm")                    # how it's connected isn't "by hand": it stays
     ctx.auto_reset()
-    assert ctx.manual_settings() == []
-    # once connected (here the simulator), a few seconds in: what fits is offered
+    assert ctx.manual_settings() == [] and ctx.settings.get("can.source") == "elm"
+    ctx.settings.set("can.source", "socketcan")
+    # once connected (here the simulator), a few seconds in: what it is, and what fits, offered
     monkeypatch.setattr(context, "TRAFFIC_CHECK_SECS", -2.0)
+    monkeypatch.setattr(context, "IDENTIFY_SECS", 0.3)
     ctx._auto_pending = True
     ctx.connect("sim")
     assert ctx.wait_idle()
-    time.sleep(0.5)
-    for _ in range(20):
-        ctx.tick()
-        if ctx.suggestion is not None or "Nothing fits better" in (ctx.current_toast() or ""):
-            break
+    end = time.time() + 5
+    while time.time() < end and not ctx._matches_checked:
+        app.step([])
         time.sleep(0.05)
-    assert ctx.suggestion is not None or "Nothing fits better" in ctx.current_toast()
-    ctx.suggestion = None                                    # the dialog, with a made-up match:
+    assert ctx.identity.protocol == "j1939" and ctx.machine_text() == "J1939 machine"
+    assert not isinstance(app.top, ChoiceDialogType())      # offered on the page, not in a pop-up
     m = type("M", (), {"profile": type("P", (), {"name": "Truck A", "id": "generic"})(), "matched": 5, "total": 6})()
     ctx.suggestion = autoconnect.Suggestion(m, [])
-    app.offer_suggestion()
-    assert isinstance(app.top, ChoiceDialog) and app.top.title.startswith("Connected: it looks like Truck A")
-    assert [lb for lb, _v in app.top.options][0] == "Use Truck A" and ctx.suggestion is None
-    app.action(inp.SELECT)
-    assert ctx.profile_name() == profiles_name("generic")
+    app.step([])
+    page.use_suggestion()
+    assert ctx.profile_name() == profiles_name("generic") and ctx.suggestion is None
     ctx.disconnect()
+
+
+def ChoiceDialogType():
+    from canopener.device.screens.base import ChoiceDialog
+    return ChoiceDialog
+
+
+def test_connect_flow_identifies_reads_codes_and_says_why_not(app_for, monkeypatch):
+    """The whole first-time flow on the handheld: a silent port gets a plain reason and the offer to
+    ask the vehicle (after a yes); a connection says what the machine is, switches a generic profile
+    for the right one, reads the codes by itself once, and a car streams while Live is open."""
+    from canopener.core import autoconnect, link, profiles
+    from canopener.device import context
+    from canopener.device.screens.base import ConfirmDialog
+    from canopener.device.screens.can import CanScreen
+    monkeypatch.setattr(context, "IDENTIFY_SECS", 0.3)
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("can")
+    can = app.top
+    assert isinstance(can, CanScreen) and can.page.title == "Connect"
+    # listening gave up on a silent port: why, and what to try (asking transmits, so it asks first)
+    ctx.verdict = (link.SILENT, "Nothing heard at any speed")
+    app.step([])
+    assert [k.label for k in can.page.softkeys()][:2] == ["Ask vehicle", "Try again"]
+    asked = []
+    monkeypatch.setattr(ctx, "ask_vehicle", lambda: asked.append(1) or True)
+    can.page.softkeys()[0].fn()
+    assert isinstance(app.top, ConfirmDialog) and "only reads" in app.top.text and not asked
+    app.action(inp.SELECT)                                  # Select straight away = No
+    assert not asked
+    can.page.softkeys()[0].fn()
+    app.action(inp.ROTATE, 1)
+    app.action(inp.SELECT)
+    assert asked == [1]
+    ctx.verdict = None
+    # a J1939 machine with a car profile left over: it says what it is and uses the generic J1939 one
+    ctx.apply_profile("obd2")
+    ctx.connect("sim")                                      # (the simulator keeps the profile it's given)
+    assert ctx.wait_idle()
+    ctx.apply_profile("obd2")
+    ctx._setup_protocol()
+    end = time.time() + 20
+    while time.time() < end and (ctx.identifying or ctx.code_count() is None):
+        app.step([])
+        time.sleep(0.05)
+    assert ctx.identity.protocol == profiles.J1939 and ctx.protocol == profiles.J1939
+    assert ctx.obd_client is None                           # nothing of the car left over
+    assert ctx.code_count() and ctx.codes_read_at          # read by itself (the summary was showing)
+    n = ctx.result
+    for _ in range(5):
+        app.step([])
+    assert ctx.result is n and not ctx.busy                 # once per connection
+    chain = ctx.chain()
+    assert [c[0] for c in chain] == ["Adapter", "Bus", "Machine"] and chain[2][1] == "ok"
+    from canopener.device.app import chain_words
+    from canopener.device.screens.can import badge, status
+    assert chain_words(ctx).startswith("J1939") and status(ctx).startswith("J1939 machine")
+    assert badge(ctx) == (str(ctx.code_count()), "bad")
+    ctx.disconnect()
+    assert ctx.identity.protocol is None and ctx.suggestion is None
+    # a car: Live asks for values while it's open, and stops when it's left
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    can.show_page_titled("Live")
+    end = time.time() + 8
+    while time.time() < end and not (ctx.obd_streamer and ctx.obd_streamer.running):
+        app.step([])
+        time.sleep(0.05)
+    assert ctx.obd_streamer.running
+    can.show_page_titled("Bus")
+    assert not ctx.obd_streamer.running
+    ctx.disconnect()
+    assert autoconnect.same_kind([profiles.find("obd2"), profiles.find("generic")], "obd2") == [profiles.find("obd2")]
 
 
 def profiles_name(pid):
@@ -2188,7 +2285,7 @@ def test_control_mapping_tests_and_remaps_the_buttons(app_for, monkeypatch):
 
 def test_soft_key_5_has_a_job_on_each_screen(app_for):
     """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button gets a job of
-    the page's own: Codes reads Full scan / Active / Stored / Clear / Live data, Live and Bus start
+    the page's own: Codes reads Read again / Active / Stored / Clear / Live data, Live and Bus start
     the log, Home opens the Meter; a page with nothing for it gets Home; a dialog gets nothing."""
     from canopener.device.screens.base import ConfirmDialog
     from canopener.device.screens.can import CodesPage
@@ -2197,7 +2294,7 @@ def test_soft_key_5_has_a_job_on_each_screen(app_for):
     assert labels()[4] == "Meter"
     app.open_mode("can")
     app.top.show_page(CodesPage)
-    assert labels() == ["Full scan", "Active", "Stored", "Clear...", "Live data"]
+    assert labels() == ["Read again", "Active", "Stored", "Clear...", "Live data"]
     app.top._go(2)                                          # Live
     assert labels()[4] == "Start log"
     app.top._go(3)                                          # Bus
@@ -2212,7 +2309,7 @@ def test_soft_key_5_has_a_job_on_each_screen(app_for):
     app.ctx.settings.set("device.button5", "back")          # Back on button 5: the usual four, then Back
     app.open_mode("can")
     app.top.show_page(CodesPage)
-    assert labels() == ["Active", "Stored", "More...", "Live data", "Back"]
+    assert labels() == ["Read again", "More...", "Clear...", "Live data", "Back"]
 
 
 def test_bus_page_remembers_modules_and_names_one_that_drops_out(app_for):

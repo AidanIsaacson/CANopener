@@ -26,7 +26,7 @@ from ..core.settings import Settings
 from . import input as inp
 from . import modes, ui
 from .context import DeviceContext
-from .screens.base import Dialog, Screen, SoftKey, choose
+from .screens.base import Screen, SoftKey
 from .ui import UI, Theme
 
 TAP_SLOP_MM = 2.5           # a finger moving less than this is a tap, more is a drag
@@ -591,7 +591,7 @@ class DeviceApp:
             u.hit(r, ctx.toggle_hold)
             right = r.left - t.pad * 2
         two = ctx.second is not None
-        pw = min(round(t.touch * 3.4), (right - x) // (3 if two else 2))
+        pw = min(round(t.touch * 4.4), (right - x) // (3 if two else 2))
         srcs = ctx.hub.sources()
         if srcs:
             worst = _worst([s.status.level for s in srcs])
@@ -599,20 +599,45 @@ class DeviceApp:
             u.pill(r, worst, "Meter")
             u.hit(r, lambda: self.open_mode("meter"))
             right = r.left - t.pad
-        if ctx.connection is not None or ctx.finding or ctx.adapter.level in ("bad", "wait"):
-            st = ctx.bus if ctx.adapter.level not in ("bad",) or ctx.connection is not None else ctx.adapter
-            r = pygame.Rect(right - pw, rect.y + t.pad, pw, rect.h - 2 * t.pad)
-            if two:                 # the second bus's lamp, to the right of the main one
-                u.pill(r, ctx.bus2.level, ctx.bus2.text.replace("Bus:", ctx.second_port.label + ":"))
-                u.hit(r, lambda: self.open_mode("can"))
-                right = r.left - t.pad
-                r = pygame.Rect(right - pw, rect.y + t.pad, pw, rect.h - 2 * t.pad)
-            name = ctx.port_label() if two else "CAN"
-            u.pill(r, st.level, st.text.replace("Bus:", name + ":"))
+        r = pygame.Rect(right - pw, rect.y + t.pad, pw, rect.h - 2 * t.pad)
+        if two:                     # the second bus's lamp, to the right of the main one
+            u.pill(r, ctx.bus2.level, ctx.bus2.text.replace("Bus:", ctx.second_port.label + ":"))
             u.hit(r, lambda: self.open_mode("can"))
             right = r.left - t.pad
+            r = pygame.Rect(right - pw, rect.y + t.pad, pw, rect.h - 2 * t.pad)
+        self._chain_pill(u, r, ctx.port_label() if two else "")
+        u.hit(r, lambda: self.open_mode("can"))
+        right = r.left - t.pad
+        if ctx.session is not None and ctx.session.listen_only and not ctx.session.offline:
+            lr = u.text("LISTEN", (right, rect.centery), "small", "warn", align="right")
+            right = lr.left - t.pad
         title = f"{ctx.busy}…" if ctx.busy else self.breadcrumb()
         u.text(title, (x + t.pad, rect.centery), "body", "accent" if ctx.busy else "text", max_w=right - x - t.pad)
+
+    def _chain_pill(self, u: UI, r, port: str = ""):
+        """The connection at a glance: three lamps (adapter, bus, machine), a few words, and two
+        lights that blink as frames come in (RX) and go out (TX)."""
+        t, ctx = self.theme, self.ctx
+        u.fill(r, "panel2", r.h // 2)
+        links = ctx.chain()
+        rad = max(3, r.h // 7)
+        x = r.x + r.h // 2
+        for _name, level, _words in links:
+            u.dot((x, r.centery), rad, level, halo=False)
+            x += rad * 3
+        connected = ctx.connection is not None
+        lights = round(t.touch * .55) if connected else 0
+        words = (port + ": " if port else "") + chain_words(ctx)
+        u.text(words, (x + rad, r.centery), "small", "text", max_w=r.right - x - rad * 2 - lights)
+        if connected:
+            now = time.time()
+            s = ctx.session
+            for i, (lit, color) in enumerate(((now - s.last_tx_t < .15, "accent"), (now - s.last_rx_t < .15, "ok"))):
+                c = (r.right - r.h // 2 - i * rad * 3, r.centery)
+                if lit:
+                    pygame.draw.circle(u.surface, u.color(color), c, rad)
+                else:
+                    pygame.draw.circle(u.surface, u.color("faint"), c, rad, 1)
 
     def _hairline(self, u: UI, rect):
         """A thin line where a bar meets the page, so the chrome reads as its own layer."""
@@ -626,7 +651,8 @@ class DeviceApp:
         t = self.theme
         lines = u.wrap(msg, "body", content.w * .8)[:3]
         lh = t.font("body").get_linesize()
-        r = pygame.Rect(0, 0, content.w * .86, lh * len(lines) + t.pad * 2)
+        w = max(t.font("body").size(line)[0] for line in lines) + t.pad * 5
+        r = pygame.Rect(0, 0, min(content.w * .86, w), lh * len(lines) + t.pad * 2)
         r.midbottom = (content.centerx, content.bottom - t.pad)
         u.card(r, "panel2", t.radius)
         u.fill(pygame.Rect(r.x, r.y, max(4, t.pad // 2), r.h), "accent", t.radius)   # accent stripe
@@ -642,36 +668,23 @@ class DeviceApp:
         self.poll_hardware()
         self.check_hold()
         self.ctx.tick()
-        self.offer_suggestion()
+        self.tell_suggestion()
         self.draw()
         pygame.display.flip()
 
-    def offer_suggestion(self):
-        """After Auto-Connect: the profile that fits this bus, and the values other profiles know
-        (``ctx.suggestion``, core.autoconnect), offered once, when no other dialog is up."""
-        ctx = self.ctx
-        sug = ctx.suggestion
-        if sug is None or ctx.busy or isinstance(self.top, Dialog):
+    def tell_suggestion(self):
+        """What Auto-Connect found to offer (``ctx.suggestion``) waits on CAN > Connect, no pop-up;
+        from anywhere else, a toast says where it is (once)."""
+        sug = self.ctx.suggestion
+        if sug is None:
+            self._told = None
             return
-        ctx.suggestion = None
-        current = ctx.profile_name()
-        opts = []
-        if sug.profile is not None:
-            name = sug.profile.profile.name
-            if sug.borrowed:
-                opts.append((f"Use {name}, and add {sug.values} more value(s)", "both"))
-            opts.append((f"Use {name}", "use"))
-        elif sug.borrowed:
-            opts.append((f"Add {sug.values} value(s) to {current}", "borrow"))
-        opts.append((f"Keep {current} as it is", "keep"))
-
-        def pick(what):
-            if what in ("both", "use"):
-                ctx.apply_profile(sug.profile.profile.id)
-                ctx.toast(f"Using {ctx.profile_name()}")
-            if what in ("both", "borrow") and sug.borrowed:
-                ctx.add_borrowed(sug.entries(), sug.sources())
-        choose(self, "Connected: " + sug.summary(), opts, None, pick)
+        if getattr(self, "_told", None) is sug:
+            return
+        self._told = sug
+        page = getattr(self.top, "page", None)
+        if type(page).__name__ != "ConnectPage":
+            self.ctx.toast(f"Connected: {sug.summary()}. CAN > Connect to use it")
 
     def run(self):
         fps = int(self.ctx.settings.get("device.fps") or 30)
@@ -681,6 +694,30 @@ class DeviceApp:
 
     def screenshot(self, path: str):
         pygame.image.save(self.screen, path)
+
+
+MACHINE = {"j1939": "J1939", "canopen": "CANopen", "j1939+canopen": "J1939 + CANopen", "obd2": "OBD-II"}
+
+
+def chain_words(ctx) -> str:
+    """The status strip's few words about the connection."""
+    if ctx.finding:
+        return "Listening…"
+    if ctx.connection is None:
+        if ctx.busy and ("Connect" in ctx.busy or "Asking" in ctx.busy):
+            return "Connecting…"
+        if ctx.adapter.level == "bad":
+            return ctx.adapter.text if ctx.settings.get("can.source") != "socketcan" else "No adapter"
+        return "Not connected"
+    b = ctx.bus.level
+    if b == "bad":
+        return "Bus errors"
+    if b == "wait":
+        return "No answer" if ctx.protocol == "obd2" else "No traffic"
+    if ctx.identifying:
+        return "Identifying…"
+    what = MACHINE.get(ctx.identity.protocol or ctx.protocol, "Connected")
+    return what + (f" · {ctx.bitrate // 1000}k" if ctx.bitrate else "")
 
 
 def _worst(levels: list[str]) -> str:

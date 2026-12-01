@@ -10,254 +10,39 @@ import time
 
 import pygame
 
-from ...can import pythoncan
-from ...core import adapter_buses, canopen, interfaces, j1939_clear, profiles, roster
-from ...core.connection import ELM, ELM_SIM, SOCKETCAN
+from ...core import canopen, j1939_clear, profiles, roster
 from ...j1939.addresses import sa_name
 from ...obd import describe_dtc, pids_for_dtc
 from .. import input as inp
 from .. import ui as icons
-from ..context import BITRATES, BLUETOOTH_WARNING, bitrate_label, source_label
+from ..context import bitrate_label
 from ..ui import ListView
-from .base import InfoDialog, Row, RowList, Screen, SoftKey, choose, confirm
+from .base import InfoDialog, Screen, SoftKey, Targets, choose, confirm, empty_state, progress_card
+from .connect import LAMPS, ConnectPage, lamp_status
 from .live import LivePage
 from .log import LogScreen
 
 
 def status(ctx) -> str:
+    """Under the CAN tile on Home: what it's connected to, in a few words."""
     if ctx.finding:
-        return "Finding signal..."
+        return "Listening..."
     if ctx.connection is None:
-        return "Not connected"
-    return ctx.bus.text.replace("Bus: ", "")
+        return "Ready to connect" if ctx.adapter.level in ("ok", "sim") else "Not connected"
+    bits = [ctx.machine_text()]
+    if ctx.bitrate:
+        bits.append(bitrate_label(ctx.bitrate))
+    if ctx.bus.level not in ("ok", "idle"):
+        bits.append(ctx.bus.text.replace("Bus: ", ""))
+    return " · ".join(bits)
 
 
-# ----------------------------------------------------------------------------
-class ConnectPage(Screen):
-    title = "Connect"
-
-    def __init__(self, app):
-        super().__init__(app)
-        self.rows = RowList(self._rows)
-        self.show_manual = False            # the settings rows (always shown once something's set by hand)
-
-    def _connect_label(self) -> tuple[str, str]:
-        """(the big button's label, what it does). Auto-Connect unless something's set by hand."""
-        ctx = self.ctx
-        manual = ctx.manual_settings()
-        if manual:
-            return f"Connect ({', '.join(manual)})", "Set by hand below. 'Back to Auto-Connect' undoes it."
-        return "Auto-Connect", "Listens first, finds the bitrate, connects, offers the profile that fits"
-
-    def _big_connect(self):
-        ctx = self.ctx
-        if ctx.manual_settings():
-            ctx.connect_by_hand()
-        else:
-            ctx.auto_connect()
-
-    def _port(self, port):
-        ctx = self.ctx
-        if ctx.connection is not None or ctx.finding:
-            ctx.toast("Disconnect first")
-            return
-        on = not ctx.can_port_on(port.id)
-        if not on and sum(ctx.can_port_on(p.id) for p in ctx.can_ports()) <= 1:
-            ctx.toast("One port has to stay on")
-            return
-        ctx.set_can_port(port.id, on)
-
-    def _rows(self):
-        ctx, s = self.ctx, self.ctx.settings
-        kind = s.get("can.source")
-        busy = ctx.connection is not None or ctx.finding
-        manual = ctx.manual_settings()
-        rows = []
-        if ctx.connection is None and not ctx.finding:
-            label, hint = self._connect_label()
-            rows.append(Row(label, kind="action", select=self._big_connect, hint=hint,
-                            level=lambda: "ok" if not ctx.busy else "wait"))
-            if manual:
-                rows.append(Row("Back to Auto-Connect", kind="menu", select=ctx.auto_reset,
-                                hint="the bitrate found by listening, normal mode, the busier port"))
-        if not (manual or self.show_manual):
-            found = profiles.arrange(profiles.available_profiles()[0])
-            rows.append(Row("Profile", ctx.profile_name, select=lambda: choose(
-                self.app, "Machine profile", [(p.name, p.id) for p in found], s.get("profile"), self._profile)))
-            rows.append(Row("Manual settings", kind="menu", select=self._open_manual,
-                            hint="Source, interface, bitrate, listen-only, ports: only if Auto can't do it"))
-            return rows + self._status_rows()
-        rows.append(Row("Connection", kind="header"))
-
-        def pick(title, key, options):
-            if busy:
-                ctx.toast("Disconnect first")
-                return
-            choose(self.app, title, options, s.get(key), lambda v: s.set(key, v))
-
-        rows.append(Row("Source", lambda: source_label(s.get("can.source")),
-                        select=lambda: pick("Source", "can.source", [(lb, k) for k, lb in ctx.sources()])))
-        if kind == SOCKETCAN:
-            names = [i.name for i in interfaces.list_interfaces(details=False)]
-            cur = s.get("can.iface")
-            ports = ctx.can_ports()
-            mine = {p.iface for p in ports if p.iface}
-            # with on-board ports fitted, "can0" isn't offered as a guess: it may be a port that's off
-            guesses = [cur] if mine else [cur, "can0", "vcan0"]
-            opts = ctx.can_iface_choices(names + ctx.python_can_found + guesses)
-            hint = "python-can adapter" if pythoncan.is_spec(cur) else "" if cur in names else "not present"
-            rows.append(Row("Interface", lambda: next((lb for lb, n in opts if n == s.get("can.iface")),
-                                                      s.get("can.iface")),
-                            select=lambda: self._pick_iface(opts, busy), hint=hint))
-            if len(ports) > 1:
-                for p in ports:
-                    rows.append(Row(f"    {p.label} port in use", check=lambda p=p: ctx.can_port_on(p.id),
-                                    select=lambda p=p: self._port(p),
-                                    hint=(p.iface or "not found") + ": off = left out of the list above"))
-            rows.append(Row("Find other adapters (python-can)", select=ctx.find_python_can,
-                            hint="PEAK, Kvaser, gs_usb ... when python-can is installed"))
-            rows.append(Row("Bitrate", lambda: bitrate_label(int(s.get("can.bitrate") or 0)),
-                            select=lambda: pick("Bitrate", "can.bitrate", [(bitrate_label(b), b) for b in BITRATES])))
-            rows.append(Row("Listen-only (never transmit)", select=lambda: self._toggle("can.listen_only"),
-                            check=lambda: s.get("can.listen_only")))
-            other = ctx.other_port()
-            if other is not None:
-                rows.append(Row("Main bus: the busier port (Auto)", check=lambda: s.get("can.main_auto"),
-                                select=lambda: self._toggle("can.main_auto"),
-                                hint="listens to both ports first; picking a port above sets it by hand"))
-                rows.append(Row(f"Second bus ({other.label})", kind="header"))
-                rows.append(Row(f"Watch {other.label} too", check=lambda: s.get("can.second") == "watch",
-                                select=self._second,
-                                hint="listen-only, at its own bitrate; recorded with the data log"))
-                rows.append(Row(f"    {other.label} bitrate",
-                                lambda: bitrate_label(int(s.get("can.second.bitrate") or 0)),
-                                select=lambda: pick(f"{other.label} bitrate", "can.second.bitrate",
-                                                    [(bitrate_label(b), b) for b in BITRATES])))
-                rows.append(Row(f"Make {other.label} the main bus", kind="menu", select=self._swap,
-                                hint="the two ports swap places (and bitrates); codes and live data "
-                                     "come from the main bus"))
-        if kind == ELM:
-            choices = ctx.bt_choices()
-            rows.append(Row("Adapter", ctx.bt_label, hint="" if choices else "none paired yet: Bluetooth adapters",
-                            select=lambda: pick("Adapter", "elm.adapter", [(lb, a) for a, lb in choices])
-                            if choices else self._bluetooth()))
-            rows.append(Row("Bluetooth adapters", kind="menu", select=self._bluetooth,
-                            hint="Pair, rename, test or forget an adapter"))
-        if kind in (ELM, ELM_SIM):
-            proto = (s.get("elm.protocol") or "0").upper()
-            rows.append(Row("Vehicle", lambda: adapter_buses.label(s), select=self._vehicle))
-            if proto == "A":
-                rows.append(Row("Listen-only (never transmit)", select=lambda: self._toggle("can.listen_only"),
-                                check=lambda: s.get("can.listen_only")))
-            rows.append(Row("Slower than a wired CAN adapter", level=lambda: "wait",
-                            hint="Live data a few times a second; no bus monitor", select=lambda: self.app.push(
-                                InfoDialog(self.app, "Bluetooth OBD", [BLUETOOTH_WARNING]))))
-        found = profiles.arrange(profiles.available_profiles()[0])
-        rows.append(Row("Profile", ctx.profile_name, select=lambda: choose(
-            self.app, "Machine profile", [(p.name, p.id) for p in found], s.get("profile"), self._profile)))
-        rows.append(Row("Connect at power-on", select=lambda: self._toggle("can.connect_on_start"),
-                        check=lambda: s.get("can.connect_on_start")))
-        return rows + self._status_rows()
-
-    def _open_manual(self):
-        self.show_manual = True
-
-    def _status_rows(self) -> list:
-        ctx = self.ctx
-        rows = [Row("Status", kind="header")]
-        rows.append(Row(ctx.adapter.text, kind="info", level=lambda: ctx.adapter.level, hint=ctx.adapter.detail))
-        rows.append(Row(ctx.bus.text, kind="info", level=lambda: ctx.bus.level, hint=ctx.bus.detail))
-        if ctx.connection is not None:
-            sess = ctx.session
-            rows.append(Row(ctx.describe_connection(), kind="info",
-                            hint=f"{ctx.frames_per_second():.0f} frames/s, {len(sess.ecus)} module(s), "
-                                 f"{sess.rx_count:,} frames"))
-            if ctx.traffic_hint and ctx.bus.level in ("low", "wait"):
-                rows.append(Row(ctx.traffic_hint, kind="info", level=lambda: "low"))
-        if ctx.second is not None:
-            s2, port = ctx.second.session, ctx.second_port
-            rows.append(Row(ctx.bus2.text.replace("Bus:", f"{port.label}:"), kind="info",
-                            level=lambda: ctx.bus2.level, hint=ctx.bus2.detail))
-            rows.append(Row(f"{port.label} ({port.iface}) at {bitrate_label(ctx.second_bitrate)}, listen-only",
-                            kind="info", hint=f"{ctx.second_rate():.0f} frames/s, {s2.rx_count:,} frames, "
-                                              f"{ctx.second_speaks()}"))
-        for line in list(ctx.finder_log)[-4:]:
-            rows.append(Row(line, kind="info"))
-        return rows
-
-    def _second(self):
-        ctx, s = self.ctx, self.ctx.settings
-        if ctx.connection is not None or ctx.finding:
-            ctx.toast("Disconnect first")
-            return
-        s.set("can.second", "off" if s.get("can.second") == "watch" else "watch")
-
-    def _pick_iface(self, opts, busy):
-        """Picking the interface by hand also takes the main bus off Auto: it's been specified."""
-        s = self.ctx.settings
-        if busy:
-            self.ctx.toast("Disconnect first")
-            return
-
-        def picked(v):
-            s.set("can.iface", v)
-            if s.get("can.main_auto") and self.ctx.other_port(v) is not None:
-                s.set("can.main_auto", False)
-                self.ctx.toast("Main bus set by hand (Auto off)")
-        choose(self.app, "Interface", opts, s.get("can.iface"), picked)
-
-    def _swap(self):
-        if self.ctx.finding or self.ctx.busy:
-            self.ctx.toast("Busy: try again in a moment")
-            return
-        self.ctx.swap_ports()
-
-    def _vehicle(self):
-        ctx = self.ctx
-        if ctx.connection is not None or ctx.finding:
-            ctx.toast("Disconnect first")
-            return
-        choose(self.app, "Vehicle", [(lb, v) for lb, v, _ in adapter_buses.choices()],
-               adapter_buses.current(ctx.settings), lambda v: adapter_buses.choose(ctx.settings, v))
-
-    def _bluetooth(self):
-        from .bluetooth import BluetoothScreen
-        self.app.push(BluetoothScreen(self.app))
-
-    def _toggle(self, key):
-        s = self.ctx.settings
-        if key == "can.listen_only" and self.ctx.connection is not None:
-            self.ctx.toast("Disconnect first")
-            return
-        s.set(key, not s.get(key))
-
-    def _profile(self, pid):
-        self.ctx.apply_profile(pid)
-        self.ctx.toast(f"Profile: {self.ctx.profile_name()}")
-
-    def softkeys(self):
-        ctx = self.ctx
-        connected = ctx.connection is not None
-        label = "Disconnect" if connected else ("Connect" if ctx.manual_settings() else "Auto-Connect")
-        keys = [SoftKey(label, ctx.disconnect if connected else self._big_connect,
-                        enabled=not ctx.busy and not ctx.finding)]
-        if ctx.settings.get("can.source") == SOCKETCAN:
-            keys.append(SoftKey("Stop finding" if ctx.finding else "Find signal",
-                                ctx.stop_finder if ctx.finding else ctx.start_finder,
-                                active=ctx.finding, enabled=not ctx.busy))
-        return keys
-
-    def key5(self):
-        """Connected: straight to the codes."""
-        if self.ctx.connection is None:
-            return None
-        return SoftKey("Codes", lambda: self.parent.show_page(CodesPage))
-
-    def on_action(self, action, n=1):
-        return self.rows.on_action(action, n)
-
-    def draw(self, ui, rect):
-        self.rows.draw(ui, rect)
+def badge(ctx):
+    """The CAN tile's corner: how many codes the last read found (None: nothing to say)."""
+    n = ctx.code_count() if ctx.connection is not None else None
+    if n is None:
+        return None
+    return (str(n), "bad") if n else ("", "ok")        # "": a tick
 
 
 def _log_key(ctx) -> SoftKey:
@@ -277,6 +62,8 @@ class CodesPage(Screen):
         super().__init__(app)
         self.view = ListView()
         self.items: list = []
+        self.targets = Targets()        # the empty states' buttons
+        self.parent = None
 
     @property
     def obd(self) -> bool:
@@ -313,12 +100,12 @@ class CodesPage(Screen):
         can = ctx.live and not ctx.busy
         live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
         if self.obd:
-            return [SoftKey("Read codes", lambda: ctx.read_codes(), enabled=can),
+            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
                     SoftKey("More...", self.more_obd, enabled=can),
                     SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live]
-        return [SoftKey("Active", lambda: ctx.read_codes("active"), enabled=can),
-                SoftKey("Stored", lambda: ctx.read_codes("stored"), enabled=can),
-                SoftKey("More...", self.more, enabled=can), live]
+        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
+                SoftKey("More...", self.more, enabled=can),
+                SoftKey("Clear...", self.clear_j1939, enabled=can), live]      # says why in listen-only
 
     def softkeys5(self):
         """Five buttons: everything the codes page does without a menu."""
@@ -326,11 +113,11 @@ class CodesPage(Screen):
         can = ctx.live and not ctx.busy
         live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
         if self.obd:
-            return [SoftKey("Read codes", lambda: ctx.read_codes(), enabled=can),
+            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
                     SoftKey("More...", self.more_obd, enabled=can),
                     SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live,
                     _log_key(ctx)]
-        return [SoftKey("Full scan", lambda: ctx.read_codes("full"), enabled=can),
+        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
                 SoftKey("Active", lambda: ctx.read_codes("active"), enabled=can),
                 SoftKey("Stored", lambda: ctx.read_codes("stored"), enabled=can),
                 SoftKey("Clear...", self.clear_j1939, enabled=can), live]     # says why in listen-only
@@ -341,8 +128,15 @@ class CodesPage(Screen):
                 self.ctx.read_codes("full")
             elif what == "clear":
                 self.clear_j1939()
-        choose(self.app, "Codes", [("Full scan: every code, emissions, readiness", "full"),
-                                   ("Clear codes...", "clear")], None, pick)
+        def pick2(what):
+            if what in ("active", "stored"):
+                self.ctx.read_codes(what)
+            else:
+                pick(what)
+        choose(self.app, "Codes", [("Read everything again (codes, emissions, readiness)", "full"),
+                                   ("Only the codes on now (active)", "active"),
+                                   ("Only the history (stored)", "stored"),
+                                   ("Clear codes...", "clear")], None, pick2)
 
     def more_obd(self):
         def pick(what):
@@ -454,32 +248,39 @@ class CodesPage(Screen):
         self.parent.show_page(LivePage)
 
     def details(self, i):
+        """One code, plain words first: what, how, where, how often, then the code itself."""
         item = self.items[i]
         if item[0] == "obd":
             _, ecu, kind, code = item
-            lines = [f"{code}: {describe_dtc(code)}", "", f"Module: {self.ctx.obd_label(ecu)}", f"Kind: {kind}"]
-            title = code
+            title = describe_dtc(code) or code
+            lines = [f"Status: {KINDS.get(kind, kind)}", f"Module: {self.ctx.obd_label(ecu)}", "", f"Code: {code}"]
         elif item[0] == "canopen":
             c = item[1]
-            lines = [f"{c.code:04X}: {c.text}", "", f"Status: {c.status}", f"Node: {canopen.source_name(c.src)}"]
+            title = c.text
+            lines = [f"Status: {c.status}", f"Node: {canopen.source_name(c.src)}"]
             if c.register_text:
                 lines.append(f"Error register: {c.register_text}")
             if c.extra:
                 lines.append(f"Maker's extra bytes: {c.extra_text}")
             if c.status != "Stored":
                 lines.append(f"Seen {c.seen}x, last {time.strftime('%H:%M:%S', time.localtime(c.last))}")
-            title = f"EMCY {c.code:04X}"
+            lines += ["", f"Code: EMCY {c.code:04X}"]
         else:
             r = item[1]
-            lines = [f"SPN {r.spn_label}: {r.spn_text}", f"FMI {r.fmi}: {r.fmi_text}", "",
-                     f"Status: {r.status}", f"Module: {sa_name(r.sa)}", f"Occurrences: {r.oc_text}",
-                     f"Lamps: {r.lamps}", f"Seen {r.seen}x, last {time.strftime('%H:%M:%S', time.localtime(r.last))}"]
-            title = f"SPN {r.spn} FMI {r.fmi}"
+            title = r.spn_text
+            lines = [f"What's wrong: {r.fmi_text}", f"Status: {r.status}", f"Module: {sa_name(r.sa, with_hex=False)}",
+                     f"Happened: {_times(r.oc_text)}"]
+            lit = [label for key, label, _ in LAMPS if getattr(r.lamps, key).on]
+            lines.append("Lamps on: " + (", ".join(lit) if lit else "none"))
+            lines += [f"Last seen {time.strftime('%H:%M:%S', time.localtime(r.last))}", "",
+                      f"Code: SPN {r.spn_label} FMI {r.fmi} (module {r.sa:02X})"]
         keys = [None, None, SoftKey("Live data", lambda: (self.app.pop(), self.show_live()))] \
             if self._has_live(item) else []
         self.app.push(InfoDialog(self.app, title, lines, keys))
 
     def on_action(self, action, n=1):
+        if not self.items:
+            return self.targets.on_action(action, n)
         if action in (inp.UP, inp.DOWN, inp.ROTATE):
             self.view.move(n if action == inp.ROTATE else (-1 if action == inp.UP else 1), len(self.items))
         elif action == inp.SELECT and self.items:
@@ -488,34 +289,92 @@ class CodesPage(Screen):
             return False
         return True
 
+    def _header(self, ui, rect) -> int:
+        """Above the list: the lamps on the dashboard, and what the last read found (beside them
+        when there's room, under them when not). Returns its height."""
+        t, ctx = ui.theme, self.ctx
+        y = rect.y
+        h = round(t.touch * .75)
+        x = rect.x + t.pad
+        if not self.obd and profiles.speaks_j1939() and ctx.session is not None:
+            lamps = lamp_status(ctx)
+            f = t.font("small")
+            for key, label, color in LAMPS:
+                cw = f.size(label)[0] + t.pad * 3
+                ui.chip(pygame.Rect(x, y + t.pad // 3, cw, h - t.pad * .66), label, lamps[key], color)
+                x += cw + t.pad // 2
+            x += t.pad
+        n = ctx.code_count()
+        text, color = "", "dim"
+        if ctx.busy:
+            text, color = f"{ctx.busy}…", "accent"
+        elif n is not None and ctx.codes_read_at:
+            text = f"Read {time.strftime('%H:%M', time.localtime(ctx.codes_read_at))} · {self._summary()}"
+        if text:
+            need = t.font("body").size(text)[0] + t.pad * 4
+            if x > rect.x + t.pad and rect.right - x < need:       # no room beside the lamps: a line of its own
+                y += h
+                x = rect.x + t.pad
+            if ctx.busy:
+                ui.spinner((x + t.pad, y + h / 2), t.touch * .16)
+                x += t.pad * 3
+            ui.text(text, (x, y + h / 2), "body", color, max_w=rect.right - x - t.pad)
+        y += h
+        r = ctx.roster
+        if not self.obd and r is not None and r.problems:   # a bare 'communication error' rarely names the module
+            ui.text(r.summary() + " (Bus page)", (rect.x + t.pad, y + t.touch * .3), "body", "bad",
+                    max_w=rect.w - 2 * t.pad)
+            y += round(t.touch * .6)
+        return y - rect.y
+
+    def _summary(self) -> str:
+        ctx = self.ctx
+        if self.obd:
+            kinds = {}
+            for codes in (ctx.obd_codes or {}).values():
+                for kind, cs in codes.items():
+                    kinds[kind] = kinds.get(kind, 0) + len(cs)
+            mods = len(ctx.obd_codes or {})
+            bits = [f"{v} {k}" for k, v in kinds.items() if v]
+            return (", ".join(bits) or "no codes") + f" · {mods} module{'s' * (mods != 1)} answered"
+        res = ctx.result
+        if res is None:
+            return ""
+        active = sum(1 for row in res.rows if row.status.lower().startswith("active"))
+        other = res.code_count - active
+        bits = ([f"{active} active"] if active else []) + ([f"{other} stored"] if other else [])
+        extra = " · listen-only: only what the machine sends by itself" if res.listen_only else ""
+        return (", ".join(bits) or "no codes") + extra
+
     def draw(self, ui, rect):
         t = ui.theme
         ctx = self.ctx
+        self.targets.begin()
+        ctx.maybe_auto_read()
         self.items = self._items()
-        top = rect.y
-        if not self.obd and ctx.session is not None:
-            lamps = [(sa, lp) for sa, lp in ctx.session.current_lamps().items() if lp.any_on]
-            if lamps:
-                text = "Lamps on: " + "; ".join(f"{sa_name(sa, with_hex=False)}: {lp}" for sa, lp in lamps)
-                ui.text(text, (rect.x + t.pad, rect.y + t.touch * .3), "body", "warn", max_w=rect.w - 2 * t.pad)
-                top += round(t.touch * .6)
-            r = ctx.roster
-            if r is not None and r.problems:        # a bare 'communication error' rarely names the module
-                ui.text(r.summary() + " (Bus page)", (rect.x + t.pad, top + t.touch * .3), "body", "bad",
-                        max_w=rect.w - 2 * t.pad)
-                top += round(t.touch * .6)
+        if not ctx.live:
+            empty_state(ui, rect, "Not connected", "Connect to read the machine's codes.", "Connect",
+                        self._connect, icon=icons.icon_codes, targets=self.targets)
+            self.targets.end(ui)
+            return
+        top = rect.y + self._header(ui, rect)
         area = pygame.Rect(rect.x, top, rect.w, rect.bottom - top)
         if not self.items:
-            if not ctx.live:
-                msg = "Connect first (Connect page)."
-            elif self.obd:
-                msg = "Press Read codes: every module is asked for stored, pending and permanent codes."
-            elif ctx.result is None:
-                msg = "Press Active for the codes on now, Stored for history, or Full scan for everything."
+            if ctx.busy:
+                progress_card(ui, pygame.Rect(area.x + t.pad, area.y + t.pad, area.w - 2 * t.pad,
+                                              round(t.touch * 2)), ctx)
+            elif ctx.code_count() is None:
+                empty_state(ui, area, "Codes not read yet", "", "Read codes",
+                            lambda: ctx.read_codes() if self.obd else ctx.read_codes("full"),
+                            icon=icons.icon_codes, targets=self.targets)
             else:
-                msg = f"{ctx.result.title}: no codes. " + (
-                    "Listen-only: only codes the machine broadcasts by itself." if ctx.result.listen_only else "")
-            ui.paragraph(msg, area.inflate(-t.pad * 4, -t.pad * 4), "body", "dim")
+                note = ""
+                if ctx.result is not None and ctx.result.listen_only:
+                    note = "Listen-only: only codes the machine sends by itself are seen."
+                elif self.obd and ctx.obd_thin:
+                    note = "Some modules here say very little: More... says why 'no codes' may not be the whole story."
+                empty_state(ui, area, "No codes", note, icon=_tick, level="ok")
+            self.targets.end(ui)
             return
 
         def draw_row(ui, i, r, focused):
@@ -526,24 +385,55 @@ class CodesPage(Screen):
                 ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
             if item[0] == "obd":
                 _, ecu, kind, code = item
-                head, sub = f"{code}  {describe_dtc(code)}", f"{kind.capitalize()} - {ctx.obd_label(ecu)}"
+                head, sub, tag = describe_dtc(code) or code, f"{KINDS.get(kind, kind)} · {ctx.obd_label(ecu)}", code
                 color = "bad" if kind != "pending" else "warn"
             elif item[0] == "canopen":
                 c = item[1]
-                head = f"{c.code:04X}  {c.text}"
-                extra = f" - extra {c.extra_text}" if c.extra else ""
-                sub = f"{c.status} - {canopen.source_name(c.src)}{extra}"
+                extra = f" · extra {c.extra_text}" if c.extra else ""
+                head, sub, tag = c.text, f"{c.status} · {canopen.source_name(c.src)}{extra}", f"EMCY {c.code:04X}"
                 color = "bad" if c.status == "Active" else "warn"
             else:
                 row = item[1]
-                head = f"SPN {row.spn} FMI {row.fmi}  {row.spn_text}"
-                sub = f"{row.status} - {sa_name(row.sa)} - {row.fmi_text} - OC {row.oc_text}"
+                head = row.spn_text
+                sub = f"{row.fmi_text} · {row.status} · {sa_name(row.sa, with_hex=False)} · {_times(row.oc_text)}"
+                tag = f"SPN {row.spn} FMI {row.fmi}"
                 color = "bad" if row.status.lower().startswith("active") else "warn"
             pygame.draw.rect(ui.surface, ui.color(color), (inner.x, inner.y, t.pad // 2, inner.h))
-            ui.text(head, (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "text", max_w=inner.w - 2 * t.pad)
+            tw = ui.theme.font("small").size(tag)[0] + t.pad * 2
+            tr = pygame.Rect(inner.right - tw - t.pad, inner.y + inner.h * .34 - t.touch * .2, tw, t.touch * .4)
+            ui.fill(tr, "panel2", tr.h // 2)
+            ui.text(tag, tr.center, "small", "dim", align="center")
+            ui.text(head, (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "text",
+                    max_w=tr.x - inner.x - t.pad * 3)
             ui.text(sub, (inner.x + t.pad * 1.5, inner.y + inner.h * .74), "small", "dim", max_w=inner.w - 2 * t.pad)
 
         self.view.draw(ui, area, len(self.items), round(t.row * 1.2), draw_row, self.details)
+
+    def _connect(self):
+        self.ctx.auto_connect()
+        if getattr(self, "parent", None) is not None:
+            self.parent.show_page(ConnectPage)
+
+
+KINDS = {"stored": "Stored", "pending": "Pending (not confirmed yet)",
+         "permanent": "Permanent (clears itself once fixed)"}
+
+
+def _times(oc_text: str) -> str:
+    """'3' -> 'happened 3 times' (occurrence counts, in words)."""
+    try:
+        n = int(oc_text)
+    except (TypeError, ValueError):
+        return f"count {oc_text}" if oc_text and oc_text not in ("-", "n/a") else "count not given"
+    return "once" if n == 1 else f"{n} times"
+
+
+def _tick(ui, r, c):
+    """A tick in a circle: all clear."""
+    w = max(2, r.w // 10)
+    pygame.draw.circle(ui.surface, c, r.center, r.w // 2, w)
+    pts = [(r.x + r.w * .28, r.y + r.h * .52), (r.x + r.w * .44, r.y + r.h * .68), (r.x + r.w * .74, r.y + r.h * .34)]
+    pygame.draw.lines(ui.surface, c, False, pts, w)
 
 
 # ----------------------------------------------------------------------------
@@ -589,11 +479,19 @@ class BusPage(Screen):
     def key5(self):
         return _log_key(self.ctx)
 
+    def _connect(self):
+        self.ctx.auto_connect()
+        if getattr(self, "parent", None) is not None:
+            self.parent.show_page(ConnectPage)
+
     def on_action(self, action, n=1):
         if action in (inp.UP, inp.DOWN, inp.ROTATE):
             self.view.move(n if action == inp.ROTATE else (-1 if action == inp.UP else 1), len(self.lines))
             return True
         if action == inp.SELECT:
+            if not self.ctx.live:
+                self._connect()
+                return True
             self.monitor = not self.monitor
             return True
         return False
@@ -658,8 +556,11 @@ class BusPage(Screen):
             ui.text(r.summary(), (rect.x + t.pad, rect.y + t.touch * .3), "body", color, max_w=rect.w - 2 * t.pad)
             rect = pygame.Rect(rect.x, rect.y + round(t.touch * .6), rect.w, rect.h - round(t.touch * .6))
         if not self.lines:
-            ui.paragraph("Nothing heard yet." if ctx.live else "Connect first (Connect page).",
-                         rect.inflate(-t.pad * 4, -t.pad * 4), "body", "dim")
+            if ctx.live:
+                ui.paragraph("Nothing heard yet.", rect.inflate(-t.pad * 4, -t.pad * 4), "body", "dim")
+            else:
+                empty_state(ui, rect, "Not connected", "Connect to see the modules on the bus.", "Connect",
+                            self._connect, icon=icons.icon_bus)
             return
 
         def draw_row(ui, i, r, focused):
@@ -688,7 +589,7 @@ class CanScreen(Screen):
         self.pages = [cls(app) for cls, _, _ in PAGES]
         for p in self.pages:
             p.parent = self
-        self.index = 0 if self.ctx.connection is None else 1
+        self.index = 0                  # Connect: how to connect, or (connected) what it found
 
     @property
     def title(self) -> str:
@@ -703,6 +604,11 @@ class CanScreen(Screen):
             if isinstance(p, cls):
                 self._go(i)
 
+    def show_page_titled(self, title: str):
+        for i, p in enumerate(self.pages):
+            if p.title == title:
+                self._go(i)
+
     def _go(self, i):
         if i != self.index:
             self.page.on_leave()
@@ -711,6 +617,9 @@ class CanScreen(Screen):
 
     def on_enter(self):
         self.page.on_enter()
+
+    def on_leave(self):
+        self.page.on_leave()
 
     def softkeys(self):
         return self.page.softkeys()
