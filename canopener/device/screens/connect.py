@@ -266,23 +266,31 @@ class ConnectPage(Screen):
         kind = ctx.settings.get("can.source")
         ui.segmented(seg, self.sources(), kind, self.set_source)
         y = seg.bottom + t.pad * 2
-        label, sub = self.connect_label()
-        hero = pygame.Rect(rect.x + t.pad, y, rect.w - 2 * t.pad, round(t.touch * 1.7))
-        ui.card(hero, "accent")
-        ui.text(label, (hero.centerx, hero.y + hero.h * .38), "title", "on_accent", align="center",
-                max_w=hero.w - 2 * t.pad)
-        ui.text(sub, (hero.centerx, hero.y + hero.h * .76), "small", "on_accent", align="center",
-                max_w=hero.w - 2 * t.pad)
-        ui.hit(hero, self.connect)
-        self.targets.add(hero, self.connect)            # first for the encoder: the one thing to do
-        self.targets.add(seg, lambda: self.set_source(self._next_source()))
-        y = hero.bottom + t.pad * 2
+        # the area under the source picker: Auto on the left, the quieter buttons stacked on the right
+        area = pygame.Rect(rect.x + t.pad, y, rect.w - 2 * t.pad, min(round(t.touch * 2.9), rect.bottom - y - t.pad))
         links = [("Connection settings", self.manual)]
         if ctx.manual_settings():
             links.insert(0, ("Back to automatic", ctx.auto_reset))
         if kind == ELM and ctx.bt_choices():
             links.append(("Bluetooth adapters", self.bluetooth))
-        self._links(ui, pygame.Rect(rect.x + t.pad, y, rect.w - 2 * t.pad, min(t.touch, rect.bottom - y)), links)
+        side_w = round(area.w * .36)
+        label, sub = self.connect_label()
+        hero = pygame.Rect(area.x, area.y, area.w - side_w - t.pad, area.h)
+        ui.card(hero, "accent")
+        ui.text(label, (hero.centerx, hero.y + hero.h * .36), "huge" if len(label) <= 8 else "title", "on_accent",
+                align="center", max_w=hero.w - 2 * t.pad)
+        ui.paragraph(sub, pygame.Rect(hero.x + t.pad * 2, round(hero.y + hero.h * .6), hero.w - t.pad * 4,
+                                      round(hero.h * .36)), "small", "on_accent")
+        ui.hit(hero, self.connect)
+        self.targets.add(hero, self.connect)            # first for the encoder: the one thing to do
+        self.targets.add(seg, lambda: self.set_source(self._next_source()))
+        side = pygame.Rect(hero.right + t.pad, area.y, side_w, area.h)
+        n = len(links)
+        bh = (side.h - t.pad * (n - 1)) / n
+        for i, (text, fn) in enumerate(links):
+            r = pygame.Rect(side.x, round(side.y + i * (bh + t.pad)), side.w, round(bh))
+            ui.button(r, text, fn)
+            self.targets.add(r, fn)
 
     def _next_source(self):
         opts = [v for _, v in self.sources()]
