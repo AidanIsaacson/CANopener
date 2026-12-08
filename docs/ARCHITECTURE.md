@@ -234,7 +234,10 @@ exercise the real backend.
   consumes each 11-bit ID (`IdInfo.sure` False = a best guess), the PDO maps as profile signal
   entries (`profile_doc`) and `report_lines` (saved by `save_report` to `~/canopener/auto/`).
   Device knowledge comes from `core/devices.py` (`canopener/devices/*.json`, then
-  `~/.config/canopener/devices/`). `sim/replay.py` replays a capture and answers SDO reads with what
+  `~/.config/canopener/devices/`): fault text (`Device.fault`, put on the Codes screen per node
+  through `canopen.NODE_FAULTS` by `devices.assign` or a profile's `"devices"`), object names and
+  scales, and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
+  the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text. `sim/replay.py` replays a capture and answers SDO reads with what
   the real nodes answered in it; `scripts/auto_replay.py CAPTURE...` runs Auto on recorded machines.
   The handheld gives the finder a time limit (`SignalFinder(give_up_after=...)`: after that and a
   round of every bitrate it emits `gave_up` with a `verdict`: no adapter, silent, errors only,

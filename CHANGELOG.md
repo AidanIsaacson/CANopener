@@ -14,8 +14,13 @@ on an older one, `git checkout v0.3.2` in its checkout.
   describe become a profile Live data uses straight away. Reads only; nothing in listen-only
   ([DEVICE.md](docs/DEVICE.md#connecting)).
 - **A built-in device library** (`canopener/devices/`): a controller that says what it is gets its
-  plain name, and its mapped values their names and units. Curtis (F4-A, 1220E, 3140) and Zapi's
-  vendor ID so far, from our own captures and Curtis's published manuals.
+  plain name, its codes in words (on the Codes screen too: *Coil supply fault* instead of *FFA9
+  Device specific*), and its mapped values their names, units and scales. Curtis F4-A, 1232E-38E,
+  1234-38, 1220E and the 3140 display; Zapi's 2uC / ACE3 alarm list. From the makers' manuals and our
+  own captures. A known display's messages are decoded from its manual: the stacker's 3140 reads
+  *076* and *km 09*, as on the truck.
+- **Text signals: `"charset": "hex-digits"`** for segment displays sent the digits 0-F as the byte
+  values 0-15 (a Curtis 3140), so a display's digits read as on the machine.
 
 - **Handheld: connecting is one button, and it says what it found.** **CAN > Connect** (or
   **Connect** on Home) listens, works out what kind of machine it is from its traffic (J1939,

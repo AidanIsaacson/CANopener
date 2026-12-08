@@ -104,6 +104,8 @@ def signal_doc(s: sigtable.Signal) -> dict:
     d["start"] = s.start
     if s.is_text:
         d.update(type="text", length=s.length)
+        if s.charset:
+            d["charset"] = s.charset
     elif s.bits:
         d.update(bit=s.bit, bits=s.bits)
     else:

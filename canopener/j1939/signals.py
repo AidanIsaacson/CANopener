@@ -5,6 +5,8 @@ are whole bytes (``length`` = 1, 2 or 4); machine profiles can also describe bit
 (``bit`` / ``bits``), signed values, enumerated states, a normal range, and text: ``kind`` =
 ``"text"`` decodes ``length`` bytes (1-8) as ASCII, the way controllers send display messages
 ("LOW BTRY") or fault strings. A text value is a ``str``; it has no unit, scale, range or graph.
+``charset`` = ``"hex-digits"`` reads the byte values 0-15 as the digits 0-F, for segment displays
+that are sent digits that way (a Curtis 3140 shows battery % as the bytes 0, 7, 6 = "076").
 """
 
 from dataclasses import dataclass
@@ -35,6 +37,7 @@ class Signal:
     can_id: int | None = None   # an 11-bit CAN ID (CANopen PDO, plain CAN) instead of a PGN
     big_endian: bool = False    # whole-byte values only: high byte first (Motorola order)
     kind: str = ""              # "" = a number; "text" = ``length`` bytes of ASCII
+    charset: str = ""           # text only: "" = ASCII, "hex-digits" = bytes 0-15 are digits 0-F
 
     @property
     def is_text(self) -> bool:
@@ -70,7 +73,7 @@ class Signal:
             raw = bytes(data[self.start:self.start + self.length])
             if self.na_check and raw and all(b == 0xFF for b in raw):
                 return None                     # J1939 "not available", not a message
-            return decode_text(data, self.start, self.length)
+            return decode_text(data, self.start, self.length, self.charset)
         if self.big_endian and not self.bits:
             if self.start + self.length > len(data):
                 return None
@@ -114,14 +117,25 @@ class Signal:
 
 TEXT = "text"
 
+# Character sets a text signal can use besides plain ASCII. "hex-digits": the byte values 0-15
+# are the digits 0-9, A-F, the way Curtis 3140-style segment displays show them (as their
+# manual's character table does: "b" and "d" lower case, so they don't look like 8 and 0).
+HEX_DIGITS = "hex-digits"
+CHARSETS = ("", HEX_DIGITS)
+_HEX_GLYPHS = "0123456789AbCdEF"
 
-def decode_text(data, start: int, length: int) -> str | None:
+
+def decode_text(data, start: int, length: int, charset: str = "") -> str | None:
     """``length`` bytes from ``start`` as text: printable ASCII kept, anything else shown as '.',
     trailing spaces / NULs dropped. All blank (or not there) = None: displays that blink a message
-    send blank frames in between, and those shouldn't wipe the last message."""
+    send blank frames in between, and those shouldn't wipe the last message. With ``charset`` =
+    "hex-digits" the bytes 0-15 are digits (so a NUL is a '0', not the end of the text)."""
     raw = bytes(data[start:start + length])
     if len(raw) < length:
         return None
+    if charset == HEX_DIGITS:
+        text = "".join(_HEX_GLYPHS[b] if b < 16 else chr(b) if 32 <= b < 127 else "." for b in raw).rstrip()
+        return text or None
     text = "".join(chr(b) if 32 <= b < 127 else ("" if b == 0 else ".") for b in raw).rstrip()
     return text or None
 

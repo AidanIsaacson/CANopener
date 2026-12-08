@@ -4140,7 +4140,98 @@
     ]
    },
    "emcy": "Sends no EMCY.",
-   "clear": "Keeps no error history (0x1003 is refused: abort 06020000)."
+   "clear": "Keeps no error history (0x1003 is refused: abort 06020000).",
+   "receives": {
+    "1": [
+     {
+      "name": "Display big characters",
+      "start": 2,
+      "length": 3,
+      "type": "text",
+      "charset": "hex-digits"
+     },
+     {
+      "name": "Display big characters source",
+      "start": 0,
+      "bit": 0,
+      "bits": 1,
+      "enum": {
+       "0": "Sent over CAN",
+       "1": "Battery %"
+      }
+     },
+     {
+      "name": "Display small characters source",
+      "start": 0,
+      "bit": 3,
+      "bits": 1,
+      "enum": {
+       "0": "Sent over CAN",
+       "1": "Hour meter"
+      }
+     },
+     {
+      "name": "Display percent icon",
+      "start": 1,
+      "bit": 0,
+      "bits": 2,
+      "enum": {
+       "0": "Off",
+       "1": "On",
+       "2": "Blinking"
+      }
+     },
+     {
+      "name": "Display wrench icon",
+      "start": 1,
+      "bit": 2,
+      "bits": 2,
+      "enum": {
+       "0": "Off",
+       "1": "On",
+       "2": "Blinking"
+      }
+     },
+     {
+      "name": "Display hourglass icon",
+      "start": 1,
+      "bit": 4,
+      "bits": 2,
+      "enum": {
+       "0": "Off",
+       "1": "On",
+       "2": "Blinking"
+      }
+     },
+     {
+      "name": "Display decimal point",
+      "start": 1,
+      "bit": 6,
+      "bits": 2,
+      "enum": {
+       "0": "Off",
+       "1": "On",
+       "2": "Blinking"
+      }
+     },
+     {
+      "name": "Display backlight",
+      "start": 5,
+      "length": 1,
+      "unit": "%"
+     }
+    ],
+    "2": [
+     {
+      "name": "Display small characters",
+      "start": 0,
+      "length": 6,
+      "type": "text",
+      "charset": "hex-digits"
+     }
+    ]
+   },
+   "layouts_note": "'receives': the messages the display is sent (its PDO1_RX and PDO2_RX, as the 3140 manual's 'PDO message processing' section lays them out); the controller's program sends them, so no transmit map describes them. Byte values 0-15 show as the digits 0-F (our capture of the stacker's display: battery % arrives as the bytes 0, 7, 6 = '076')."
   }
  ]
 }

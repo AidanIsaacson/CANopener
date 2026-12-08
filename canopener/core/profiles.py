@@ -33,7 +33,8 @@ Signal keys: ``name``, ``pgn`` (or ``id``, below), ``start`` (0-based byte) are 
 * ``id`` instead of ``pgn``: an 11-bit CAN ID, e.g. a CANopen PDO (``"0x181"`` = TPDO1 of node 1)
 * ``"order": "big"``: a 2- or 4-byte value with its high byte first (default little-endian)
 * ``"type": "text"``: ``length`` (1-8) bytes of ASCII text, e.g. a display message. No scale,
-  unit, range, bit field or enum; the Live views show the latest message and the last few seen
+  unit, range, bit field or enum; the Live views show the latest message and the last few seen.
+  ``"charset": "hex-digits"`` reads the bytes 0-15 as the digits 0-F (Curtis 3140-style displays)
 
 CANopen (11-bit) machines, alongside or instead of J1939::
 
@@ -152,6 +153,11 @@ def parse_signal(s: dict) -> Signal:
         kind = ""
     if kind not in ("", signals.TEXT):
         raise ValueError("type must be 'text' (or left out for a number)")
+    charset = str(s.get("charset", "") or "").lower()
+    if charset not in signals.CHARSETS:
+        raise ValueError(f"charset must be one of: {', '.join(c for c in signals.CHARSETS if c)}")
+    if charset and kind != signals.TEXT:
+        raise ValueError("charset is for text signals (\"type\": \"text\")")
     if kind == signals.TEXT:
         if bits or s.get("enum") or s.get("signed") or s.get("scale") not in (None, 1) \
                 or s.get("offset") not in (None, 0) or order == "big":
@@ -182,7 +188,7 @@ def parse_signal(s: dict) -> Signal:
         na_check=bool(s.get("na_check", can_id is None and not constants.is_proprietary(pgn))),
         bit=bit, bits=bits, signed=bool(s.get("signed", False)), enum=enum,
         group=str(s.get("group", "")), low=_opt_float(s.get("low")), high=_opt_float(s.get("high")),
-        can_id=can_id, big_endian=order == "big" and length > 1, kind=kind,
+        can_id=can_id, big_endian=order == "big" and length > 1, kind=kind, charset=charset,
     )
 
 

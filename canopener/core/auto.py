@@ -547,11 +547,42 @@ class AutoScan:
                     info = mod.device.object(index, sub) if mod.device is not None else None
                     return {k: info[k] for k in ("unit", "scale", "signed", "offset") if info and k in info}
                 out += pdo.signals(p, namer=namer, group=mod.name or mod.key, describe=describe)
+        out = self._layouts(out)
         m.signals = out
         if out:
             named = sum(1 for e in out if ":" not in e["name"].split(": ", 1)[-1][:5])
             self.step(FOUND, f"{len(out)} value(s) laid out by the nodes' own PDO maps",
                       f"{named} named from the device library, the rest by object number")
+
+
+    def _layouts(self, out: list) -> list:
+        """What the device library knows a device sends or is sent, byte by byte (a display's text, from
+        its manual), on the ID that carries that PDO: from the node's own map, else the standard ID if
+        it's on the bus. It replaces what the map alone said about that ID."""
+        m = self.machine
+        heard = set(self.session.std_stats_copy())
+        for mod in m.modules:
+            d = mod.device
+            if mod.kind != "canopen" or d is None or not (d.receives or d.sends):
+                continue
+            for layouts, mapped, base, what in ((d.receives, mod.rpdos, cob.RPDO, "sent to"),
+                                                (d.sends, mod.tpdos, cob.TPDO, "sent by")):
+                for n, templates in layouts.items():
+                    p = next((x for x in mapped if x.number == n and x.can_id is not None), None)
+                    can_id = p.can_id if p is not None else (base[n - 1] + mod.address if 1 <= n <= 4 else None)
+                    if can_id is None or (p is None and can_id not in heard):
+                        continue
+                    out = [s for s in out if s.get("id") != f"0x{can_id:03X}"]
+                    out += [{**t, "name": f"{mod.key}: {t['name']}", "id": f"0x{can_id:03X}",
+                             "group": mod.name or mod.key} for t in templates]
+                    info = m.ids.get(can_id)
+                    if info is not None and not info.sure:
+                        info.what, info.sure = f"PDO{n} {what} {mod.key.lower()} ({d.name})", True
+                        if what == "sent to":
+                            info.receivers = sorted(set(info.receivers) | {mod.key})
+                    self.step(FOUND, f"{mod.key}: ID {can_id:03X} decoded from the {d.name} layout",
+                              f"PDO{n} {what} it, {len(templates)} value(s)")
+        return out
 
 
 def _nodes(ns) -> str:

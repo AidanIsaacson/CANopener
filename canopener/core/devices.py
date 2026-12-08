@@ -18,6 +18,8 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
          "objects": {"0x352F:0": {"name": "Motor speed", "unit": "rpm", "scale": 1}},
          "faults": {"0xFF12": {"name": "...", "does": "...", "clears": "..."},   # by EMCY error code,
                     "12": {...}},                                              # or 0xFF + these hex digits
+         "receives": {"1": [{"name": "Display text", "start": 2, "length": 3, "type": "text"}]},
+         "sends": {"1": [...]},          # what's in its PDOs by number, as profile signals without an ID
          "emcy": "FFxxh: the code its status LED flashes (xx)",
          "clear": "how its fault history is cleared, in words",
          "unconfirmed": ["what isn't checked against a capture yet"]}]}
@@ -64,6 +66,8 @@ class Device:
     unconfirmed: tuple[str, ...] = ()
     file: str = ""
     faults: dict = field(default_factory=dict)      # "0xFF12" / "12" -> {"name", "does", "clears", ...}
+    receives: dict = field(default_factory=dict)    # PDO number -> [profile signal templates]: what it's sent
+    sends: dict = field(default_factory=dict)       # PDO number -> [templates]: what it sends
     fallback: bool = False                          # "match": {"any": true}
 
     def object(self, index: int, sub: int) -> dict | None:
@@ -147,6 +151,16 @@ def _objects(raw: dict) -> dict:
     return out
 
 
+def _layouts(raw) -> dict:
+    """``{"1": [signal, ...]}`` -> {1: [...]}: a PDO's bytes, as profile signal entries without an ID."""
+    out = {}
+    for k, v in (raw or {}).items():
+        n = _int(k)
+        if n is not None and isinstance(v, list):
+            out[n] = [dict(t) for t in v if isinstance(t, dict) and t.get("name")]
+    return out
+
+
 def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     vendor = _int(doc.get("vendor"))
     maker = str(doc.get("maker") or "")
@@ -163,7 +177,8 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},
-            fallback=bool(m.get("any"))))
+            fallback=bool(m.get("any")),
+            receives=_layouts(d.get("receives")), sends=_layouts(d.get("sends"))))
     return out, (Vendor(vendor, maker, source) if vendor is not None and maker else None)
 
 

@@ -226,3 +226,42 @@ def test_codes_screen_text_follows_the_device_assigned_to_the_node():
     finally:
         profiles.apply(None)
     assert code.text == co.emcy.describe(0xFFA9)
+
+
+def test_charset_hex_digits_reads_segment_display_bytes():
+    from canopener.j1939 import signals
+    assert signals.decode_text(b"\x00\x07\x06", 0, 3, signals.HEX_DIGITS) == "076"
+    assert signals.decode_text(b"km\x00\x00\x00\x09", 0, 6, signals.HEX_DIGITS) == "km0009"
+    assert signals.decode_text(b"\x0b\x0d", 0, 2, signals.HEX_DIGITS) == "bd"      # lower case, as on the display
+    assert signals.decode_text(b"\x00\x07\x06", 0, 3) == ".."                    # plain ASCII: unreadable
+    with pytest.raises(profiles.ProfileError):
+        profiles.parse_profile({"name": "x", "signals": [{"name": "n", "id": "0x100", "start": 0, "length": 2,
+                                                          "charset": "hex-digits"}]}, "x")
+
+
+def test_a_known_display_is_decoded_from_its_manual_layout():
+    """A made-up machine with a node that answers like a Curtis 3140 (vendor 0x4349, name '3140'): what
+    it's sent on 273 (its PDO1_RX: command word, three characters, backlight) is decoded from the library."""
+    frames, t = [], 1000.0
+    while t < 1003:
+        frames.append(CanFrame(0x773, b"\x05", extended=False, timestamp=t))
+        frames.append(CanFrame(0x273, bytes([0x00, 0x41, 0x00, 0x07, 0x06, 100, 0, 0]), extended=False,
+                               timestamp=t + 0.01))
+        t += 0.1
+    answers = {(objects.IDENTITY, 1): (0x4349).to_bytes(4, "little"), (objects.DEVICE_NAME, 0): b"3140"}
+    rec = ReplayMachine(frames + _sdo_session(0x73, answers, 1003.5))
+    session = Session(rec.backend())
+    session.start()
+    try:
+        rec.feed_into(session, 3.0)
+        m, _ = _run(session, library=devices.load([devices.BUILTIN_DIR]), sdo_timeout=0.15, sweep=False)
+    finally:
+        session.stop()
+    assert m.module("canopen", 0x73).device.id == "curtis-3140"
+    assert m.ids[0x273].sure and m.ids[0x273].receivers == ["Node 73"]
+    p = profiles.parse_profile(m.profile_doc("t"), "t")
+    data = bytes([0x00, 0x41, 0x00, 0x07, 0x06, 100, 0, 0])
+    got = {s.name.split(": ", 1)[1]: s.decode(data) for s in p.signals if s.can_id == 0x273}
+    assert got["Display big characters"] == "076" and got["Display backlight"] == 100
+    point = next(s for s in p.signals if s.name.endswith("decimal point"))
+    assert dict(point.enum)[got["Display decimal point"]] == "On"
