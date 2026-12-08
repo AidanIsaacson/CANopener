@@ -3,7 +3,7 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.0 (2026-12-08)
 
 - **Handheld: Auto works out the machine by itself.** The big button on **CAN > Connect** is now
   **Auto**: it finds the speed (listen-only), the protocol, and then asks the modules themselves:
