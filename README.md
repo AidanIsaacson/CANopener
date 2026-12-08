@@ -2,15 +2,18 @@
 
 **A free, open-source scan tool for forklifts, equipment, and cars**
 
-**No $1000 cables, no subscriptions, no gatekeeping.**
+**No $1000 cables, no subscriptions, no BS.**
 
 OEMs like to pretend their machines are special, that only *their*
-cable with *their* software will do. They aren't reinventing the wheel, they're adopting a protocol.
-The standards are published, and it's almost all the same data, live on the bus, just waiting to
+cable with *their* software will do. Cummins didn't invent the wheel, and Kohler doesn't have 11 secret herbs and spices.
+Most CANBUSs are different, but not *that* different; it's almost all the same data, live on the bus, just waiting to
 be read. CANopener is built to quickly and intuitively connect to nearly any machine's CANBUS and give you the 
 data you need to get the job done.
 
-If it doesn't know, it'll tell you, and then it'll take its best guess.
+Made by a tech, for techs.
+
+*(But mostly myself, because I was tired of driving out service calls I didn't have the stupid f****ing cable for, just to check codes)*
+
 
 ![Fault Codes after a full scan: warning lamps per module, active and stored codes, and the details of the selected code](docs/images/j1939-fault-codes.png)
 
@@ -24,21 +27,26 @@ If it doesn't know, it'll tell you, and then it'll take its best guess.
 
 ## Why it's different
 
+* **Opens in about a second.** Looking at you, Ins*te...
+* **Automatic, not a black box.** It works out what's on the bus by itself, then shows you what
+  it found, what it decided and why, and which values are only a guess. Anything it got wrong,
+  you can change.
 * **It tells you when your probes land.** Press **Find signal**, go back-probe the connector, and
   it chimes as soon as it hears the bus.
 * **From a code straight to its sensor.** One button takes a fault code to its sensor in Live
   Data, already ticked and charting.
-* **Logs built for the intermittent fault.** Records everything on the bus; tap the spacebar to
-  tag "it just shut down", and your tags are drawn on the chart. Trim to the interesting part,
+* **Logs built for the intermittent fault.** Sometimes you need to drive around for half an hour before the fault pops.
+  Hit record, drive around. Hit the spacebar to tag "it just shut down", and your tags are drawn on the chart. Easily trim the log to just the interesting part, save, replay,
   export to a USB stick.
-* **Automatic, not a black box.** It works out what's on the bus by itself, then shows you what
-  it found, what it decided and why, and which values are only a guess. Anything it got wrong,
-  you can change.
-* **Opens in about a second.**
 
 More, with screenshots: **[Features](docs/FEATURES.md)**.
 
 ## Install
+
+**Linux handles CAN better than Windows, so it's on Linux.**
+
+*Windows sucks, but I'll port it over when it's actually done.*
+
 
 On a **Linux laptop** (Mint, Ubuntu, Debian), open a terminal and paste:
 
@@ -52,7 +60,6 @@ A few minutes later CANopener is in the app menu and on the desktop, with the dr
 adapters. Updating is **Help → Check for updates…**.
 
 Step by step, Raspberry Pi, updating and plugins: **[Install & update](docs/INSTALL.md)**.
-Windows and macOS aren't supported yet.
 
 **No machine handy?** Tick **Connection → Show simulators**, open **🔌 Connection**, pick
 **Simulator** (a telehandler) or **OBD-II simulator (car)**, and press **Connect**.
