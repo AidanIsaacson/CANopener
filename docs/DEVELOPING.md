@@ -85,9 +85,10 @@ edit it. The full format is documented at the top of
   ("LOW BTRY", "M 185") or a fault string. Live Data shows the latest message (blank frames
   between blinks are skipped) with the last few others in its tooltip / under the tile; there's no
   graph or min / max. A capture's summary notes each different message the first time it shows,
-  and `live_data.csv` gets the text. Not offered in the Label… dialog yet: add it in the file `"charset": "hex-digits"` reads the byte values 0-15 as the
-  digits 0-F, for segment displays sent digits that way (a Curtis 3140 shows battery % as the bytes
-  0, 7, 6: "076"); "b" and "d" stay lower case, as on the display.
+  and `live_data.csv` gets the text. Not offered in the Label… dialog yet: add it in the file.
+  `"charset": "hex-digits"` reads the byte values 0-15 as the digits 0-F, for segment displays sent
+  digits that way (a Curtis 3140 shows battery % as the bytes 0, 7, 6: "076"); "b" and "d" stay
+  lower case, as on the display.
 
 **CANopen machines:** `"nodes": {"0x01": "Traction controller"}` names node IDs (like `"sources"`
 for J1939 addresses), `"emcy": {"0xFF01": "..."}` describes a maker's own EMCY error codes, and
