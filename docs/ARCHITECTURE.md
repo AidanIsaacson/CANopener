@@ -237,7 +237,11 @@ exercise the real backend.
   `~/.config/canopener/devices/`): fault text (`Device.fault`, put on the Codes screen per node
   through `canopen.NODE_FAULTS` by `devices.assign` or a profile's `"devices"`), object names and
   scales, and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
-  the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text. `sim/replay.py` replays a capture and answers SDO reads with what
+  the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text.
+  `core/classify.py` guesses a module's kind (`Kind`, never `sure` unless a CiA device type said it):
+  from identity (device type, names), J1939 address / function, and the data's shape
+  (`from_traffic`: BMS cell voltages, pack voltage, temperatures); Auto groups the IDs it claims
+  into a `"traffic"` module and adds their values as guessed signals (`"guess": true`). `sim/replay.py` replays a capture and answers SDO reads with what
   the real nodes answered in it; `scripts/auto_replay.py CAPTURE...` runs Auto on recorded machines.
   The handheld gives the finder a time limit (`SignalFinder(give_up_after=...)`: after that and a
   round of every bitrate it emits `gave_up` with a `verdict`: no adapter, silent, errors only,

@@ -222,6 +222,11 @@ class ConnectPage(Screen):
                                                                                   if ctx.auto_report else []),
                                  [SoftKey("Run again", self.auto_again)]))
 
+    def auto_ask_anyway(self):
+        from ...core import auto
+        confirm(self.app, "Ask them anyway?", auto.ASK_ANYWAY_WARNING, "Ask",
+                lambda: self.ctx.start_auto(ask_anyway=True), danger=False)
+
     def auto_again(self):
         if not self.ctx.start_auto():
             self.ctx.toast("Auto can't run now (busy, or not on a CAN bus)")
@@ -459,6 +464,8 @@ class ConnectPage(Screen):
         elif m is not None:
             line = "Auto: " + m.short()
             buttons = [("Details", self.auto_details), ("Again", self.auto_again)]
+            if m.not_asked and ctx.can_transmit:
+                buttons[1] = ("Ask anyway", self.auto_ask_anyway)
         else:
             line = "Auto hasn't run on this connection"
             buttons = [("Run Auto", self.auto_again)]

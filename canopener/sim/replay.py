@@ -32,6 +32,10 @@ class ReplayMachine:
     def __init__(self, frames: list[CanFrame]):
         self.frames = [f for f in frames if not f.error]
         sniff = CanopenSniffer()
+        answering = {f.can_id - cob.SDO_TX for f in self.frames
+                     if not f.extended and cob.classify(f.can_id)[0] == "sdo_tx"}
+        for n in answering:     # the sniffer keeps a node's SDO values only once the node is confirmed
+            sniff.feed(cob.HEARTBEAT + n, b"\x05", self.frames[0].timestamp if self.frames else 0.0)
         for f in self.frames:
             if not f.extended:
                 sniff.feed(f.can_id, bytes(f.data), f.timestamp)

@@ -1,0 +1,6 @@
+{
+  "vendor": "0x00000102",
+  "maker": "W. Gessmann",
+  "source": "Our own capture of a Yale NR045 reach truck's control handle answering its identity (CANopener-PCST captures 20261125_131452: node 22, vendor ID 0x00000102, device name 'W.Gessmann GmbH'). Gessmann makes operator control handles and joysticks; no device entries yet.",
+  "devices": []
+}

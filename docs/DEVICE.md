@@ -138,9 +138,17 @@ been set by hand in **Connection settings**):
    describe become a profile (*Auto: CANopen machine (5 nodes) ...*) that Live data uses straight
    away, unless you'd picked a profile for this machine yourself. Auto only reads, the codes are
    read after it, and in listen-only it only listens and says what it couldn't ask. 11-bit traffic
-   with no CANopen heartbeat is never asked anything: those IDs may only look like CANopen.
+   with no CANopen heartbeat isn't asked anything (those IDs may only look like CANopen); the card
+   then offers **Ask anyway**, after a yes, which asks just the node numbers its IDs point to.
    **Again** runs it once more; after **Connect (...)** with settings picked by hand, **Run Auto**
    does.
+
+   What nothing names gets a best guess, marked with a **?**: a lithium battery's BMS from the shape
+   of its data (cell voltages side by side, the pack voltage that is their sum, temperatures), with
+   the cells, pack voltage and temperatures added to Live data as guesses; a control handle, display or
+   battery from what a node says it is; a telematics or add-on box on J1939; and a controller whose
+   identity says nothing but that answers like a known one (a copy or a rebadged controller), whose
+   codes are then read the same way. A bus full of error frames is said, with what usually causes it.
 
 ![CAN > Connect after connecting: J1939 machine, 2 modules; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
 

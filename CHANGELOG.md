@@ -19,6 +19,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   1234-38, 1220E and the 3140 display; Zapi's 2uC / ACE3 alarm list. From the makers' manuals and our
   own captures. A known display's messages are decoded from its manual: the stacker's 3140 reads
   *076* and *km 09*, as on the truck.
+- **Auto guesses what nothing names, and says it's a guess:** a lithium BMS from its data (on the
+  Chinese AC truck: 16 cell voltages, the pack voltage and temperatures, found with nothing sent);
+  handles, displays, batteries and chargers from a node's device type or name; telematics and add-on
+  boxes on J1939; copied or rebadged controllers that answer like a known one. **Ask anyway** (after
+  a yes) asks a bus with no heartbeats. A bus full of error frames is said.
 - **Text signals: `"charset": "hex-digits"`** for segment displays sent the digits 0-F as the byte
   values 0-15 (a Curtis 3140), so a display's digits read as on the machine.
 

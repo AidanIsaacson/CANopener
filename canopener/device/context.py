@@ -1740,7 +1740,7 @@ class DeviceContext:
     def auto_running(self) -> bool:
         return self.auto is not None
 
-    def start_auto(self) -> bool:
+    def start_auto(self, ask_anyway: bool = False) -> bool:
         """Run Auto on this connection (the Auto button does it by itself once the protocol is
         known; the Connect page can run it again). Reads only; in listen-only it only listens."""
         from ..core import auto
@@ -1749,7 +1749,7 @@ class DeviceContext:
             return False
         self._auto_wanted = False
         self.auto_lines, self.auto_step, self.auto_result, self.auto_report = [], None, None, ""
-        scan = auto.AutoScan(session, bitrate=self.bitrate,
+        scan = auto.AutoScan(session, bitrate=self.bitrate, ask_anyway=ask_anyway,
                              on_step=lambda st: self.post(lambda: self._auto_stepped(st)))
         self.auto = scan
 

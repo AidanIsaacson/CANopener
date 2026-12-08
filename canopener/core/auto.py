@@ -39,8 +39,14 @@ from .. import canopen as co
 from ..canopen import cob, emcy, objects, pdo
 from ..j1939.addresses import sa_name
 from ..j1939.constants import PGN_ADDRESS_CLAIM, PGN_COMPONENT_ID, PGN_SOFTWARE_ID
-from . import autoconnect, devices, profiles
+from . import autoconnect, classify, devices, profiles
 from .canopen import CanopenClient, SdoAbort, SdoError
+
+ASK_ANYWAY_WARNING = ("Nothing on this bus sends a CANopen heartbeat, so Auto didn't ask it anything: its IDs "
+                      "only look like CANopen, and a machine that isn't CANopen never expects the question.\n\n"
+                      "This asks just the node numbers its IDs point to what they are (standard CANopen reads, "
+                      "nothing is changed). On a CANopen machine whose nodes don't send heartbeats, that "
+                      "identifies them. Key on, machine parked.")
 
 # step kinds
 LISTEN, ASK, FOUND, GUESS, NOTE, WARN, DONE = "listen", "ask", "found", "guess", "note", "warn", "done"
@@ -50,6 +56,7 @@ SDO_TIMEOUT = 0.4           # per read: a node that's there answers in milliseco
 SWEEP_LISTEN = 0.8          # after asking every node number
 J1939_LISTEN = 1.5          # after the J1939 requests (BAM answers take a moment)
 PDO_LIMIT = 8
+NOT_ASKED = "11-bit traffic with no CANopen heartbeat: its senders weren't asked"
 NO_NAME = {"", "NA", "N/A", "-", "?", "NONE"}     # device names that say nothing (Zapi nodes answer "NA")
 
 
@@ -84,9 +91,14 @@ class Module:
     history: list = field(default_factory=list)     # error history, text, newest first
     codes: int = 0              # active codes (J1939 DM1 / CANopen active EMCY)
     notes: list = field(default_factory=list)
+    device_type: int | None = None
+    what: classify.Kind | None = None   # what kind of module, when the library doesn't say (a guess)
+    ids: list = field(default_factory=list)     # "traffic" modules: the 11-bit IDs that make it up
 
     @property
     def key(self) -> str:
+        if self.kind == "traffic":
+            return "IDs " + " ".join(f"{i:03X}" for i in self.ids[:6]) + (" ..." if len(self.ids) > 6 else "")
         return f"Node {self.address:02X}" if self.kind == "canopen" else f"Address {self.address:02X}"
 
     @property
@@ -128,6 +140,11 @@ class Machine:
         return next((m for m in self.modules if m.kind == kind and m.address == address), None)
 
     @property
+    def not_asked(self) -> bool:
+        """It held back on 11-bit traffic with no heartbeat (a front-end can offer to ask anyway)."""
+        return NOT_ASKED in self.gaps
+
+    @property
     def complete(self) -> bool:
         return not self.gaps and not self.stopped
 
@@ -137,8 +154,11 @@ class Machine:
         if self.modules:
             known = sum(m.identified for m in self.modules)
             bits.append(f"{known}/{len(self.modules)} identified")
-        if self.signals:
-            bits.append(f"{len(self.signals)} values mapped")
+        mapped, guessed = self.value_counts()
+        if mapped:
+            bits.append(f"{mapped} values mapped")
+        if guessed:
+            bits.append(f"{guessed} guessed")
         bits.append("complete" if self.complete else f"{len(self.gaps)} not found out")
         return " · ".join(bits)
 
@@ -148,9 +168,17 @@ class Machine:
             known = sum(m.identified for m in self.modules)
             bits.append(f"{len(self.modules)} module{'s' * (len(self.modules) != 1)}"
                         + (f", {known} identified" if known else ""))
-        if self.signals:
-            bits.append(f"{len(self.signals)} value{'s' * (len(self.signals) != 1)} from the PDO maps")
+        mapped, guessed = self.value_counts()
+        if mapped:
+            bits.append(f"{mapped} value{'s' * (mapped != 1)} mapped")
+        if guessed:
+            bits.append(f"{guessed} guessed from the traffic")
         return " · ".join(bits)
+
+    def value_counts(self) -> tuple[int, int]:
+        """(values the nodes' maps or the device library lay out, values guessed from the traffic)."""
+        guessed = sum(1 for s in self.signals if s.get("name", "").endswith("?") and s.get("guess"))
+        return len(self.signals) - guessed, guessed
 
     def report_lines(self) -> list[str]:
         """Everything, in plain text: what's on the bus, then every step taken."""
@@ -162,6 +190,8 @@ class Machine:
             out += ["", m.title, f"  how: {m.how}"]
             if m.state:
                 out.append(f"  state: {m.state}")
+            if m.what is not None and m.device is None:
+                out.append(f"  kind: {m.what.text} ({m.what.why})")
             if m.device is not None:
                 lib = os.path.basename(m.device.file)
                 out.append(f"  device: {m.device.name} (matched by {m.matched_by}; library {lib})")
@@ -239,13 +269,14 @@ class AutoScan:
 
     def __init__(self, session, *, bitrate: int = 0, library: devices.Library | None = None,
                  on_step=None, listen: float = LISTEN_SECS, sdo_timeout: float = SDO_TIMEOUT,
-                 sweep: bool = True, sleep=time.sleep):
+                 sweep: bool = True, ask_anyway: bool = False, sleep=time.sleep):
         self.session = session
         self.library = library if library is not None else devices.library(reload=True)
         self.on_step = on_step
         self.listen = listen
         self.sdo_timeout = sdo_timeout
         self.sweep = sweep
+        self.ask_anyway = ask_anyway        # ask the node numbers its 11-bit IDs imply, heartbeat or not (after a yes)
         self.sleep = sleep
         self.machine = Machine(bitrate=bitrate, listen_only=bool(session.listen_only))
         self._stop = threading.Event()
@@ -285,6 +316,7 @@ class AutoScan:
                 self._j1939()
             if not self.stopping:
                 self._ids()
+                self._traffic_kinds()
                 self._signals()
         except Exception as e:          # never leave the screen hanging: say what broke
             self.step(WARN, "Auto stopped on an error", f"{type(e).__name__}: {e}")
@@ -311,17 +343,41 @@ class AutoScan:
                   f"{s.rx_count:,} frames, {std} 11-bit ID(s), {ext} J1939 message(s)")
         if s.rx_count == 0:
             m.gaps.append("nothing was heard on the bus")
+        errs = s.health.rx_errors
+        if errs and errs >= max(10, s.rx_count // 20):
+            self.step(WARN, f"{errs:,} error frames heard on the bus",
+                      "a module may be holding the bus or sending garbage (a failing tracker or telematics box has "
+                      "done this), or the wiring / termination is off; Bus health on the Bus page shows when")
+            m.gaps.append(f"the bus is unhealthy ({errs:,} error frames)")
 
     # --- CANopen -------------------------------------------------------------------------------
     def _canopen(self):
         s, m = self.session, self.machine
         heard = {n.node: n for n in s.canopen_nodes()}
+        if not heard and self.ask_anyway and not s.listen_only:
+            implied = self._implied_nodes()
+            if implied:
+                self.step(ASK, f"Asking node(s) {_nodes(implied)} anyway, as asked", "their IDs look like CANopen; "
+                          "there's no heartbeat, so they may not answer")
+                for n in implied:
+                    m.modules.append(Module("canopen", n,
+                                            how="its IDs look like CANopen (no heartbeat), asked anyway"))
+                client = CanopenClient(s, timeout=self.sdo_timeout)
+                try:
+                    for mod in [x for x in m.modules if x.kind == "canopen"]:
+                        if self.stopping:
+                            return
+                        self._ask_node(client, mod)
+                finally:
+                    client.close()
+                m.modules = [x for x in m.modules if x.kind != "canopen" or x.answered]
+                return
         if not heard:
             implied = self._implied_nodes()
             if implied:
                 self.step(GUESS, f"11-bit IDs that would be CANopen node(s) {_nodes(implied)}, but no heartbeat",
                           "not asked: on a machine that isn't CANopen, a question it never expected could upset it")
-                m.gaps.append("11-bit traffic with no CANopen heartbeat: its senders weren't asked")
+                m.gaps.append(NOT_ASKED)
             return
         for n in heard.values():
             m.modules.append(Module("canopen", n.node, how="heartbeat", state=n.state_text))
@@ -392,6 +448,9 @@ class AutoScan:
             except SdoError:
                 if not mod.answered:
                     break
+        if not mod.answered and self.ask_anyway and mod.how.endswith("asked anyway"):
+            self.step(NOTE, f"Node {n:02X} didn't answer", "not a CANopen node, or it only answers its own master")
+            return
         if not mod.answered:
             self.step(WARN, f"Node {n:02X} didn't answer",
                       "it may only talk to its own master; its traffic is still read")
@@ -399,6 +458,8 @@ class AutoScan:
             m.gaps.append(f"node {n:02X} didn't answer, so it isn't identified")
             return
         self._apply_identity(mod, vals)
+        if mod.device is None:
+            self._clone_check(client, mod)
         if mod.device is not None:
             self.step(FOUND, f"Node {n:02X}: {mod.device.name}", f"matched by {mod.matched_by}")
         elif mod.vendor is not None or mod.device_name:
@@ -431,10 +492,33 @@ class AutoScan:
         if hist:
             self.step(FOUND, f"Node {n:02X}: {len(hist)} stored error(s)", mod.history[0])
 
+    def _clone_check(self, client: CanopenClient, mod: Module):
+        """A node no entry names: does it answer at a known device's object numbers? Copies and
+        rebadged controllers keep their original's object dictionary (two of its values, read)."""
+        for d in self.library.devices:
+            probes = [k for k, v in d.objects.items() if v.get("unit") in ("rpm", "V") and k[1] >= 0][:2]
+            if len(probes) < 2:
+                continue
+            try:
+                got = [client.upload(mod.address, i, s) for i, s in probes]
+            except SdoError:            # (an abort too: it hasn't got that object)
+                continue
+            if all(1 <= len(v) <= 4 for v in got):
+                mod.device, mod.matched_by = d, "answers at its object numbers (a copy or a rebadged one?)"
+                mod.name = f"{d.name}?"
+                devices.assign(mod.address, d)
+                mod.notes.append(f"its identity doesn't say {d.maker}, but it answers {d.name}'s objects "
+                                 + ", ".join(f"{i:04X}:{s}" for i, s in probes))
+                self.step(GUESS, f"Node {mod.address:02X} behaves like a {d.name}",
+                          "its identity doesn't say so: a compatible or copied controller? Its codes and values "
+                          "are read the same way, marked as a guess")
+                return
+
     def _apply_identity(self, mod: Module, vals: dict):
         def u(index, sub=0):
             v = vals.get((index, sub))
             return objects.as_uint(v) if v else None
+        mod.device_type = u(objects.DEVICE_TYPE)
         mod.vendor = u(objects.IDENTITY, 1)
         mod.product = u(objects.IDENTITY, 2)
         name = vals.get((objects.DEVICE_NAME, 0))
@@ -454,8 +538,12 @@ class AutoScan:
             mod.name = " ".join(x for x in (maker or (f"vendor {mod.vendor:08X}" if mod.vendor is not None else ""),
                                              mod.device_name or (f"product {mod.product:08X}" if mod.product else ""))
                                 if x)
+        if mod.device is None:
+            mod.what = classify.from_identity(mod.device_type, maker, mod.device_name)
         if not mod.name:
             mod.name = co.NODE_OVERRIDES.get(mod.address, "")
+        if not mod.name and mod.what is not None:
+            mod.name = mod.what.text
 
     # --- J1939 ---------------------------------------------------------------------------------
     def _j1939(self):
@@ -481,6 +569,11 @@ class AutoScan:
                          answered=e.sa in answered)
             if e.name is not None:
                 mod.identity.append(("Address claim", e.name.summary()))
+            with s.lock:
+                sent = {pgn for (sa, pgn) in s.stats if sa == e.sa}
+            mod.what = classify.from_j1939(e.sa, mod.name, e.name.function_text if e.name is not None else "", sent)
+            if mod.what is not None:
+                self.step(GUESS, f"Address {e.sa:02X}: {mod.what.text}", mod.what.why)
             if e.sa in comp:
                 text = bytes(comp[e.sa]).decode("ascii", "replace").replace("*", " / ").strip(" /\x00")
                 if text:
@@ -533,9 +626,45 @@ class AutoScan:
             self.step(GUESS, f"{guessed} 11-bit ID(s) no PDO map accounts for",
                       "their sender is a best guess from the ID; the Bus page shows them")
 
+    def _traffic_kinds(self):
+        """IDs nobody's PDO map accounts for: what kind of module sends them, from the data's shape
+        (a lithium BMS's cell voltages, its pack voltage, temperatures). Grouped into one guessed
+        module per kind, with values named as guesses."""
+        m = self.machine
+        loose = {i for i, info in m.ids.items() if not info.sure}
+        if not loose:
+            return
+        streams: dict[int, list[bytes]] = {}
+        with self.session.lock:
+            frames = list(self.session.raw)[-20000:]
+        for fr in frames:
+            if not fr.extended and not fr.error and not fr.tx and fr.can_id in loose:
+                streams.setdefault(fr.can_id, []).append(bytes(fr.data))
+        kinds = classify.from_traffic({i: f[-50:] for i, f in streams.items()})
+        groups: dict[str, list[int]] = {}
+        for i, k in kinds.items():
+            groups.setdefault(k.kind, []).append(i)
+            m.ids[i].what = f"{k.kind}? ({k.why})"
+        self._traffic_signals = []
+        for kind, ids in groups.items():
+            ids.sort()
+            first = kinds[ids[0]]
+            mod = Module("traffic", ids[0], name=f"{kind}?", how="found from its traffic (nothing was asked)", ids=ids,
+                         what=classify.Kind(kind, first.why))
+            m.modules.append(mod)
+            cell = 1
+            for i in ids:
+                sigs = [{**x, "guess": True} for x in classify.cell_signals(i, kinds[i], first_cell=cell,
+                                                                            group=f"{kind}?")]
+                cell += len(kinds[i].details.get("cells", []))
+                self._traffic_signals += sigs
+            self.step(GUESS, f"{kind}? on ID(s) {' '.join(f'{i:03X}' for i in ids)}", first.why)
+            if cell > 1:
+                self.step(GUESS, f"{cell - 1} cell voltage(s) found", "named as guesses ('?') in Live data")
+
     def _signals(self):
         m = self.machine
-        out = []
+        out = list(getattr(self, "_traffic_signals", []))
         for mod in m.modules:
             if mod.kind != "canopen":
                 continue
@@ -549,9 +678,10 @@ class AutoScan:
                 out += pdo.signals(p, namer=namer, group=mod.name or mod.key, describe=describe)
         out = self._layouts(out)
         m.signals = out
-        if out:
-            named = sum(1 for e in out if ":" not in e["name"].split(": ", 1)[-1][:5])
-            self.step(FOUND, f"{len(out)} value(s) laid out by the nodes' own PDO maps",
+        mapped = [e for e in out if not e.get("guess")]
+        if mapped:
+            named = sum(1 for e in mapped if ":" not in e["name"].split(": ", 1)[-1][:5])
+            self.step(FOUND, f"{len(mapped)} value(s) laid out by the nodes' own PDO maps",
                       f"{named} named from the device library, the rest by object number")
 
 
