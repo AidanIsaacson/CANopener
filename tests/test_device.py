@@ -1872,7 +1872,7 @@ def test_auto_connect_listens_first_then_offers_what_fits(app_for, monkeypatch):
     app.open_mode("can")
     page = app.top.page if isinstance(app.top, CanScreen) else app.top
     assert isinstance(page, ConnectPage)
-    assert page.connect_label()[0] == "Connect" and page.softkeys()[0].label == "Connect"
+    assert page.connect_label()[0] == "Auto" and page.softkeys()[0].label == "Auto"
     started = []
     monkeypatch.setattr(ctx, "start_finder", lambda connect_after=True: started.append(connect_after) or True)
     page.connect()
@@ -2398,3 +2398,34 @@ def test_handheld_team_access_asks_checks_and_installs(app_for, monkeypatch):
     assert [k.label for k in app.top.softkeys()] == ["Close", "Check", "Install", "Leave"]
     run("Install")
     assert isinstance(app.top, ConfirmDialog) and app.top.title == "Restart now?"
+
+
+def test_connect_page_auto_button_runs_auto_and_shows_every_step(app_for):
+    """CAN > Connect: the big button says Auto; pressed on the CANopen simulator it connects, then
+    Auto asks every node and the page follows it (a card with the step it's on), then keeps what it
+    found on screen, with every step a tap away."""
+    from canopener.core.connection import CANOPEN_SIM
+    from canopener.device.screens.base import InfoDialog
+    from canopener.device.screens.connect import ConnectPage
+    app = app_for(show_simulators=True, can__source=CANOPEN_SIM)
+    ctx = app.ctx
+    ctx.apply_profile("generic-canopen")
+    app.open_mode("can")
+    app.top.show_page_titled("Connect")
+    page = app.top.page
+    assert isinstance(page, ConnectPage)
+    ctx.settings.set("can.source", "socketcan")
+    assert page.connect_label()[0] == "Auto"
+    ctx.settings.set("can.source", CANOPEN_SIM)
+    ctx.auto_connect()
+    seen_running = False
+    end = time.time() + 60          # (a loaded test machine can be slow; it takes a few seconds normally)
+    while time.time() < end and ctx.auto_result is None:
+        app.step([])
+        seen_running = seen_running or ctx.auto_running
+        time.sleep(0.05)
+    app.step([])
+    assert seen_running and ctx.auto_result is not None and ctx.auto_lines
+    page.auto_details()
+    assert isinstance(app.top, InfoDialog) and any("Node 01" in x for x in app.top.lines)
+    app.step([])

@@ -101,7 +101,8 @@ listen-only. There's no transmit screen on the handheld.
 the unit is connected first, if it isn't the CAN cable: **CAN cable** or **Bluetooth OBD** (with
 no adapter paired yet, the button pairs one); **Simulator** appears when a simulator is picked.
 The three lamps across the top (**Adapter**, **Bus**, **Machine**) show where things stand, and
-tapping them lists the details. Then **Connect**:
+tapping them lists the details. Then **Auto** (it reads **Connect (250k ...)** when something's
+been set by hand in **Connection settings**):
 
 1. **Listening.** Listen-only, so nothing is sent: it tries each speed (125k, 250k, 500k, 1M),
    the one it's on lit and the others marked with what was heard there (*nothing*, *errors*, *a
@@ -123,6 +124,23 @@ tapping them lists the details. Then **Connect**:
    this bus better is offered on the summary (**Use it** / **Not now**), not in a pop-up; profiles
    for another kind of machine (a machine's profile for a car) are never offered. **Profile** on
    the summary picks one by hand.
+4. **Auto works the machine out.** As soon as it's clear what the machine speaks, Auto asks
+   the modules themselves, one step at a time, on a card under the machine's name (a spinner and
+   the step it's on; **Steps** lists every one as it happens, **Stop** ends it early and keeps what
+   it found). On a CANopen machine it asks every node number who's there (which finds the quiet
+   ones), then each node what it is (maker, device name, product code, serial, versions), what it
+   sends and what it receives (its PDO maps: which bytes of which message are which value), and its
+   stored errors. A device CANopener knows (Curtis F4-A, 1220E, 3140 so far) gets its plain name and
+   its values their names and units. On a J1939 machine it asks every module for its address
+   claim, component ID and software ID. Then the card says what it found (*5/5 identified · 32
+   values mapped · complete*, or what it couldn't find out), **Details** shows it module by module
+   with every step, and the same report is saved in `~/canopener/auto/`. The values the PDO maps
+   describe become a profile (*Auto: CANopen machine (5 nodes) ...*) that Live data uses straight
+   away, unless you'd picked a profile for this machine yourself. Auto only reads, the codes are
+   read after it, and in listen-only it only listens and says what it couldn't ask. 11-bit traffic
+   with no CANopen heartbeat is never asked anything: those IDs may only look like CANopen.
+   **Again** runs it once more; after **Connect (...)** with settings picked by hand, **Run Auto**
+   does.
 
 ![CAN > Connect after connecting: J1939 machine, 2 modules; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
 

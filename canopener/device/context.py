@@ -129,6 +129,12 @@ class DeviceContext:
         self._matches_checked = False
         self.suggestion = None              # what Auto-Connect found to offer (core.autoconnect), shown by the app
         self._auto_pending = False          # Auto-Connect asked: offer what fits once connected
+        self.auto = None                    # the Auto scan running now (core.auto.AutoScan), or None
+        self.auto_lines: list[str] = []     # its steps so far, as they happened (a screen shows this list live)
+        self.auto_step = None               # the latest core.auto.Step
+        self.auto_result = None             # the last finished scan's core.auto.Machine
+        self.auto_report = ""               # where its report was saved
+        self._auto_wanted = False           # run Auto once the protocol is known (the Auto button was used)
         self._auto_suggest = False
         self.roster: roster.Roster | None = None    # the missing-module check, about once a second
         self.module_alerts = roster.Alerts()
@@ -611,6 +617,8 @@ class DeviceContext:
         conn.session.add_listener(self.fieldwatch.feed)
         self.profile_matches, self._matches_checked = [], False
         self._auto_suggest, self._auto_pending = self._auto_pending, False
+        self._auto_wanted = self._auto_suggest
+        self.auto_lines, self.auto_step, self.auto_result, self.auto_report = [], None, None, ""
         self.roster, self.module_alerts = None, roster.Alerts()
         self.bitrate, self.verdict = self._connect_bitrate, None
         self._auto_read_done, self.codes_read_at, self._stream_wanted = False, 0.0, False
@@ -673,6 +681,8 @@ class DeviceContext:
             self.connection.session.remove_listener(self.fieldwatch.feed)
             self.connection.close()
             self.toast("Disconnected")
+        if self.auto is not None:
+            self.auto.stop()                # it notices within one question; what it found is kept
         self.connection = None
         self.session = None
         self.identity, self._identify_done, self.bitrate = autoconnect.Identity(None, ""), False, 0
@@ -1574,6 +1584,8 @@ class DeviceContext:
         if pid:
             self._switch_protocol(pid, ident)
             self.toast(f"{ident.text}: using {self.profile_name()}")
+        if self._auto_wanted:
+            self.start_auto()           # (on plain 11-bit traffic it only listens, and says why)
         elif ident.std_only and self.protocol != profiles.OBD2 and self.can_transmit and \
                 self.connection.kind not in (ELM, ELM_SIM):
             self._try_obd()
@@ -1635,7 +1647,8 @@ class DeviceContext:
     def maybe_auto_read(self) -> bool:
         """Read the codes by themselves, once per connection, as soon as it's clear what the machine
         speaks (the Codes page and the summary call this every frame). Reads only."""
-        if self._auto_read_done or not self.live or self.busy or self.finding or not self._identify_done:
+        if self._auto_read_done or not self.live or self.busy or self.finding or not self._identify_done \
+                or self.auto is not None:       # one set of questions at a time: Auto's first
             return False
         self._auto_read_done = True
         if self.code_count() is not None:
@@ -1721,6 +1734,64 @@ class DeviceContext:
         self._auto_pending = True
         self.verdict = None
         self.connect()
+
+    # --- Auto (core.auto): work out the machine, every step on screen ---
+    @property
+    def auto_running(self) -> bool:
+        return self.auto is not None
+
+    def start_auto(self) -> bool:
+        """Run Auto on this connection (the Auto button does it by itself once the protocol is
+        known; the Connect page can run it again). Reads only; in listen-only it only listens."""
+        from ..core import auto
+        session = self.session
+        if session is None or self.auto is not None or self.protocol == profiles.OBD2:
+            return False
+        self._auto_wanted = False
+        self.auto_lines, self.auto_step, self.auto_result, self.auto_report = [], None, None, ""
+        scan = auto.AutoScan(session, bitrate=self.bitrate,
+                             on_step=lambda st: self.post(lambda: self._auto_stepped(st)))
+        self.auto = scan
+
+        def work():
+            machine = scan.run()
+            self.post(lambda: self._auto_done(scan, session, machine))
+        threading.Thread(target=work, name="auto", daemon=True).start()
+        return True
+
+    def stop_auto(self):
+        if self.auto is not None:
+            self.auto.stop()
+
+    def _auto_stepped(self, st):
+        self.auto_step = st
+        self.auto_lines.append(st.line())
+
+    def _auto_done(self, scan, session, machine):
+        from ..core import auto
+        if self.auto is scan:
+            self.auto = None
+        self.auto_result = machine
+        try:
+            self.auto_report = auto.save_report(machine)
+            self.auto_lines.append(f"   Report saved: {self.auto_report}")
+        except OSError as e:
+            self.auto_lines.append(f"!! Couldn't save the report: {e}")
+        if self.session is not session:
+            return
+        doc = machine.profile_doc()
+        active = profiles.active()
+        if doc is not None and (active is None or active.id in profiles.GENERIC.values()):
+            try:
+                path = observed.save_profile(doc)
+            except (OSError, profiles.ProfileError) as e:
+                self.auto_lines.append(f"!! The PDO layout couldn't be saved as a profile: {e}")
+            else:
+                self.apply_profile(os.path.splitext(os.path.basename(path))[0])
+                self.auto_lines.append(f"OK Using the nodes' own PDO layout: {self.profile_name()}")
+        elif doc is not None:
+            self.auto_lines.append(f"   Kept {self.profile_name()} (picked for this machine); "
+                                   "the nodes' PDO layout is in the report")
 
     def connect_by_hand(self):
         self._auto_pending = False

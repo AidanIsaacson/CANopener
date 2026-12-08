@@ -594,6 +594,10 @@ browser or with `canopener-cli team-admin`) is in the upload server's
   bytes and asks before every send.
 * **A Bluetooth OBD adapter** sends the standard "which values do you support" request when it
   connects, to find the vehicle's protocol, and only ever asks; it can't be listen-only.
+* **Auto** (the handheld's **CAN > Connect**) sends standard reads only: on a CANopen machine an
+  SDO read of every node number, then each node's identity, PDO maps and error history; on a
+  J1939 machine the Requests for address claim, component ID and software ID. Nothing on a
+  machine with no CANopen heartbeat, and nothing in listen-only.
 
 ## Colour themes
 

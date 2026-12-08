@@ -1,0 +1,574 @@
+"""Auto: work out the machine on the bus by itself, and show every step of it.
+
+The headline of the Connect page. Auto-Connect has already found the bitrate by listening
+(listen-only) and connected; ``AutoScan`` takes it from there, on the open ``Session``:
+
+1. **Listen** a few seconds: who talks, how often, which protocol (J1939, CANopen, both, or 11-bit
+   traffic of a machine's own).
+2. **CANopen:** the nodes that confirm themselves (heartbeats), then, when the bus is CANopen and
+   we may transmit, every node number asked once (standard SDO read of 0x1000), which finds the
+   quiet ones. Each node is asked its identity (0x1000, 0x1008-0x100A, 0x1018, 0x1001, 0x1017),
+   matched against the device library (``core.devices``), and asked for its PDO configuration,
+   what it sends (0x1800 / 0x1A00) and what it receives (0x1400 / 0x1600), and its error
+   history (0x1003). The PDO maps say exactly which bytes of which ID are which object, who
+   sends each ID and who consumes it.
+3. **J1939:** the modules heard, the standard requests for Address Claim, Component ID and
+   Software ID, and their active codes (DM1).
+4. **What's left:** 11-bit IDs nobody's PDO map accounts for get a best guess (the predefined
+   CANopen meaning of the ID), marked as a guess.
+
+Everything it does is a ``Step`` (``on_step`` gets each as it happens) and the result is a
+``Machine``: the modules, who sends what, the values the PDO maps describe (as profile signal
+entries, ``profile_doc``), and a plain-text report (``report_lines``) to keep with the job.
+
+Reads only: SDO uploads and J1939 Requests, the same reads the Codes screen sends. Nothing is
+written, no node is started or stopped, and in listen-only nothing is sent at all (Auto says
+what it couldn't ask). CANopen questions are only put to a bus that has shown it's CANopen
+(a node's heartbeat): plenty of machines use 11-bit IDs of their own that happen to fall in
+CANopen's ranges, and an SDO request is a frame they never expected.
+
+No Qt, no Pygame.
+"""
+
+import os
+import threading
+import time
+from dataclasses import dataclass, field
+
+from .. import canopen as co
+from ..canopen import cob, emcy, objects, pdo
+from ..j1939.addresses import sa_name
+from ..j1939.constants import PGN_ADDRESS_CLAIM, PGN_COMPONENT_ID, PGN_SOFTWARE_ID
+from . import autoconnect, devices, profiles
+from .canopen import CanopenClient, SdoAbort, SdoError
+
+# step kinds
+LISTEN, ASK, FOUND, GUESS, NOTE, WARN, DONE = "listen", "ask", "found", "guess", "note", "warn", "done"
+
+LISTEN_SECS = 3.0           # traffic to hear before deciding anything
+SDO_TIMEOUT = 0.4           # per read: a node that's there answers in milliseconds
+SWEEP_LISTEN = 0.8          # after asking every node number
+J1939_LISTEN = 1.5          # after the J1939 requests (BAM answers take a moment)
+PDO_LIMIT = 8
+NO_NAME = {"", "NA", "N/A", "-", "?", "NONE"}     # device names that say nothing (Zapi nodes answer "NA")
+
+
+@dataclass
+class Step:
+    t: float
+    kind: str
+    text: str
+    detail: str = ""
+
+    def line(self) -> str:
+        mark = {ASK: "->", FOUND: "OK", GUESS: "??", WARN: "!!", DONE: "=="}.get(self.kind, "  ")
+        return f"{mark} {self.text}" + (f"  ({self.detail})" if self.detail else "")
+
+
+@dataclass
+class Module:
+    kind: str                   # "canopen" / "j1939"
+    address: int                # node ID or source address
+    name: str = ""              # best plain name ("Curtis AC F4-A motor controller", "Engine #1")
+    how: str = ""               # how we know it's there ("heartbeat", "answered when asked", ...)
+    state: str = ""             # CANopen NMT state
+    identity: list = field(default_factory=list)     # (label, text)
+    vendor: int | None = None
+    product: int | None = None
+    device_name: str = ""
+    device: devices.Device | None = None
+    matched_by: str = ""
+    answered: bool = False      # answered our questions (SDO / J1939 request)
+    tpdos: list = field(default_factory=list)       # pdo.Pdo
+    rpdos: list = field(default_factory=list)
+    history: list = field(default_factory=list)     # error history, text, newest first
+    codes: int = 0              # active codes (J1939 DM1 / CANopen active EMCY)
+    notes: list = field(default_factory=list)
+
+    @property
+    def key(self) -> str:
+        return f"Node {self.address:02X}" if self.kind == "canopen" else f"Address {self.address:02X}"
+
+    @property
+    def title(self) -> str:
+        return f"{self.key} · {self.name}" if self.name else self.key
+
+    @property
+    def identified(self) -> bool:
+        return self.device is not None or bool(self.device_name) or self.vendor is not None
+
+
+@dataclass
+class IdInfo:
+    """One 11-bit ID: who sends it, who listens to it, and how sure that is."""
+    can_id: int
+    rate: float = 0.0           # frames a second, as heard
+    sender: str = ""            # "Node 26" / "" (unknown)
+    receivers: list = field(default_factory=list)
+    what: str = ""              # "TPDO1 of node 26", "heartbeat", ...
+    sure: bool = False          # from a PDO map or the protocol itself; False = a best guess
+
+
+@dataclass
+class Machine:
+    bitrate: int = 0
+    listen_only: bool = False
+    protocol: str | None = None
+    protocol_text: str = ""
+    modules: list = field(default_factory=list)
+    ids: dict = field(default_factory=dict)          # can_id -> IdInfo
+    signals: list = field(default_factory=list)      # profile signal entries from the PDO maps
+    steps: list = field(default_factory=list)
+    started: float = 0.0
+    finished: float = 0.0
+    stopped: bool = False
+    gaps: list = field(default_factory=list)         # what it couldn't find out, in words
+
+    def module(self, kind: str, address: int) -> Module | None:
+        return next((m for m in self.modules if m.kind == kind and m.address == address), None)
+
+    @property
+    def complete(self) -> bool:
+        return not self.gaps and not self.stopped
+
+    def short(self) -> str:
+        """What Auto added, for one line beside the machine's name: identified, values, gaps."""
+        bits = []
+        if self.modules:
+            known = sum(m.identified for m in self.modules)
+            bits.append(f"{known}/{len(self.modules)} identified")
+        if self.signals:
+            bits.append(f"{len(self.signals)} values mapped")
+        bits.append("complete" if self.complete else f"{len(self.gaps)} not found out")
+        return " · ".join(bits)
+
+    def summary(self) -> str:
+        bits = [self.protocol_text or "Nothing recognised"]
+        if self.modules:
+            known = sum(m.identified for m in self.modules)
+            bits.append(f"{len(self.modules)} module{'s' * (len(self.modules) != 1)}"
+                        + (f", {known} identified" if known else ""))
+        if self.signals:
+            bits.append(f"{len(self.signals)} value{'s' * (len(self.signals) != 1)} from the PDO maps")
+        return " · ".join(bits)
+
+    def report_lines(self) -> list[str]:
+        """Everything, in plain text: what's on the bus, then every step taken."""
+        when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time()))
+        out = [f"CANopener Auto, {when}", "", self.summary()]
+        if self.bitrate:
+            out.append(f"Bitrate: {self.bitrate // 1000}k" + (" (listen-only)" if self.listen_only else ""))
+        for m in self.modules:
+            out += ["", m.title, f"  how: {m.how}"]
+            if m.state:
+                out.append(f"  state: {m.state}")
+            if m.device is not None:
+                lib = os.path.basename(m.device.file)
+                out.append(f"  device: {m.device.name} (matched by {m.matched_by}; library {lib})")
+            for label, text in m.identity:
+                out.append(f"  {label}: {text}")
+            for p in m.tpdos + m.rpdos:
+                inside = ", ".join(_mapped_text(m, x) for x in p.mapped) or "nothing mapped"
+                out.append(f"  {p.label} on {_cob_text(p)}: {inside}")
+            for h in m.history:
+                out.append(f"  stored error: {h}")
+            for n in m.notes:
+                out.append(f"  note: {n}")
+        if self.ids:
+            out += ["", "11-bit IDs"]
+            for i in sorted(self.ids.values(), key=lambda x: x.can_id):
+                who = i.sender or "unknown sender"
+                out.append(f"  {i.can_id:03X} {i.rate:6.1f}/s  {i.what or '?'}  from {who}"
+                           + (f" to {', '.join(i.receivers)}" if i.receivers else "")
+                           + ("" if i.sure else "  (best guess)"))
+        if self.gaps:
+            out += ["", "Not found out"] + [f"  {g}" for g in self.gaps]
+        out += ["", "Steps"] + [f"  {time.strftime('%H:%M:%S', time.localtime(s.t))} {s.line()}" for s in self.steps]
+        return out
+
+    def profile_doc(self, name: str = "") -> dict | None:
+        """A profile document for what the PDO maps describe (``core.profiles`` format), or None
+        when there's nothing to decode. Node names go in ``"nodes"``."""
+        if not self.signals:
+            return None
+        proto = self.protocol if self.protocol in (profiles.CANOPEN, profiles.J1939_CANOPEN) else profiles.CANOPEN
+        nodes = {f"0x{m.address:02X}": m.name for m in self.modules if m.kind == "canopen" and m.name}
+        made = time.strftime("%Y-%m-%d %H:%M", time.localtime(self.started or time.time()))
+        return {
+            "name": name or f"Auto: {self.protocol_text} ({made})",
+            "extends": profiles.GENERIC[proto],
+            "protocol": proto,
+            "description": f"Built by Auto on {made} from what the nodes reported about themselves: "
+                           "identity and PDO mapping read over SDO, names from the device library "
+                           "(core.devices) where it knows the device. Names ending in '?' are unconfirmed.",
+            "nodes": nodes,
+            "signals": list(self.signals),
+            "auto": {"modules": [m.title for m in self.modules]},
+        }
+
+
+def _cob_text(p: pdo.Pdo) -> str:
+    if p.can_id is not None:
+        return f"ID {p.can_id:03X}"
+    return "off" if not p.enabled else f"ID {p.cob_id & 0x1FFFFFFF:X}"
+
+
+def _object_name(m: Module, x: pdo.Mapped) -> tuple[str, dict]:
+    """A mapped object's name and what's known about it: the device library, then the standard
+    communication objects, then just its number."""
+    info = m.device.object(x.index, x.sub) if m.device is not None else None
+    if info and info.get("name"):
+        return str(info["name"]), info
+    if x.index < 0x2000:                # a communication object: CiA 301 names it
+        return objects.name(x.index, x.sub), {}
+    return f"{x.index:04X}:{x.sub:02X}", {}
+
+
+def _mapped_text(m: Module, x: pdo.Mapped) -> str:
+    if x.is_padding:
+        return f"{x.bits} bits padding"
+    return f"{_object_name(m, x)[0]} ({x.bits} bits)"
+
+
+class AutoScan:
+    """Run ``run()`` on a worker thread: it blocks for as long as the questions take (seconds on a
+    small machine, up to a minute on a big one). ``stop()`` ends it early; what was found so far
+    is kept, and the gap is said."""
+
+    def __init__(self, session, *, bitrate: int = 0, library: devices.Library | None = None,
+                 on_step=None, listen: float = LISTEN_SECS, sdo_timeout: float = SDO_TIMEOUT,
+                 sweep: bool = True, sleep=time.sleep):
+        self.session = session
+        self.library = library if library is not None else devices.load()
+        self.on_step = on_step
+        self.listen = listen
+        self.sdo_timeout = sdo_timeout
+        self.sweep = sweep
+        self.sleep = sleep
+        self.machine = Machine(bitrate=bitrate, listen_only=bool(session.listen_only))
+        self._stop = threading.Event()
+
+    # --- bookkeeping ---------------------------------------------------------------------------
+    def step(self, kind: str, text: str, detail: str = "") -> Step:
+        s = Step(time.time(), kind, text, detail)
+        self.machine.steps.append(s)
+        if self.on_step is not None:
+            try:
+                self.on_step(s)
+            except Exception:           # a screen's trouble never stops the scan
+                pass
+        return s
+
+    def stop(self):
+        self._stop.set()
+
+    @property
+    def stopping(self) -> bool:
+        return self._stop.is_set()
+
+    def _wait(self, secs: float):
+        end = time.time() + secs
+        while not self.stopping and time.time() < end:
+            self.sleep(min(0.05, max(0.0, end - time.time())))
+
+    # --- the run -------------------------------------------------------------------------------
+    def run(self) -> Machine:
+        m = self.machine
+        m.started = time.time()
+        try:
+            self._listen()
+            if not self.stopping:
+                self._canopen()
+            if not self.stopping:
+                self._j1939()
+            if not self.stopping:
+                self._ids()
+                self._signals()
+        except Exception as e:          # never leave the screen hanging: say what broke
+            self.step(WARN, "Auto stopped on an error", f"{type(e).__name__}: {e}")
+            m.gaps.append(f"stopped early on an error ({e})")
+        if self.stopping:
+            m.stopped = True
+            self.step(WARN, "Stopped before it finished", "what was found so far is kept")
+        m.finished = time.time()
+        self.step(DONE, m.summary(), "complete" if m.complete else f"{len(m.gaps)} thing(s) not found out")
+        return m
+
+    def _listen(self):
+        s, m = self.session, self.machine
+        heard = time.time() - s.started_at
+        if heard < self.listen:
+            self.step(LISTEN, f"Listening for {self.listen - heard:.0f} s", "nothing is sent while it listens")
+            self._wait(self.listen - heard)
+        ident = autoconnect.identify(s)
+        m.protocol, m.protocol_text = ident.protocol, ident.text or "Nothing heard"
+        with s.lock:
+            std, ext = len(s.latest_std), len({k for k in s.latest})
+        self.step(FOUND if ident.protocol else (GUESS if ident.std_only else WARN),
+                  f"Heard: {m.protocol_text}",
+                  f"{s.rx_count:,} frames, {std} 11-bit ID(s), {ext} J1939 message(s)")
+        if s.rx_count == 0:
+            m.gaps.append("nothing was heard on the bus")
+
+    # --- CANopen -------------------------------------------------------------------------------
+    def _canopen(self):
+        s, m = self.session, self.machine
+        heard = {n.node: n for n in s.canopen_nodes()}
+        if not heard:
+            implied = self._implied_nodes()
+            if implied:
+                self.step(GUESS, f"11-bit IDs that would be CANopen node(s) {_nodes(implied)}, but no heartbeat",
+                          "not asked: on a machine that isn't CANopen, a question it never expected could upset it")
+                m.gaps.append("11-bit traffic with no CANopen heartbeat: its senders weren't asked")
+            return
+        for n in heard.values():
+            m.modules.append(Module("canopen", n.node, how="heartbeat", state=n.state_text))
+        self.step(FOUND, f"CANopen node(s) {_nodes(heard)} confirmed by their heartbeat")
+        if s.listen_only:
+            self.step(WARN, "Listen-only: the nodes can't be asked what they are",
+                      "connect without listen-only to read their identity and PDO maps")
+            m.gaps.append("listen-only: no node was asked its identity or PDO map")
+            self._passive_names()
+            return
+        client = CanopenClient(s, timeout=self.sdo_timeout)
+        try:
+            if self.sweep:
+                self.step(ASK, "Asking every node number (1-127) whether it's there", "standard SDO read of 0x1000")
+                try:
+                    found = client.find_nodes(listen=SWEEP_LISTEN)
+                except SdoError as e:
+                    found = []
+                    self.step(WARN, "Couldn't ask every node number", str(e))
+                quiet = [n for n in found if n not in heard]
+                for n in quiet:
+                    m.modules.append(Module("canopen", n, how="answered when asked (sends no heartbeat)"))
+                if quiet:
+                    self.step(FOUND, f"Quiet node(s) {_nodes(quiet)} answered", "they send no heartbeat")
+                elif found:
+                    self.step(NOTE, "No other nodes answered")
+            m.modules.sort(key=lambda x: (x.kind, x.address))
+            for mod in [x for x in m.modules if x.kind == "canopen"]:
+                if self.stopping:
+                    return
+                self._ask_node(client, mod)
+        finally:
+            client.close()
+
+    def _implied_nodes(self) -> list[int]:
+        with self.session.lock:
+            ids = list(self.session.latest_std)
+        out = set()
+        for i in ids:
+            kind, node = cob.classify(i)
+            if kind in ("tpdo1", "tpdo2", "tpdo3", "tpdo4", "emcy", "heartbeat") and node:
+                out.add(node)
+        return sorted(out)
+
+    def _passive_names(self):
+        """Without asking: an identity another tool read over SDO while we listened."""
+        for mod in self.machine.modules:
+            if mod.kind != "canopen":
+                continue
+            with self.session.lock:
+                info = self.session.canopen.nodes.get(mod.address)
+                vals = dict(info.od) if info is not None else {}
+            if vals:
+                self._apply_identity(mod, vals)
+
+    def _ask_node(self, client: CanopenClient, mod: Module):
+        m, n = self.machine, mod.address
+        self.step(ASK, f"Node {n:02X}: asking what it is")
+        vals = {}
+        for index, sub in CanopenClient.INFO:
+            if self.stopping:
+                return
+            try:
+                vals[(index, sub)] = client.upload(n, index, sub)
+                mod.answered = True
+            except SdoAbort:
+                mod.answered = True
+            except SdoError:
+                if not mod.answered:
+                    break
+        if not mod.answered:
+            self.step(WARN, f"Node {n:02X} didn't answer",
+                      "it may only talk to its own master; its traffic is still read")
+            mod.notes.append("didn't answer SDO reads")
+            m.gaps.append(f"node {n:02X} didn't answer, so it isn't identified")
+            return
+        self._apply_identity(mod, vals)
+        if mod.device is not None:
+            self.step(FOUND, f"Node {n:02X}: {mod.device.name}", f"matched by {mod.matched_by}")
+        elif mod.vendor is not None or mod.device_name:
+            self.step(GUESS, f"Node {n:02X}: {mod.name}",
+                      "not in the device library yet: values are named by object number")
+        else:
+            self.step(NOTE, f"Node {n:02X} answered but gave no identity")
+        # what it sends and receives
+        try:
+            mod.tpdos = client.read_pdos(n, transmit=True, limit=PDO_LIMIT)
+            mod.rpdos = client.read_pdos(n, transmit=False, limit=PDO_LIMIT)
+        except SdoError as e:
+            self.step(WARN, f"Node {n:02X}: its PDO map couldn't be read", str(e))
+            m.gaps.append(f"node {n:02X}'s PDO map wasn't read ({e})")
+        sends = [p for p in mod.tpdos if p.can_id is not None]
+        hears = [p for p in mod.rpdos if p.can_id is not None]
+        if sends or hears:
+            self.step(FOUND, f"Node {n:02X}: sends {len(sends)} PDO(s), receives {len(hears)}",
+                      ", ".join(f"{p.label} {p.can_id:03X}" for p in sends + hears))
+        elif mod.tpdos or mod.rpdos:
+            self.step(NOTE, f"Node {n:02X}: its PDOs are switched off")
+        else:
+            self.step(NOTE, f"Node {n:02X}: no readable PDO map")
+        # stored errors
+        try:
+            hist = client.error_history(n)
+        except SdoError:
+            hist = []
+        mod.history = [_history_text(mod, v) for v in hist]
+        if hist:
+            self.step(FOUND, f"Node {n:02X}: {len(hist)} stored error(s)", mod.history[0])
+
+    def _apply_identity(self, mod: Module, vals: dict):
+        def u(index, sub=0):
+            v = vals.get((index, sub))
+            return objects.as_uint(v) if v else None
+        mod.vendor = u(objects.IDENTITY, 1)
+        mod.product = u(objects.IDENTITY, 2)
+        name = vals.get((objects.DEVICE_NAME, 0))
+        mod.device_name = objects.as_text(name).strip() if name else ""
+        if mod.device_name.upper() in NO_NAME:
+            mod.device_name = ""
+        mod.identity = [(objects.name(i, s), text) for (i, s), v in vals.items()
+                        if v and (text := objects.show(i, s, v).strip())]
+        if mod.vendor == 0:
+            mod.vendor = None               # 0: no vendor ID assigned (simulators, some small makers)
+        mod.device, mod.matched_by = self.library.match(mod.vendor, mod.product, mod.device_name)
+        maker = self.library.maker(mod.vendor)
+        if mod.device is not None:
+            mod.name = mod.device.name
+        elif mod.device_name or maker:
+            mod.name = " ".join(x for x in (maker or (f"vendor {mod.vendor:08X}" if mod.vendor is not None else ""),
+                                             mod.device_name or (f"product {mod.product:08X}" if mod.product else ""))
+                                if x)
+        if not mod.name:
+            mod.name = co.NODE_OVERRIDES.get(mod.address, "")
+
+    # --- J1939 ---------------------------------------------------------------------------------
+    def _j1939(self):
+        s, m = self.session, self.machine
+        if not s.has_j1939 or m.protocol not in (profiles.J1939, profiles.J1939_CANOPEN):
+            return
+        if not s.listen_only:
+            self.step(ASK, "Asking every J1939 module for its address claim, component ID and software ID",
+                      "standard J1939 Requests")
+            for pgn in (PGN_ADDRESS_CLAIM, PGN_COMPONENT_ID, PGN_SOFTWARE_ID):
+                s.request(pgn)
+                self._wait(0.1)
+            self._wait(J1939_LISTEN)
+        else:
+            m.gaps.append("listen-only: J1939 modules weren't asked for their IDs")
+        lamps = s.current_lamps()
+        with s.lock:
+            ecus = [e for e in s.ecus.values() if e.sa < 0xF8 and e.sa != s.tool_sa]
+            answered = {sa for (pgn, sa) in s.latest if pgn in (PGN_COMPONENT_ID, PGN_SOFTWARE_ID, PGN_ADDRESS_CLAIM)}
+            comp = {sa: d for (pgn, sa), (_t, d) in s.latest.items() if pgn == PGN_COMPONENT_ID}
+        for e in sorted(ecus, key=lambda e: e.sa):
+            mod = Module("j1939", e.sa, name=sa_name(e.sa, with_hex=False), how=f"heard ({e.frames:,} frames)",
+                         answered=e.sa in answered)
+            if e.name is not None:
+                mod.identity.append(("Address claim", e.name.summary()))
+            if e.sa in comp:
+                text = bytes(comp[e.sa]).decode("ascii", "replace").replace("*", " / ").strip(" /\x00")
+                if text:
+                    mod.identity.append(("Component ID", text))
+            if lamps.get(e.sa) is not None:
+                with s.lock:
+                    mod.codes = sum(1 for (_pgn, sa, _spn, _fmi) in s.dtc_hist if sa == e.sa)
+            m.modules.append(mod)
+        if ecus:
+            self.step(FOUND, f"J1939: {len(ecus)} module(s)", ", ".join(sa_name(e.sa, with_hex=True) for e in ecus[:6])
+                      + (" ..." if len(ecus) > 6 else ""))
+
+    # --- who sends what ------------------------------------------------------------------------
+    def _ids(self):
+        s, m = self.session, self.machine
+        stats = s.std_stats_copy()
+        senders, receivers = {}, {}
+        for mod in m.modules:
+            if mod.kind != "canopen":
+                continue
+            for p in mod.tpdos:
+                if p.can_id is not None:
+                    senders[p.can_id] = (mod, p)
+            for p in mod.rpdos:
+                if p.can_id is not None:
+                    receivers.setdefault(p.can_id, []).append(mod.key)
+        confirmed = {mod.address for mod in m.modules if mod.kind == "canopen"}
+        guessed = 0
+        for can_id, st in stats.items():
+            span = max(st.last - st.first, 1e-6)
+            info = IdInfo(can_id, rate=(st.count - 1) / span if st.count > 1 else 0.0,
+                          receivers=receivers.get(can_id, []))
+            if can_id in senders:
+                mod, p = senders[can_id]
+                info.sender, info.what, info.sure = mod.key, f"{p.label} of {mod.key.lower()}", True
+            else:
+                kind, node = cob.classify(can_id)
+                if kind in ("heartbeat", "emcy", "sdo_tx") and node in confirmed:
+                    info.sender, info.what, info.sure = f"Node {node:02X}", cob.KIND_LABELS[kind], True
+                elif kind in ("nmt", "sync", "time", "sdo_rx", "lss"):
+                    info.what, info.sure = cob.KIND_LABELS[kind], True
+                elif kind is not None and node:
+                    info.sender, info.what = f"Node {node:02X}", f"{cob.KIND_LABELS[kind]}?"
+                    guessed += 1
+                else:
+                    info.what = "a message of the machine's own"
+                    guessed += 1
+            m.ids[can_id] = info
+        if guessed:
+            self.step(GUESS, f"{guessed} 11-bit ID(s) no PDO map accounts for",
+                      "their sender is a best guess from the ID; the Bus page shows them")
+
+    def _signals(self):
+        m = self.machine
+        out = []
+        for mod in m.modules:
+            if mod.kind != "canopen":
+                continue
+            for p in mod.tpdos:
+                def namer(index, sub, mod=mod):
+                    return f"{mod.key}: {_object_name(mod, pdo.Mapped(index, sub, 0))[0]}"
+
+                def describe(index, sub, mod=mod):
+                    info = mod.device.object(index, sub) if mod.device is not None else None
+                    return {k: info[k] for k in ("unit", "scale", "signed", "offset") if info and k in info}
+                out += pdo.signals(p, namer=namer, group=mod.name or mod.key, describe=describe)
+        m.signals = out
+        if out:
+            named = sum(1 for e in out if ":" not in e["name"].split(": ", 1)[-1][:5])
+            self.step(FOUND, f"{len(out)} value(s) laid out by the nodes' own PDO maps",
+                      f"{named} named from the device library, the rest by object number")
+
+
+def _nodes(ns) -> str:
+    return ", ".join(f"{n:02X}" for n in sorted(ns))
+
+
+def _history_text(mod: Module, value: int) -> str:
+    code, extra = value & 0xFFFF, value >> 16
+    text = f"{code:04X} {emcy.describe(code)}"
+    if mod.device is not None and code >> 8 == 0xFF:
+        text = f"{code:04X} flash code {code & 0xFF:X}h ({mod.device.name})"
+    return text + (f", extra {extra:04X}" if extra else "")
+
+
+def save_report(machine: Machine, folder: str | None = None) -> str:
+    """Write the report next to the captures (``auto/YYYYmmdd_HHMMSS.txt``). Returns the path."""
+    from . import config
+    folder = folder or os.path.join(config.data_dir(), "auto")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, time.strftime("%Y%m%d_%H%M%S", time.localtime(machine.started or time.time())) + ".txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(machine.report_lines()) + "\n")
+    return path

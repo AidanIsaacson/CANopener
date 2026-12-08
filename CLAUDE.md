@@ -147,6 +147,11 @@ renaming a heading means fixing its links.
   * **Never** from dealer-tool data, paid or licensed manuals, or anything under NDA, however it's
     reworded: those stay in the private plugin. Never copy text word for word, and if a code's
     meaning isn't confirmed, mark it unconfirmed (`?`) instead of guessing.
+  * **Device knowledge** (what a controller is once it has said so: names, objects, EMCY format,
+    clear method) goes in the device library, `canopener/devices/*.json` (`core/devices.py`), one
+    file per maker, its `"source"` naming the public manual or our capture behind every fact.
+    Dealer-tool files (e.g. Curtis CIT `.cdev`) never; those devices go in
+    `~/.config/canopener/devices/` or the private plugin. Auto (`core/auto.py`) uses it.
   * Generic OBD-II code text is `obd/dtc_codes.py`, generated from python-OBD: regenerate it,
     don't hand-edit it. The sim profile is explicitly marked as simulated.
 * **License: GPL-2.0-or-later.** Anything copied in must be GPL-2.0-compatible; keep attribution

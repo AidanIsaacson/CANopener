@@ -75,6 +75,14 @@ class _Node:
             d[(0x1A00 + n, 0)] = bytes([len(mapping)])
             for i, (index, sub_, bits) in enumerate(mapping):
                 d[(0x1A00 + n, i + 1)] = u32((index << 16) | (sub_ << 8) | bits)
+        # ...and what each node takes in (its receive PDOs), so a tool can see who consumes what.
+        for n, (can_id, mapping) in enumerate(RPDO_MAPS.get(self.node, ())):
+            d[(0x1400 + n, 0)] = bytes([2])
+            d[(0x1400 + n, 1)] = u32(can_id)
+            d[(0x1400 + n, 2)] = bytes([254])
+            d[(0x1600 + n, 0)] = bytes([len(mapping)])
+            for i, (index, sub_, bits) in enumerate(mapping):
+                d[(0x1600 + n, i + 1)] = u32((index << 16) | (sub_ << 8) | bits)
         return d
 
 
@@ -86,6 +94,12 @@ PDO_MAPS = {
                ((0x2003, 1, 8), (0x2003, 2, 8))),
     PUMP: (((0x2101, 1, 16), (0x2101, 2, 16), (0x2101, 3, 8)),),
     BATTERY: (((0x2201, 1, 8), (0x2201, 2, 16), (0x2201, 3, 8)),),
+}
+
+# (COB-ID, mapping) of each node's RPDOs: the pump takes in the traction controller's TPDO2 (made up,
+# like the objects above), so a reader can tell the sender and the consumer of the same ID apart.
+RPDO_MAPS = {
+    PUMP: ((cob.TPDO[1] + TRACTION, ((0x2110, 1, 8), (0x2110, 2, 8))),),
 }
 
 

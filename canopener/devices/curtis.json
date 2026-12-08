@@ -1,0 +1,39 @@
+{
+  "vendor": "0x4349",
+  "maker": "Curtis Instruments",
+  "source": "Our own capture of a Curtis pallet stacker's nodes answering their identity (CANopener-PCST captures 20261207_155354: vendor ID 0x4349 on all five nodes, device names '1220' and '3140', the product codes below), and Curtis's freely published manuals: 'F Series Motor Controller with VCL, AC F4-A model' (53234 Rev A, August 2020), the 1220E manual (December 2025) and the 3140 / 3141 display manual (December 2019). Worded by us.",
+  "devices": [
+    {
+      "id": "curtis-f4a",
+      "name": "Curtis AC F4-A motor controller",
+      "match": {"product": ["0x0005F4D2"]},
+      "objects": {
+        "0x352F:0": {"name": "Motor speed", "unit": "rpm", "scale": 1, "signed": true},
+        "0x338F:0": {"name": "Battery current", "unit": "A", "scale": 0.1, "signed": true},
+        "0x3398:0": {"name": "Keyswitch voltage", "unit": "V", "scale": 0.01},
+        "0x3000:0": {"name": "Controller temperature?"},
+        "0x3536:0": {"name": "Motor temperature?"},
+        "0x3C25:0": {"name": "Lift command?"},
+        "0x3012:0": {"name": "Interlock?"},
+        "0x4E14:0": {"name": "Hour meter?"}
+      },
+      "emcy": "FFxxh: xx is the controller's flash code (the manual's fault chart, codes 12h to CAh); 62xxh: a user fault (1-32) the truck maker's program defines. Data bytes 3-4: the fault record's object index, byte 5: the fault type.",
+      "clear": "Fault history: object 0x20F0 sub 1 (Fault_History_Clear_Command) set from 0 to 1 (manual p.126). The CiA 301 0x1003 clear is the fallback.",
+      "unconfirmed": ["that product code 0x0005F4D2 is the F4-A (from the 2026-12-07 identity session, not yet checked against the label)", "units and scales of the objects marked '?'"]
+    },
+    {
+      "id": "curtis-1220e",
+      "name": "Curtis 1220E electric steering controller",
+      "match": {"name": ["1220"]},
+      "emcy": "FFxxh: xx is the code its status LED shows (the manual's troubleshooting chart, codes 12-73 and up). Byte 3: error register, bytes 4-5: fault record index, bytes 6-8: descriptor.",
+      "clear": "Not described for the 1220E: the CiA 301 0x1003 clear."
+    },
+    {
+      "id": "curtis-3140",
+      "name": "Curtis 3140 / 3141 display",
+      "match": {"name": ["3140", "3141"], "product": ["0x0002B305"]},
+      "emcy": "Sends no EMCY.",
+      "clear": "Keeps no error history (0x1003 is refused: abort 06020000)."
+    }
+  ]
+}

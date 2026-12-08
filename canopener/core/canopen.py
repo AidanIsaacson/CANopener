@@ -191,16 +191,36 @@ class CanopenClient:
         """Ask ``node`` what it packs into each transmit PDO (objects 0x1800.. / 0x1A00..). Reads
         only. Stops at the first PDO the node doesn't have; a node with no readable mapping gives
         an empty list."""
-        out = []
+        return self.read_pdos(node, transmit=True, limit=limit, stop_at_gap=True)
+
+    def read_rpdos(self, node: int, limit: int = 8) -> list[pdo.Pdo]:
+        """The same for what ``node`` receives (objects 0x1400.. / 0x1600..): which IDs it
+        listens to, and which of its objects each fills. Reads only."""
+        return self.read_pdos(node, transmit=False, limit=limit)
+
+    def read_pdos(self, node: int, transmit: bool = True, limit: int = 8, stop_at_gap: bool = False,
+                  gaps: int = 2) -> list[pdo.Pdo]:
+        """Read PDO configurations 1..``limit``. A PDO the node doesn't have (an abort) is
+        skipped; reading stops after ``gaps`` missing ones in a row (or the first, with
+        ``stop_at_gap``), since devices number their PDOs from 1 but some leave holes."""
+        comm, mapping = (pdo.TPDO_COMM, pdo.TPDO_MAP) if transmit else (pdo.RPDO_COMM, pdo.RPDO_MAP)
+        out, missing = [], 0
         for n in range(limit):
             try:
-                cob_id = objects.as_uint(self.upload(node, pdo.TPDO_COMM + n, 1))
-                count = objects.as_uint(self.upload(node, pdo.TPDO_MAP + n, 0))
-                mapped = tuple(pdo.Mapped.from_value(objects.as_uint(self.upload(node, pdo.TPDO_MAP + n, i)))
+                cob_id = objects.as_uint(self.upload(node, comm + n, 1))
+            except SdoAbort:
+                missing += 1
+                if stop_at_gap or missing >= gaps:
+                    break
+                continue
+            missing = 0
+            try:
+                count = objects.as_uint(self.upload(node, mapping + n, 0))
+                mapped = tuple(pdo.Mapped.from_value(objects.as_uint(self.upload(node, mapping + n, i)))
                                for i in range(1, min(count, 64) + 1))
             except SdoAbort:
-                break
-            out.append(pdo.Pdo(n + 1, cob_id, mapped))
+                mapped = ()                 # the ID is readable but the mapping isn't: still worth knowing
+            out.append(pdo.Pdo(n + 1, cob_id, mapped, transmit=transmit))
         return out
 
     def error_history(self, node: int) -> list[int]:

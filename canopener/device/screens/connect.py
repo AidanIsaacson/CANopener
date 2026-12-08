@@ -103,12 +103,12 @@ class ConnectPage(Screen):
         if kind in SIMULATORS:
             return "Connect", f"To the {source_label(kind).lower()}: practice without a machine"
         manual = ctx.manual_settings()
-        label = f"Connect ({', '.join(manual)})" if manual else "Connect"
+        label = f"Connect ({', '.join(manual)})" if manual else "Auto"
         if ctx.adapter.level == "bad" and kind == SOCKETCAN:
             return label, "No adapter found yet: check its USB plug. It's picked up as soon as it's in."
         if manual:
             return label, "With the settings picked by hand"
-        return label, "Finds the bus, works out the machine and reads its codes. Changes nothing."
+        return label, "Finds the speed, the protocol and every module, reads their maps and codes. Changes nothing."
 
     def set_source(self, kind):
         ctx = self.ctx
@@ -203,6 +203,28 @@ class ConnectPage(Screen):
             return keys + [SoftKey("Settings", self.manual)]
         label = self.connect_label()[0]
         return [SoftKey(label if len(label) <= 18 else "Connect", self.connect), SoftKey("Settings", self.manual)]
+
+    # --- Auto -----------------------------------------------------------------
+    def auto_steps(self):
+        """Every step Auto took, live while it runs (the dialog shows the same list as it grows)."""
+        ctx = self.ctx
+        keys = [SoftKey("Stop Auto", ctx.stop_auto)] if ctx.auto_running else []
+        self.app.push(InfoDialog(self.app, "Auto: every step", ctx.auto_lines, keys))
+
+    def auto_details(self):
+        """What Auto found, module by module, then every step (the saved report)."""
+        ctx = self.ctx
+        m = ctx.auto_result
+        if m is None:
+            self.auto_steps()
+            return
+        self.app.push(InfoDialog(self.app, "What Auto found", m.report_lines() + ([f"Saved: {ctx.auto_report}"]
+                                                                                  if ctx.auto_report else []),
+                                 [SoftKey("Run again", self.auto_again)]))
+
+    def auto_again(self):
+        if not self.ctx.start_auto():
+            self.ctx.toast("Auto can't run now (busy, or not on a CAN bus)")
 
     def key5(self):
         """Connected: straight to the codes."""
@@ -370,6 +392,8 @@ class ConnectPage(Screen):
         links = [(name, level, "") for name, level, _ in ctx.chain()]
         ui.chain(pygame.Rect(top.right - chain_w - t.pad, top.y + t.pad // 2, chain_w, top.h), links, compact=True)
         y = top.bottom + t.pad
+        if ctx.protocol != profiles.OBD2:
+            y = self._auto_card(ui, pygame.Rect(rect.x + t.pad, y, rect.w - 2 * t.pad, round(t.touch * 1.1))) + t.pad
         # the profile, and the one that fits better (in place of a pop-up)
         sug = ctx.suggestion
         if sug is not None and not ctx.busy:
@@ -409,6 +433,36 @@ class ConnectPage(Screen):
         self._live_tile(ui, boxes[1])
         self._log_tile(ui, boxes[2])
 
+    def _auto_card(self, ui, card) -> int:
+        """Auto, in one line: the step it's on (with a spinner) or what it found. Tap for every step."""
+        t, ctx = ui.theme, self.ctx
+        m, st = ctx.auto_result, ctx.auto_step
+        ui.card(card, "panel_hi")
+        level = "accent" if ctx.auto_running else ("ok" if m is not None and m.complete else
+                                                    "warn" if m is not None else "faint")
+        pygame.draw.rect(ui.surface, ui.color(level), (card.x, card.y, max(4, t.pad // 2), card.h))
+        bw = t.touch * 2.2
+        x = card.x + t.pad * 2
+        if ctx.auto_running:
+            ui.spinner((x + t.pad, card.centery), t.touch * .22)
+            x += t.pad * 3
+            line = f"Auto: {st.text}" if st is not None else "Auto: starting"
+            buttons = [("Steps", self.auto_steps), ("Stop", ctx.stop_auto)]
+        elif m is not None:
+            line = "Auto: " + m.short()
+            buttons = [("Details", self.auto_details), ("Again", self.auto_again)]
+        else:
+            line = "Auto hasn't run on this connection"
+            buttons = [("Run Auto", self.auto_again)]
+        ui.text(line, (x, card.centery), "body", "text", max_w=card.right - x - (bw + t.pad) * len(buttons) - t.pad)
+        for i, (label, fn) in enumerate(buttons):
+            r = pygame.Rect(card.right - (bw + t.pad) * (len(buttons) - i), card.y + t.pad, bw, card.h - 2 * t.pad)
+            ui.button(r, label, fn, active=i == 0)
+            self.targets.add(r, fn)
+        ui.hit(pygame.Rect(card.x, card.y, card.w - (bw + t.pad) * len(buttons), card.h),
+               self.auto_details if m is not None else self.auto_steps)
+        return card.bottom
+
     def _tile(self, ui, r, title: str, big: str, sub: str, color: str, fn, spinning=False):
         t = ui.theme
         ui.card(r, "panel")
@@ -427,9 +481,9 @@ class ConnectPage(Screen):
         ctx = self.ctx
         n = ctx.code_count()
         reading = bool(ctx.busy) and ("code" in ctx.busy.lower() or "OBD" in ctx.busy or "Checking" in ctx.busy)
-        if reading or (n is None and ctx.identifying):
-            self._tile(ui, r, "Codes", "", ctx.busy or "Working out the machine", "text",
-                       lambda: self._open("Codes"), spinning=True)
+        if reading or (n is None and (ctx.identifying or ctx.auto_running)):
+            why = ctx.busy or ("After Auto" if ctx.auto_running else "Working out the machine")
+            self._tile(ui, r, "Codes", "", why, "text", lambda: self._open("Codes"), spinning=True)
         elif n is None:
             self._tile(ui, r, "Codes", "-", "Tap to read", "dim", lambda: self._open("Codes"))
         else:

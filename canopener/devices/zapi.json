@@ -1,0 +1,6 @@
+{
+  "vendor": "0x4950415A",
+  "maker": "Zapi",
+  "source": "Our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40). No device entries yet: Zapi nodes there answered 'NA' as their device name.",
+  "devices": []
+}

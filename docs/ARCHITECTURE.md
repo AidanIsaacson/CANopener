@@ -226,6 +226,16 @@ exercise the real backend.
   quiet when not connected: Auto never trusts an interface already up (it listens first), and
   disconnecting runs `interfaces.go_quiet` (down, only where that needs no password); the Pi
   launcher leaves `can0` down unless `CANOPENER_BITRATE` is set, and then brings it up listen-only.
+* **Auto** (`core/auto.py`): after Auto-Connect has connected and the protocol is known, `AutoScan`
+  asks the machine itself, on a worker thread: CANopen nodes (heartbeats, then an SDO sweep of
+  1-127 when the bus has shown a heartbeat), each node's identity, TPDO and RPDO maps
+  (`CanopenClient.read_pdos`) and 0x1003 history; J1939 Address Claim / Component ID / Software ID
+  Requests. Every action is a `Step` (`on_step`), the result a `Machine`: modules, who sends and
+  consumes each 11-bit ID (`IdInfo.sure` False = a best guess), the PDO maps as profile signal
+  entries (`profile_doc`) and `report_lines` (saved by `save_report` to `~/canopener/auto/`).
+  Device knowledge comes from `core/devices.py` (`canopener/devices/*.json`, then
+  `~/.config/canopener/devices/`). `sim/replay.py` replays a capture and answers SDO reads with what
+  the real nodes answered in it; `scripts/auto_replay.py CAPTURE...` runs Auto on recorded machines.
   The handheld gives the finder a time limit (`SignalFinder(give_up_after=...)`: after that and a
   round of every bitrate it emits `gave_up` with a `verdict`: no adapter, silent, errors only,
   patchy) and shows the reason; a silent port can then be asked (`ask_vehicle`: OBD-II Mode 01
@@ -421,7 +431,11 @@ in order within each group. Other docs refer to these by name.
 
 ### The core: a scan tool that works machines out itself
 
-* **Discovery on connect.** CANopen nodes describe themselves, and the app can already ask them,
+* **Discovery on connect.** *Partly done:* Auto (`core/auto.py`) on the handheld's Connect page does
+  the reads below and uses the PDO maps for Live data. Still to do: the desktop app, decoding EMCY
+  with the device library, polling documented values during a capture, and asking anyway (after
+  a yes) on 11-bit traffic with no heartbeat. The plan it started from:
+  CANopen nodes describe themselves, and the app can already ask them,
   but only from the CLI (`canopener-cli canopen --pdo-map`, `CanopenClient.read_tpdos`,
   `core/importers.py`). Auto-Connect, the desktop app and the handheld should do it on every
   connection, after the bitrate is found (listen-only first, as now): find the nodes, identify
@@ -432,7 +446,8 @@ in order within each group. Other docs refer to these by name.
   What nothing identifies is shown as a best guess, marked as one. Still to decide: the handheld
   screens, and whether polling documented values (SDO, so it transmits) during a capture is on
   by default.
-* **A built-in device library.** Per device (vendor ID and device name or product code): its
+* **A built-in device library.** *Started:* `core/devices.py`, `canopener/devices/` (Curtis F4-A,
+  1220E, 3140; Zapi's vendor ID). Still to do: fault-code text, more devices, more objects. Per device (vendor ID and device name or product code): its
   fault codes in our own plain words, its object dictionary entries (name, unit, scale), its EMCY
   format and its documented clear method. Written by hand from the maker's freely published
   documents, each cited (CLAUDE.md "Provenance"), never from dealer-tool files. Format and

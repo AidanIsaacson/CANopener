@@ -5,6 +5,18 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Handheld: Auto works out the machine by itself.** The big button on **CAN > Connect** is now
+  **Auto**: it finds the speed (listen-only), the protocol, and then asks the modules themselves:
+  every CANopen node number (finding the quiet ones), each node's identity, its PDO maps (what it
+  sends and receives, byte by byte) and its stored errors; every J1939 module's address claim,
+  component ID and software ID. Each step shows as it happens and stays readable afterwards
+  (**Steps**, **Details**, and a report saved in `~/canopener/auto/`). The values the PDO maps
+  describe become a profile Live data uses straight away. Reads only; nothing in listen-only
+  ([DEVICE.md](docs/DEVICE.md#connecting)).
+- **A built-in device library** (`canopener/devices/`): a controller that says what it is gets its
+  plain name, and its mapped values their names and units. Curtis (F4-A, 1220E, 3140) and Zapi's
+  vendor ID so far, from our own captures and Curtis's published manuals.
+
 - **Handheld: connecting is one button, and it says what it found.** **CAN > Connect** (or
   **Connect** on Home) listens, works out what kind of machine it is from its traffic (J1939,
   CANopen, OBD-II) and reads the codes by itself, then shows a summary: what it is, the speed, how
