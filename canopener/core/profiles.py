@@ -104,6 +104,7 @@ class Profile:
     extends: str = ""           # id of the profile this one builds on ("" = standalone)
     nodes: dict[int, str] = field(default_factory=dict)        # CANopen node ID -> name
     emcy: dict[int, str] = field(default_factory=dict)         # CANopen EMCY code -> text
+    devices: dict[int, str] = field(default_factory=dict)      # CANopen node ID -> device-library id
     detect_nodes: frozenset[int] = frozenset()
     # The machine's modules for the missing-module check (core.roster): "expect", else "detect".
     expect_addresses: frozenset[int] = frozenset()
@@ -219,7 +220,8 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         pgns=_num_map(doc.get("pgns"), "pgns"), signals=sigs,
         detect_addresses=det_addr, detect_min=det_min, path=path, extends=extends,
         nodes=_num_map(doc.get("nodes"), "nodes"), emcy=_num_map(doc.get("emcy"), "emcy"),
-        detect_nodes=det_nodes, expect_addresses=exp_addr, expect_nodes=exp_nodes,
+        devices=_num_map(doc.get("devices"), "devices"), detect_nodes=det_nodes,
+        expect_addresses=exp_addr, expect_nodes=exp_nodes,
     )
 
 
@@ -235,7 +237,7 @@ def merged(base: "Profile", own: "Profile") -> "Profile":
         detect_min=own.detect_min if (own.detect_addresses or own.detect_nodes) else base.detect_min,
         path=own.path, builtin=own.builtin, protocol=own.protocol or base.protocol, extends=own.extends,
         nodes={**base.nodes, **own.nodes}, emcy={**base.emcy, **own.emcy},
-        detect_nodes=own.detect_nodes or base.detect_nodes,
+        devices={**base.devices, **own.devices}, detect_nodes=own.detect_nodes or base.detect_nodes,
         **({"expect_addresses": own.expect_addresses, "expect_nodes": own.expect_nodes}
            if own.expect_addresses or own.expect_nodes else
            {"expect_addresses": base.expect_addresses, "expect_nodes": base.expect_nodes}),
@@ -394,6 +396,8 @@ def apply(profile: Profile | None, *, spn_csv: str | None = None):
     _replace(spn.SPN_OVERRIDES, profile.spns if profile else {})
     _replace(canopen.NODE_OVERRIDES, profile.nodes if profile else {})
     _replace(canopen_emcy.EMCY_OVERRIDES, profile.emcy if profile else {})
+    from . import devices  # (late: devices reads the config folder)
+    devices.assign_all(profile.devices if profile else {})
     spn.load_spn_csv(spn_csv if spn_csv is not None else config.spn_csv_path())
 
 

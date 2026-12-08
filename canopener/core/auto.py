@@ -202,6 +202,8 @@ class Machine:
                            "identity and PDO mapping read over SDO, names from the device library "
                            "(core.devices) where it knows the device. Names ending in '?' are unconfirmed.",
             "nodes": nodes,
+            "devices": {f"0x{m.address:02X}": m.device.id for m in self.modules
+                        if m.kind == "canopen" and m.device is not None},
             "signals": list(self.signals),
             "auto": {"modules": [m.title for m in self.modules]},
         }
@@ -239,7 +241,7 @@ class AutoScan:
                  on_step=None, listen: float = LISTEN_SECS, sdo_timeout: float = SDO_TIMEOUT,
                  sweep: bool = True, sleep=time.sleep):
         self.session = session
-        self.library = library if library is not None else devices.load()
+        self.library = library if library is not None else devices.library(reload=True)
         self.on_step = on_step
         self.listen = listen
         self.sdo_timeout = sdo_timeout
@@ -444,6 +446,7 @@ class AutoScan:
         if mod.vendor == 0:
             mod.vendor = None               # 0: no vendor ID assigned (simulators, some small makers)
         mod.device, mod.matched_by = self.library.match(mod.vendor, mod.product, mod.device_name)
+        devices.assign(mod.address, mod.device)     # the Codes screen describes its codes from now on
         maker = self.library.maker(mod.vendor)
         if mod.device is not None:
             mod.name = mod.device.name
@@ -557,9 +560,9 @@ def _nodes(ns) -> str:
 
 def _history_text(mod: Module, value: int) -> str:
     code, extra = value & 0xFFFF, value >> 16
-    text = f"{code:04X} {emcy.describe(code)}"
-    if mod.device is not None and code >> 8 == 0xFF:
-        text = f"{code:04X} flash code {code & 0xFF:X}h ({mod.device.name})"
+    detail = mod.device.fault_detail(code) if mod.device is not None else ""
+    flash = (mod.device.fault(code) or {}).get("flash") if mod.device is not None else None
+    text = f"{code:04X} " + (detail or emcy.describe(code)) + (f" (flash code {flash})" if flash else "")
     return text + (f", extra {extra:04X}" if extra else "")
 
 

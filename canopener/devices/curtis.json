@@ -1,39 +1,4146 @@
 {
-  "vendor": "0x4349",
-  "maker": "Curtis Instruments",
-  "source": "Our own capture of a Curtis pallet stacker's nodes answering their identity (CANopener-PCST captures 20261207_155354: vendor ID 0x4349 on all five nodes, device names '1220' and '3140', the product codes below), and Curtis's freely published manuals: 'F Series Motor Controller with VCL, AC F4-A model' (53234 Rev A, August 2020), the 1220E manual (December 2025) and the 3140 / 3141 display manual (December 2019). Worded by us.",
-  "devices": [
-    {
-      "id": "curtis-f4a",
-      "name": "Curtis AC F4-A motor controller",
-      "match": {"product": ["0x0005F4D2"]},
-      "objects": {
-        "0x352F:0": {"name": "Motor speed", "unit": "rpm", "scale": 1, "signed": true},
-        "0x338F:0": {"name": "Battery current", "unit": "A", "scale": 0.1, "signed": true},
-        "0x3398:0": {"name": "Keyswitch voltage", "unit": "V", "scale": 0.01},
-        "0x3000:0": {"name": "Controller temperature?"},
-        "0x3536:0": {"name": "Motor temperature?"},
-        "0x3C25:0": {"name": "Lift command?"},
-        "0x3012:0": {"name": "Interlock?"},
-        "0x4E14:0": {"name": "Hour meter?"}
-      },
-      "emcy": "FFxxh: xx is the controller's flash code (the manual's fault chart, codes 12h to CAh); 62xxh: a user fault (1-32) the truck maker's program defines. Data bytes 3-4: the fault record's object index, byte 5: the fault type.",
-      "clear": "Fault history: object 0x20F0 sub 1 (Fault_History_Clear_Command) set from 0 to 1 (manual p.126). The CiA 301 0x1003 clear is the fallback.",
-      "unconfirmed": ["that product code 0x0005F4D2 is the F4-A (from the 2026-12-07 identity session, not yet checked against the label)", "units and scales of the objects marked '?'"]
+ "vendor": "0x4349",
+ "maker": "Curtis Instruments",
+ "source": "Curtis Instruments' published manuals: 'F Series Motor Controller with VCL, AC F4-A model' (53234 Rev A, August 2020), '1232E/34E/36E/38E & 1232SE/34SE/36SE Manual, OS 30' (November 2015), '1234/36/38 Manual, OS 11 with VCL' (p/n 37022), '1220 Electric Steering Controller Manual' (53218 Rev C, 11/2015), the 1220E manual (December 2025) and the 3140 / 3141 display manual (December 2019); and our own capture of a Curtis pallet stacker's nodes answering their identity (CANopener-PCST captures 20261207_155354: vendor ID 0x4349 on all five nodes, the device names and product codes below). Fault names follow the manuals' fault charts; what each fault does and how it clears are composed from the charts' fault-action and clear columns (scripts/devices_from_manual.py), in our words. Object names, units and scales come from the manuals' variable tables (display range over raw range).",
+ "devices": [
+  {
+   "id": "curtis-f4a",
+   "name": "Curtis AC F4-A motor controller",
+   "match": {
+    "product": [
+     "0x0005F4D2"
+    ]
+   },
+   "objects": {
+    "0x383A:0": {
+     "name": "Max Speed",
+     "unit": "rpm"
     },
-    {
-      "id": "curtis-1220e",
-      "name": "Curtis 1220E electric steering controller",
-      "match": {"name": ["1220"]},
-      "emcy": "FFxxh: xx is the code its status LED shows (the manual's troubleshooting chart, codes 12-73 and up). Byte 3: error register, bytes 4-5: fault record index, bytes 6-8: descriptor.",
-      "clear": "Not described for the 1220E: the CiA 301 0x1003 clear."
+    "0x3080:0": {
+     "name": "Control Mode Select"
     },
-    {
-      "id": "curtis-3140",
-      "name": "Curtis 3140 / 3141 display",
-      "match": {"name": ["3140", "3141"], "product": ["0x0002B305"]},
-      "emcy": "Sends no EMCY.",
-      "clear": "Keeps no error history (0x1003 is refused: abort 06020000)."
+    "0x3866:0": {
+     "name": "Max Speed"
+    },
+    "0x3865:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3864:0": {
+     "name": "Ki",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3861:0": {
+     "name": "Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3863:0": {
+     "name": "Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3862:0": {
+     "name": "Brake Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3831:0": {
+     "name": "Kp",
+     "scale": 0.012207
+    },
+    "0x382F:0": {
+     "name": "Ki LS",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x382C:0": {
+     "name": "Ki HS",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3832:0": {
+     "name": "Kvff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x385F:0": {
+     "name": "Build Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3860:0": {
+     "name": "Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3828:0": {
+     "name": "Kaff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3829:0": {
+     "name": "Kbff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3808:0": {
+     "name": "Build Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3809:0": {
+     "name": "Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x381D:0": {
+     "name": "Full Accel Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x381E:0": {
+     "name": "Full Accel Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3834:0": {
+     "name": "Low Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x383C:0": {
+     "name": "Neutral Decel Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x383D:0": {
+     "name": "Neutral Decel Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3843:0": {
+     "name": "Partial Decel Rate",
+     "unit": "s"
+    },
+    "0x381F:0": {
+     "name": "Full Brake Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3820:0": {
+     "name": "Full Brake Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3835:0": {
+     "name": "Low Brake Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3107:0": {
+     "name": "HS (High Speed)",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3109:0": {
+     "name": "LS (Low Speed)",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3836:0": {
+     "name": "Max Speed Accel",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3837:0": {
+     "name": "Max Speed Decel",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x310B:0": {
+     "name": "Reversal Soften",
+     "unit": "%",
+     "scale": 0.0333333
+    },
+    "0x3847:0": {
+     "name": "Restraint Forward",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3846:0": {
+     "name": "Restraint Back",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x384B:0": {
+     "name": "Soft Stop Speed",
+     "unit": "rpm"
+    },
+    "0x3793:0": {
+     "name": "Position Hold Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3794:0": {
+     "name": "Position Hold State",
+     "signed": true
+    },
+    "0x378D:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.0488291
+    },
+    "0x378C:0": {
+     "name": "Kd",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x30F2:0": {
+     "name": "Zero Speed Threshold",
+     "unit": "rpm"
+    },
+    "0x30F3:0": {
+     "name": "Zero Speed Threshold Time",
+     "unit": "ms",
+     "scale": 8.0
+    },
+    "0x3786:0": {
+     "name": "Entry Rate",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3783:0": {
+     "name": "Position Hold Settling Time",
+     "unit": "s",
+     "scale": 0.0320513
+    },
+    "0x3795:0": {
+     "name": "Position Hold Timeout Time",
+     "unit": "s",
+     "scale": 0.032
+    },
+    "0x3787:0": {
+     "name": "Exit Rollback Reduction",
+     "unit": "%",
+     "scale": 0.0488281
+    },
+    "0x3807:0": {
+     "name": "Pump Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3845:0": {
+     "name": "Regen Lower Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3360:0": {
+     "name": "Throttle Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x335D:0": {
+     "name": "Throttle Command",
+     "unit": "%",
+     "scale": 0.00305185,
+     "signed": true
+    },
+    "0x335F:0": {
+     "name": "Throttle Multiplier",
+     "unit": "%",
+     "scale": 0.78125,
+     "signed": true
+    },
+    "0x3352:0": {
+     "name": "Mapped Throttle",
+     "unit": "%",
+     "scale": 0.00305185,
+     "signed": true
+    },
+    "0x3349:0": {
+     "name": "Forward Min Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x334B:0": {
+     "name": "Forward Max Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x334A:0": {
+     "name": "Forward Map Shape",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3358:0": {
+     "name": "Reverse Min Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x335A:0": {
+     "name": "Reverse Max Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3359:0": {
+     "name": "Reverse Map Shape",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x335E:0": {
+     "name": "Throttle Filter",
+     "unit": "Hz",
+     "scale": 0.00381481
+    },
+    "0x334D:0": {
+     "name": "HPD SRO Type"
+    },
+    "0x335B:0": {
+     "name": "Sequencing Delay",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x3367:0": {
+     "name": "VCL Throttle Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x33D3:0": {
+     "name": "Brake Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3350:0": {
+     "name": "Mapped Brake",
+     "unit": "%",
+     "scale": 0.00152593,
+     "signed": true
+    },
+    "0x33D2:0": {
+     "name": "Brake Command",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x33C9:0": {
+     "name": "Brake Pedal Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x33C2:0": {
+     "name": "Brake Min Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x33C6:0": {
+     "name": "Brake Max Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x33C5:0": {
+     "name": "Brake Map Shape",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x33C8:0": {
+     "name": "Brake Offset",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x33C3:0": {
+     "name": "Brake Filter",
+     "unit": "Hz",
+     "scale": 0.00381481
+    },
+    "0x33D1:0": {
+     "name": "VCL Brake Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34B4:0": {
+     "name": "CANopen Interlock",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x2001:1": {
+     "name": "Baud Rate",
+     "signed": true
+    },
+    "0x1017:0": {
+     "name": "Heartbeat Rate",
+     "unit": "ms"
+    },
+    "0x1015:0": {
+     "name": "CAN Open Emergency Inhibit "
+    },
+    "0x32A4:0": {
+     "name": "NMT State"
+    },
+    "0x1400:5": {
+     "name": "Timeout"
+    },
+    "0x1400:1": {
+     "name": "COB ID"
+    },
+    "0x1600:0": {
+     "name": "Length"
+    },
+    "0x1800:5": {
+     "name": "Event Time"
+    },
+    "0x1A00:0": {
+     "name": "Length"
+    },
+    "0x2001:2": {
+     "name": "Baud Rate",
+     "scale": 1.25
+    },
+    "0x1440:5": {
+     "name": "Timeout"
+    },
+    "0x1640:0": {
+     "name": "Length"
+    },
+    "0x1840:5": {
+     "name": "Timeout"
+    },
+    "0x1A40:0": {
+     "name": "Length (RPDO 1, CAN2)"
+    },
+    "0x3398:0": {
+     "name": "Keyswitch voltage",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x33AA:0": {
+     "name": "Nominal Voltage",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x33A5:0": {
+     "name": "BDI",
+     "unit": "%"
+    },
+    "0x338F:0": {
+     "name": "Battery current",
+     "unit": "A",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x3390:0": {
+     "name": "Battery Power",
+     "unit": "kW",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x33A1:0": {
+     "name": "User Undervoltage",
+     "unit": "%",
+     "scale": 0.392562
+    },
+    "0x338B:0": {
+     "name": "Kp UV",
+     "unit": "%",
+     "scale": 0.0976562
+    },
+    "0x33A0:0": {
+     "name": "User Overvoltage",
+     "unit": "%",
+     "scale": 0.390947
+    },
+    "0x33A7:0": {
+     "name": "Reset Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x33A4:0": {
+     "name": "Full Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x33A3:0": {
+     "name": "Empty Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x33A2:0": {
+     "name": "Discharge Time"
+    },
+    "0x33A6:0": {
+     "name": "BDI Reset Percent",
+     "unit": "%"
+    },
+    "0x34C5:0": {
+     "name": "Main Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34C9:0": {
+     "name": "Main Contactor State"
+    },
+    "0x34C8:0": {
+     "name": "Pull In Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x34C6:0": {
+     "name": "Holding Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x34C4:0": {
+     "name": "Main_Driver_Battery_Voltage_",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34CA:0": {
+     "name": "Open Delay",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x34D0:0": {
+     "name": "Weld Check Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34C2:0": {
+     "name": "Main DNC Check Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34C3:0": {
+     "name": "Main DNC Runtime Threshold",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x34CC:0": {
+     "name": "Precharge Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x347A:0": {
+     "name": "EM Brake State"
+    },
+    "0x3479:0": {
+     "name": "EM Brake Type"
+    },
+    "0x3473:0": {
+     "name": "Pull In Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3472:0": {
+     "name": "Holding Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3470:0": {
+     "name": "EM_Brake_Battery_Voltage_",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3475:0": {
+     "name": "Set EM Brake On Fault",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3484:0": {
+     "name": "Brake Set Time",
+     "unit": "ms",
+     "scale": 8.0
+    },
+    "0x3481:0": {
+     "name": "EM Brake Torque Release "
+    },
+    "0x3483:0": {
+     "name": "Brake Release Time",
+     "unit": "ms",
+     "scale": 8.0
+    },
+    "0x3482:0": {
+     "name": "EM Brake Torque Preload "
+    },
+    "0x3478:0": {
+     "name": "EM_Brake_Torque_Preload_",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3474:0": {
+     "name": "Save Torque Preload",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3476:0": {
+     "name": "EM Brake Torque Preload "
+    },
+    "0x3471:0": {
+     "name": "EM Brake Fault Motor Revs",
+     "scale": 0.1
+    },
+    "0x3495:0": {
+     "name": "EMR Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3490:0": {
+     "name": "EMR State"
+    },
+    "0x349B:0": {
+     "name": "EMR Forward Lock",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3494:0": {
+     "name": "EMR Dir Interlock",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3497:0": {
+     "name": "EMR Time Limit",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3496:0": {
+     "name": "EMR Speed",
+     "unit": "rpm"
+    },
+    "0x3492:0": {
+     "name": "EMR Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3493:0": {
+     "name": "EMR Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x34A4:0": {
+     "name": "Supervision Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34A3:0": {
+     "name": "Tolerance",
+     "unit": "rpm"
+    },
+    "0x349D:0": {
+     "name": "Ramp Delay",
+     "unit": "ms"
+    },
+    "0x349E:0": {
+     "name": "Ramp Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x30F6:0": {
+     "name": "Interlock Brake Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x30F4:0": {
+     "name": "Interlock Brake Decel Rate "
+    },
+    "0x30F5:0": {
+     "name": "Interlock Brake Decel Rate "
+    },
+    "0x321D:0": {
+     "name": "Interlock Brake Settling Time",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x30F7:0": {
+     "name": "Interlock Brake Timeout",
+     "unit": "s",
+     "scale": 0.008
+    },
+    "0x311F:0": {
+     "name": "Interlock_Brake_Supervision_",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x311E:0": {
+     "name": "Interlock Brake Supervision "
+    },
+    "0x3118:0": {
+     "name": "Interlock Brake Supervision "
+    },
+    "0x3119:0": {
+     "name": "Interlock Brake Supervision "
+    },
+    "0x3121:0": {
+     "name": "Interlock Brake Supervision "
+    },
+    "0x3045:0": {
+     "name": "Lift Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x4FD8:0": {
+     "name": "Mapped Lift Throttle",
+     "unit": "%",
+     "scale": 0.00305194
+    },
+    "0x3C25:0": {
+     "name": "Lift Command",
+     "unit": "%",
+     "scale": 0.00305194
+    },
+    "0x3708:0": {
+     "name": "Lift Min Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x370B:0": {
+     "name": "Lift Max Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x370A:0": {
+     "name": "Lift Map Shape",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x370C:0": {
+     "name": "Lift Offset",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3C3E:0": {
+     "name": "Lift Limit Switch Source"
+    },
+    "0x3C3F:0": {
+     "name": "Lift Limit Switch Type"
+    },
+    "0x3707:0": {
+     "name": "Lift Battery Lockout",
+     "unit": "%"
+    },
+    "0x3044:0": {
+     "name": "Lower Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x4FD9:0": {
+     "name": "Mapped Lower Throttle",
+     "unit": "%",
+     "scale": 0.00305194
+    },
+    "0x3725:0": {
+     "name": "Lower Command",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3711:0": {
+     "name": "Lower Min Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3714:0": {
+     "name": "Lower Max Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3713:0": {
+     "name": "Lower Map Shape",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3715:0": {
+     "name": "Lower Offset",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3C3D:0": {
+     "name": "Lower Filter",
+     "unit": "Hz",
+     "scale": 0.1
+    },
+    "0x3C41:0": {
+     "name": "Load Hold Driver"
+    },
+    "0x37E0:0": {
+     "name": "Lift"
+    },
+    "0x370E:0": {
+     "name": "Load Hold Opening Delay",
+     "unit": "ms"
+    },
+    "0x3005:0": {
+     "name": "Voltage"
+    },
+    "0x37CE:0": {
+     "name": "Speed to RPM",
+     "scale": 0.1
+    },
+    "0x37DD:0": {
+     "name": "Vehicle Speed",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x37DA:0": {
+     "name": "Vehicle Odometer",
+     "scale": 0.1
+    },
+    "0x37C4:0": {
+     "name": "Capture Speed 1",
+     "unit": "rpm"
+    },
+    "0x37C5:0": {
+     "name": "Capture Speed 2",
+     "unit": "rpm"
+    },
+    "0x37C1:0": {
+     "name": "Capture Distance 1"
+    },
+    "0x37C2:0": {
+     "name": "Capture Distance 2"
+    },
+    "0x37C3:0": {
+     "name": "Capture Distance 3"
+    },
+    "0x37D7:0": {
+     "name": "Trip Odometer 1",
+     "scale": 0.1
+    },
+    "0x37D8:0": {
+     "name": "Trip Odometer 2",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x37D5:0": {
+     "name": "TripMarkerOdo1"
+    },
+    "0x37D9:0": {
+     "name": "Vehicle Acceleration",
+     "scale": 0.001
+    },
+    "0x37D3:0": {
+     "name": "Time to Speed 1",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37D4:0": {
+     "name": "Time to Speed 2",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37CF:0": {
+     "name": "Time Between Speeds",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37D0:0": {
+     "name": "Time to Dist 1",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37D1:0": {
+     "name": "Time to Dist 2",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37D2:0": {
+     "name": "Time to Dist 3",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x37C0:0": {
+     "name": "Braking Distance Captured",
+     "scale": 0.025
+    },
+    "0x37C8:0": {
+     "name": "Distance Since Stop",
+     "scale": 0.025
+    },
+    "0x37C7:0": {
+     "name": "Distance Fine",
+     "scale": 0.1
+    },
+    "0x37CA:0": {
+     "name": "Reset Distance Fine"
+    },
+    "0x37A7:0": {
+     "name": "Max Speed Limit",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x37A8:0": {
+     "name": "Max Speed Limit Slew Rate",
+     "unit": "s",
+     "scale": 0.0101525
+    },
+    "0x37A9:0": {
+     "name": "Max Speed Time Limit",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x37B1:0": {
+     "name": "Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x37AE:0": {
+     "name": "Travel Control Max Frequency",
+     "unit": "Hz",
+     "scale": 0.0166667
+    },
+    "0x37AF:0": {
+     "name": "Travel Control Max Current",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x5088:0": {
+     "name": "PWM Input 10 Type"
+    },
+    "0x3B69:0": {
+     "name": "Duty Cycle",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3192:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3B67:0": {
+     "name": "Frequency"
+    },
+    "0x5080:0": {
+     "name": "PWM Input 10 Low Duty "
+    },
+    "0x5081:0": {
+     "name": "PWM Input 10 High Duty "
+    },
+    "0x5082:0": {
+     "name": "PWM Input 10 Low "
+    },
+    "0x5083:0": {
+     "name": "PWM Input 10 High "
+    },
+    "0x3B2E:0": {
+     "name": "Analog 1",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B39:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32F3:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32F4:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.1
+    },
+    "0x3356:0": {
+     "name": "Nominal Resistance",
+     "unit": "ohm"
+    },
+    "0x3B2F:0": {
+     "name": "Analog 2",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3A:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32F5:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32F6:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B30:0": {
+     "name": "Analog 3",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3B:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32F7:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32F8:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B31:0": {
+     "name": "Analog 4",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3C:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32F9:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32FA:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B32:0": {
+     "name": "Analog 5",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3D:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32FB:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32FC:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B33:0": {
+     "name": "Analog 6",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3E:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32FD:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x32FE:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.1
+    },
+    "0x336C:0": {
+     "name": "Nominal Resistance",
+     "unit": "ohm"
+    },
+    "0x3B34:0": {
+     "name": "Analog 7",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B3F:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x32FF:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3300:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B35:0": {
+     "name": "Analog 8",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x32E4:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3307:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3308:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B36:0": {
+     "name": "Voltage",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B40:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3301:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3302:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B38:0": {
+     "name": "Analog 14",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B42:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3303:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3306:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3B60:0": {
+     "name": "Analog 18",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B62:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3309:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x330A:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.1
+    },
+    "0x3357:0": {
+     "name": "Nominal Resistance"
+    },
+    "0x330B:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x330C:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.1
+    },
+    "0x336D:0": {
+     "name": "Nominal Resistance",
+     "unit": "ohm"
+    },
+    "0x3B61:0": {
+     "name": "Analog 19",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B63:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3B56:0": {
+     "name": "Analog 31",
+     "unit": "V",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B6B:0": {
+     "name": "Percent",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3305:0": {
+     "name": "Low",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3304:0": {
+     "name": "High",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x34B2:0": {
+     "name": "Interlock Input Source"
+    },
+    "0x3342:0": {
+     "name": "Forward Input Source"
+    },
+    "0x3344:0": {
+     "name": "Reverse Input Source"
+    },
+    "0x3340:0": {
+     "name": "Throttle Source"
+    },
+    "0x33D4:0": {
+     "name": "Brake Source"
+    },
+    "0x3A48:0": {
+     "name": "Dual Steer Source"
+    },
+    "0x3729:0": {
+     "name": "EMR Switch Source NO"
+    },
+    "0x372F:0": {
+     "name": "EMR Switch Source NC"
+    },
+    "0x3702:0": {
+     "name": "Hydraulics Inhibit Type"
+    },
+    "0x3C29:0": {
+     "name": "Lift Input Type"
+    },
+    "0x372A:0": {
+     "name": "Lift Input Source"
+    },
+    "0x3C3A:0": {
+     "name": "Lower Input Type"
+    },
+    "0x372B:0": {
+     "name": "Lower Input Source"
+    },
+    "0x3324:0": {
+     "name": "Switch 1",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3325:0": {
+     "name": "Switch 2",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3326:0": {
+     "name": "Switch 3",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3327:0": {
+     "name": "Switch 4",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3328:0": {
+     "name": "Switch 5",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3329:0": {
+     "name": "Switch 6",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332A:0": {
+     "name": "Switch 7",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332B:0": {
+     "name": "Switch 8",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332C:0": {
+     "name": "Switch 9",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332D:0": {
+     "name": "Switch 10",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332E:0": {
+     "name": "Switch 11",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x332F:0": {
+     "name": "Switch 12",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3330:0": {
+     "name": "Switch 13",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3331:0": {
+     "name": "Switch 14",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x333D:0": {
+     "name": "Switch 18",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x333E:0": {
+     "name": "Switch 19",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3339:0": {
+     "name": "Switch 20",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3332:0": {
+     "name": "Switch 21",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3333:0": {
+     "name": "Switch 22",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3334:0": {
+     "name": "Switch 23",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3335:0": {
+     "name": "Switch 24",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3336:0": {
+     "name": "Switch 25",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3337:0": {
+     "name": "Switch 27",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3338:0": {
+     "name": "Switch 27",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34D2:0": {
+     "name": "Main Contactor Driver"
+    },
+    "0x3480:0": {
+     "name": "Em Brake Driver"
+    },
+    "0x372C:0": {
+     "name": "Pump Contactor Driver"
+    },
+    "0x3422:0": {
+     "name": "Driver Output Frequency",
+     "unit": "Hz"
+    },
+    "0x341B:0": {
+     "name": "Driver 1 Checks Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x36A9:0": {
+     "name": "Total Supplied Current",
+     "unit": "mA"
+    },
+    "0x3441:0": {
+     "name": "Drive Current Limit",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3445:0": {
+     "name": "Regen Current Limit",
+     "unit": "%",
+     "scale": 0.00289926
+    },
+    "0x343C:0": {
+     "name": "Brake Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x3443:0": {
+     "name": "EMR Current Limit",
+     "unit": "%",
+     "scale": 0.00295683
+    },
+    "0x3444:0": {
+     "name": "Interlock Brake Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x344E:0": {
+     "name": "Nominal Speed",
+     "unit": "rpm"
+    },
+    "0x3448:0": {
+     "name": "Delta Speed",
+     "unit": "rpm"
+    },
+    "0x3449:0": {
+     "name": "Nominal",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x344A:0": {
+     "name": "PL Drive Nominal "
+    },
+    "0x344B:0": {
+     "name": "PL Drive Nominal "
+    },
+    "0x344C:0": {
+     "name": "PL Drive Nominal "
+    },
+    "0x344F:0": {
+     "name": "Nominal",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3450:0": {
+     "name": "PL Regen Nominal "
+    },
+    "0x3451:0": {
+     "name": "PL Regen Nominal "
+    },
+    "0x3452:0": {
+     "name": "PL Regen Nominal "
+    },
+    "0x30AF:0": {
+     "name": "Max Speed Controller Limit",
+     "unit": "rpm"
+    },
+    "0x3542:0": {
+     "name": "Typical Max Speed",
+     "unit": "rpm"
+    },
+    "0x3534:0": {
+     "name": "Motor Technology"
+    },
+    "0x362F:0": {
+     "name": "Swap Two Phases",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3635:0": {
+     "name": "Motor Type"
+    },
+    "0x352B:0": {
+     "name": "Base Speed Captured",
+     "unit": "rpm"
+    },
+    "0x36C8:0": {
+     "name": "FW Base Speed",
+     "unit": "rpm"
+    },
+    "0x3092:0": {
+     "name": "Test Field Current",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x36C1:0": {
+     "name": "Field Weakening Drive",
+     "unit": "%",
+     "scale": 0.0976562
+    },
+    "0x36C2:0": {
+     "name": "Weakening Rate Drive",
+     "unit": "%",
+     "scale": 0.2
+    },
+    "0x30A3:0": {
+     "name": "Min Field Current",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3630:0": {
+     "name": "LOS Upon Encoder Fault",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x362A:0": {
+     "name": "LOS Max Speed",
+     "unit": "rpm"
+    },
+    "0x3626:0": {
+     "name": "LOS Max Current",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3628:0": {
+     "name": "LOS Max Mod Depth",
+     "unit": "%",
+     "scale": 0.0845771
+    },
+    "0x3620:0": {
+     "name": "LOS Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3624:0": {
+     "name": "LOS Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3241:0": {
+     "name": "Test Throttle",
+     "signed": true
+    },
+    "0x4F5D:0": {
+     "name": "Motor Poles",
+     "scale": 2.0
+    },
+    "0x324B:0": {
+     "name": "Max Test Speed",
+     "unit": "rpm"
+    },
+    "0x3245:0": {
+     "name": "IM AutoChar Max Test "
+    },
+    "0x364A:0": {
+     "name": "SlipGain",
+     "scale": 1000.0
+    },
+    "0x3259:0": {
+     "name": "Enable"
+    },
+    "0x34E7:0": {
+     "name": "Encoder Steps"
+    },
+    "0x34EA:0": {
+     "name": "Swap Encoder Direction",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34E3:0": {
+     "name": "Encoder_Fault_Detection_",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x34E2:0": {
+     "name": "Fault Stall Time",
+     "unit": "s",
+     "scale": 0.002
+    },
+    "0x3686:0": {
+     "name": "Sensor Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3536:0": {
+     "name": "Temperature",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x3439:0": {
+     "name": "Motor Temperature Cutback",
+     "unit": "%",
+     "scale": 0.0244141
+    },
+    "0x3683:0": {
+     "name": "Temperature Hot",
+     "unit": "°C",
+     "scale": 0.1
+    },
+    "0x3685:0": {
+     "name": "Temperature Max",
+     "unit": "°C",
+     "scale": 0.1
+    },
+    "0x3684:0": {
+     "name": "Motor Temp LOS Max Speed",
+     "unit": "rpm"
+    },
+    "0x3688:0": {
+     "name": "Sensor Type"
+    },
+    "0x3687:0": {
+     "name": "Sensor Offset",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x3A44:0": {
+     "name": "Steer Input",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x335C:0": {
+     "name": "Steer Angle",
+     "unit": "°",
+     "signed": true
+    },
+    "0x3012:0": {
+     "name": "Interlock",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x349C:0": {
+     "name": "EMR Input Active",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x333F:0": {
+     "name": "Switch 31",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x32E2:0": {
+     "name": "Pot 1 Resistance",
+     "scale": 0.00015259,
+     "signed": true
+    },
+    "0x337E:0": {
+     "name": "Pot 18 Resistance",
+     "scale": 0.00015259,
+     "signed": true
+    },
+    "0x3314:0": {
+     "name": "Pot 6 Resistance",
+     "scale": 0.00015259,
+     "signed": true
+    },
+    "0x3318:0": {
+     "name": "Pot 19 Resistance",
+     "scale": 0.00015259,
+     "signed": true
+    },
+    "0x3402:0": {
+     "name": "Driver 1 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3405:0": {
+     "name": "Driver 2 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3408:0": {
+     "name": "Driver 3 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x340B:0": {
+     "name": "Driver 4 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x340E:0": {
+     "name": "Driver 5 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3400:0": {
+     "name": "Driver 1 Current",
+     "unit": "A",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3403:0": {
+     "name": "Driver 2 Current",
+     "unit": "A",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3406:0": {
+     "name": "Driver 3 Current",
+     "unit": "A",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3409:0": {
+     "name": "Driver 4 Current",
+     "unit": "A",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x340C:0": {
+     "name": "Driver 5 Current",
+     "unit": "A",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x36AA:0": {
+     "name": "External 5V",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x36AB:0": {
+     "name": "External 12V",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x36AE:0": {
+     "name": "External 5V Current",
+     "unit": "mA"
+    },
+    "0x36AF:0": {
+     "name": "External 12V Current",
+     "unit": "mA"
+    },
+    "0x3082:0": {
+     "name": "Current (RMS)",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x30B0:0": {
+     "name": "Modulation Depth",
+     "unit": "%",
+     "scale": 0.0846024
+    },
+    "0x3090:0": {
+     "name": "Frequency",
+     "unit": "Hz",
+     "scale": 0.0166667,
+     "signed": true
+    },
+    "0x3000:0": {
+     "name": "Controller Temperature",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x30BA:0": {
+     "name": "Regen"
+    },
+    "0x4E14:0": {
+     "name": "Master Timer",
+     "unit": "s",
+     "scale": 0.1
+    },
+    "0x3437:0": {
+     "name": "Controller Temperature Cutback",
+     "unit": "%",
+     "scale": 0.0244141
+    },
+    "0x343B:0": {
+     "name": "Undervoltage Cutback",
+     "unit": "%",
+     "scale": 0.0244141
+    },
+    "0x343A:0": {
+     "name": "Overvoltage Cutback",
+     "unit": "%",
+     "scale": 0.0244141
+    },
+    "0x4F5C:0": {
+     "name": "LF Cutback",
+     "unit": "%",
+     "scale": 0.0244141
+    },
+    "0x352F:0": {
+     "name": "Motor RPM",
+     "unit": "rpm",
+     "signed": true
+    },
+    "0x34C1:0": {
+     "name": "Capacitor Voltage",
+     "scale": 0.01
+    },
+    "0x3538:0": {
+     "name": "Motor Torque",
+     "unit": "Nm",
+     "signed": true
+    },
+    "0x352C:0": {
+     "name": "Motor Power",
+     "unit": "kW",
+     "scale": 0.01,
+     "signed": true
+    },
+    "0x3B24:0": {
+     "name": "Feedback A",
+     "signed": true
+    },
+    "0x3B23:0": {
+     "name": "Feedback B",
+     "signed": true
+    },
+    "0x20F0:1": {
+     "name": "Clear History"
     }
-  ]
+   },
+   "emcy": "Error code 0xFFxx: xx is the fault's hex code, the flash pattern read as hex digits (flash 10-1 is 0xA1). 0x62xx: user faults the truck maker defines. Bytes 3-4: the fault record's object, byte 5: the fault type.",
+   "clear": "Fault history: object 0x20F0 sub 1 (Fault_History_Clear_Command) set from 0 to 1 (manual p.126). The CiA 301 0x1003 clear is the fallback.",
+   "unconfirmed": [
+    "that product code 0x0005F4D2 is the F4-A (the 2026-12-07 identity session, not yet checked against the label)"
+   ],
+   "faults": {
+    "12": {
+     "name": "Controller overcurrent",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-2"
+    },
+    "13": {
+     "name": "Current sensor",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-3"
+    },
+    "14": {
+     "name": "Precharge failed",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "cycle the interlock, or turn the key off and on",
+     "flash": "1-4"
+    },
+    "15": {
+     "name": "Controller severe undertemperature",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-5"
+    },
+    "16": {
+     "name": "Controller severe overtemperature",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-6"
+    },
+    "17": {
+     "name": "Severe KSI undervoltage",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "1-7"
+    },
+    "18": {
+     "name": "Severe KSI overvoltage",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-8"
+    },
+    "19": {
+     "name": "Speed limit supervision",
+     "does": "applies the brake",
+     "clears": "turn the key off and on",
+     "flash": "1-9"
+    },
+    "1A": {
+     "name": "Travel control supervision",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "1-10"
+    },
+    "22": {
+     "name": "Controller overtemperature cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "2-2"
+    },
+    "23": {
+     "name": "Undervoltage cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "2-3"
+    },
+    "24": {
+     "name": "Overvoltage cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "2-4"
+    },
+    "25": {
+     "name": "Ext 5V supply failure",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "2-5"
+    },
+    "26": {
+     "name": "Ext 12V supply failure",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "2-6"
+    },
+    "28": {
+     "name": "Motor temp hot cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "2-8"
+    },
+    "29": {
+     "name": "Motor temp sensor",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "2-9"
+    },
+    "31": {
+     "name": "Main driver",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "3-1"
+    },
+    "32": {
+     "name": "EM brake driver",
+     "does": "ignores the throttle, brakes hard",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "3-2"
+    },
+    "34": {
+     "name": "Load hold driver",
+     "flash": "3-4"
+    },
+    "35": {
+     "name": "Lower driver",
+     "does": "applies the brake",
+     "clears": "turn the key off and on",
+     "flash": "3-5"
+    },
+    "36": {
+     "name": "Encoder fault",
+     "does": "stops the motor, ignores the throttle",
+     "clears": "cycle the interlock, or turn the key off and on",
+     "flash": "3-6"
+    },
+    "37": {
+     "name": "Motor open",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "3-7"
+    },
+    "38": {
+     "name": "Main contactor welded",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "3-8"
+    },
+    "39": {
+     "name": "Main contactor did not close",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "3-9"
+    },
+    "42": {
+     "name": "Throttle input",
+     "does": "brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "4-2"
+    },
+    "46": {
+     "name": "NV memory failure",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, stops lifting, stops lowering, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "4-6"
+    },
+    "47": {
+     "name": "Emer rev HPD",
+     "does": "applies the brake",
+     "clears": "cycle the interlock",
+     "flash": "4-7"
+    },
+    "49": {
+     "name": "Parameter change",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "4-9"
+    },
+    "4A": {
+     "name": "EMR switch redundancy",
+     "does": "applies the brake",
+     "clears": "turn the key off and on",
+     "flash": "4-10"
+    },
+    "51": {
+     "name": "User 1 fault",
+     "flash": "5-1",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "52": {
+     "name": "User 2 fault",
+     "flash": "5-2",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "53": {
+     "name": "User 3 fault",
+     "flash": "5-3",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "54": {
+     "name": "User 4 fault",
+     "flash": "5-4",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "55": {
+     "name": "User 5 fault",
+     "flash": "5-5",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "56": {
+     "name": "User 6 fault",
+     "flash": "5-6",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "57": {
+     "name": "User 7 fault",
+     "flash": "5-7",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "58": {
+     "name": "User 8 fault",
+     "flash": "5-8",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "59": {
+     "name": "User 9 fault",
+     "flash": "5-9",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "61": {
+     "name": "User 10 fault",
+     "flash": "6-1",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "62": {
+     "name": "User 11 fault",
+     "flash": "6-2",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "63": {
+     "name": "User 12 fault",
+     "flash": "6-3",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "64": {
+     "name": "User 13 fault",
+     "flash": "6-4",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "65": {
+     "name": "User 14 fault",
+     "flash": "6-5",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "66": {
+     "name": "User 15 fault",
+     "flash": "6-6",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "67": {
+     "name": "User 16 fault",
+     "flash": "6-7",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5A": {
+     "name": "User 17 fault",
+     "flash": "5-10",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5B": {
+     "name": "User 18 fault",
+     "flash": "5-11",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5C": {
+     "name": "User 19 fault",
+     "flash": "5-12",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5D": {
+     "name": "User 20 fault",
+     "flash": "5-13",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5E": {
+     "name": "User 21 fault",
+     "flash": "5-14",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "5F": {
+     "name": "User 22 fault",
+     "flash": "5-15",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6A": {
+     "name": "User 23 fault",
+     "flash": "6-10",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6B": {
+     "name": "User 24 fault",
+     "flash": "6-11",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6C": {
+     "name": "User 25 fault",
+     "flash": "6-12",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6D": {
+     "name": "User 26 fault",
+     "flash": "6-13",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6E": {
+     "name": "User 27 fault",
+     "flash": "6-14",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "6F": {
+     "name": "User 28 fault",
+     "flash": "6-15",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "7A": {
+     "name": "User 29 fault",
+     "flash": "7-10",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "7B": {
+     "name": "User 30 fault",
+     "flash": "7-11",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "7C": {
+     "name": "User 31 fault",
+     "flash": "7-12",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "7D": {
+     "name": "User 32 fault",
+     "flash": "7-13",
+     "does": "means whatever the truck maker's own program set it for (see the truck's documentation)"
+    },
+    "68": {
+     "name": "VCL run time error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, stops lifting, stops lowering, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "6-8"
+    },
+    "72": {
+     "name": "PDO timeout",
+     "does": "applies the brake",
+     "clears": "turn the key off and on",
+     "flash": "7-2"
+    },
+    "73": {
+     "name": "Stall detected",
+     "does": "stops the motor, ignores the throttle",
+     "clears": "cycle the interlock, or turn the key off and on",
+     "flash": "7-3"
+    },
+    "77": {
+     "name": "Supervision",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, stops lifting, stops lowering, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "7-7"
+    },
+    "79": {
+     "name": "Supervision input check",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, stops lifting, stops lowering, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "7-9"
+    },
+    "82": {
+     "name": "PDO mapping error",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "8-2"
+    },
+    "83": {
+     "name": "Internal hardware",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "8-3"
+    },
+    "87": {
+     "name": "Motor characterization error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "8-7"
+    },
+    "88": {
+     "name": "Encoder pulse error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "8-8"
+    },
+    "89": {
+     "name": "Parameter out of range",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "8-9"
+    },
+    "91": {
+     "name": "Bad firmware",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "9-1"
+    },
+    "92": {
+     "name": "EM brake failed to set",
+     "does": "warns only",
+     "clears": "release the throttle",
+     "flash": "9-2"
+    },
+    "93": {
+     "name": "Encoder LOS",
+     "does": "ignores the throttle",
+     "clears": "turn the key off and on",
+     "flash": "9-3"
+    },
+    "94": {
+     "name": "Emer rev timeout",
+     "does": "applies the brake, stops the pump",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "9-4"
+    },
+    "96": {
+     "name": "Pump BDI",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "9-6"
+    },
+    "99": {
+     "name": "Parameter mismatch",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on",
+     "flash": "9-9"
+    },
+    "9A": {
+     "name": "Interlock braking supervision",
+     "does": "stops the motor, opens the main contactor, applies the brake",
+     "clears": "turn the key off and on",
+     "flash": "9-10"
+    },
+    "9B": {
+     "name": "EMR supervision",
+     "does": "opens the main contactor, applies the brake, switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "9-11"
+    },
+    "A1": {
+     "name": "Driver 1 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-1"
+    },
+    "A2": {
+     "name": "Driver 2 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-2"
+    },
+    "A3": {
+     "name": "Driver 3 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-3"
+    },
+    "A4": {
+     "name": "Driver 4 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-4"
+    },
+    "A5": {
+     "name": "Driver 5 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-5"
+    },
+    "A6": {
+     "name": "Driver 6 fault",
+     "does": "switches off the drivers",
+     "clears": "turn the key off and on",
+     "flash": "10-6"
+    },
+    "A7": {
+     "name": "Driver 7 fault",
+     "clears": "turn the key off and on",
+     "flash": "10-7"
+    },
+    "A8": {
+     "name": "Driver assignment",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "10-8"
+    },
+    "A9": {
+     "name": "Coil supply fault",
+     "does": "shuts everything down: the motor, the main contactor, the brake, the throttle, the interlock and every driver",
+     "clears": "turn the key off and on",
+     "flash": "10-9"
+    },
+    "B1": {
+     "name": "Analog 1 out of range",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "11-1"
+    },
+    "B2": {
+     "name": "Analog 2 out of range",
+     "flash": "11-2"
+    },
+    "B3": {
+     "name": "Analog 3 out of range",
+     "flash": "11-3"
+    },
+    "B4": {
+     "name": "Analog 4 out of range",
+     "flash": "11-4"
+    },
+    "B5": {
+     "name": "Analog 5 out of range",
+     "flash": "11-5"
+    },
+    "B6": {
+     "name": "Analog 6 out of range",
+     "flash": "11-6"
+    },
+    "B7": {
+     "name": "Analog 7 out of range",
+     "flash": "11-7"
+    },
+    "B8": {
+     "name": "Analog 8 out of range",
+     "flash": "11-8"
+    },
+    "B9": {
+     "name": "Analog 9 out of range",
+     "flash": "11-9"
+    },
+    "BB": {
+     "name": "Analog 14 out of range",
+     "flash": "11-11"
+    },
+    "BC": {
+     "name": "Analog assignment",
+     "does": "warns only",
+     "clears": "turn the key off and on",
+     "flash": "11-12"
+    },
+    "BD": {
+     "name": "Analog 18 out of range",
+     "flash": "11-13"
+    },
+    "BE": {
+     "name": "Analog 19 out of range",
+     "flash": "11-14"
+    },
+    "C7": {
+     "name": "Analog 31 out of range",
+     "flash": "12-7"
+    },
+    "C1": {
+     "name": "Branding error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "12-1"
+    },
+    "C3": {
+     "name": "Hardware compatibility",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, stops lifting, brakes hard",
+     "clears": "goes away by itself when the condition clears",
+     "flash": "12-3"
+    },
+    "C5": {
+     "name": "Lift input",
+     "does": "stops lowering",
+     "clears": "turn the key off and on",
+     "flash": "12-5"
+    },
+    "C6": {
+     "name": "Lower input",
+     "clears": "turn the key off and on",
+     "flash": "12-6"
+    },
+    "CA": {
+     "name": "Phase PWM mismatch",
+     "flash": "12-10"
+    }
+   }
+  },
+  {
+   "id": "curtis-123xe",
+   "name": "Curtis 1232E / 1234E / 1236E / 1238E AC motor controller (OS 30)",
+   "match": {
+    "name": [
+     "1232E",
+     "1234E",
+     "1236E",
+     "1238E",
+     "1232SE",
+     "1234SE",
+     "1236SE"
+    ]
+   },
+   "objects": {
+    "0x3011:0": {
+     "name": "Max Speed",
+     "unit": "rpm"
+    },
+    "0x3840:0": {
+     "name": "Max Speed",
+     "unit": "rpm"
+    },
+    "0x3841:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3842:0": {
+     "name": "Ki",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3843:0": {
+     "name": "Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3847:0": {
+     "name": "Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3848:0": {
+     "name": "Brake Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3896:0": {
+     "name": "AC_Pump_Enable_SpdM",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3877:0": {
+     "name": "Regen_Lower_Enable_SpdM",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3012:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3015:0": {
+     "name": "Ki LS",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x301D:0": {
+     "name": "Ki HS",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3014:0": {
+     "name": "Kvff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3093:0": {
+     "name": "Build Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3094:0": {
+     "name": "Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3013:0": {
+     "name": "Kaff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3019:0": {
+     "name": "Kbff",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3095:0": {
+     "name": "Build Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3096:0": {
+     "name": "Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x307F:0": {
+     "name": "Full Accel Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3016:0": {
+     "name": "Full Accel Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3081:0": {
+     "name": "Low Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3018:0": {
+     "name": "Neutral Decel Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3070:0": {
+     "name": "Neutral Decel Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x301B:0": {
+     "name": "Full Brake Rate HS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3077:0": {
+     "name": "Full Brake Rate LS",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x301A:0": {
+     "name": "Low Brake Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3082:0": {
+     "name": "Partial Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3076:0": {
+     "name": "HS (High Speed)",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3075:0": {
+     "name": "LS (Low Speed)",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x384A:0": {
+     "name": "Max Speed Accel",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3846:0": {
+     "name": "Max Speed Decel",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3020:0": {
+     "name": "Restraint Forward",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x301F:0": {
+     "name": "Restraint Back",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3893:0": {
+     "name": "Position_Hold_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x388C:0": {
+     "name": "Position Hold Timeout",
+     "unit": "s",
+     "scale": 0.032
+    },
+    "0x388A:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.0498474
+    },
+    "0x388D:0": {
+     "name": "Kd",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3024:0": {
+     "name": "Set Speed Settling Time",
+     "unit": "ms",
+     "scale": 32.0513
+    },
+    "0x306F:0": {
+     "name": "Set Speed Threshold",
+     "unit": "rpm"
+    },
+    "0x383B:0": {
+     "name": "Entry Rate",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3021:0": {
+     "name": "Max Speed",
+     "unit": "rpm"
+    },
+    "0x3023:0": {
+     "name": "Kp",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3025:0": {
+     "name": "Ki",
+     "unit": "%",
+     "scale": 0.1
+    },
+    "0x3836:0": {
+     "name": "Kd",
+     "unit": "%",
+     "scale": 0.012207
+    },
+    "0x3026:0": {
+     "name": "Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3028:0": {
+     "name": "Accel Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3029:0": {
+     "name": "Brake Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3831:0": {
+     "name": "Brake Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x302E:0": {
+     "name": "Neutral Braking",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x302F:0": {
+     "name": "Neutral Taper Speed",
+     "unit": "rpm"
+    },
+    "0x386D:0": {
+     "name": "Forward Full Restraint Speed"
+    },
+    "0x3071:0": {
+     "name": "Creep Torque",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3837:0": {
+     "name": "Brake Full Creep Cancel",
+     "unit": "%",
+     "scale": 0.00305188
+    },
+    "0x3832:0": {
+     "name": "Creep Build Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3833:0": {
+     "name": "Creep Release Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x302A:0": {
+     "name": "Gear Soften",
+     "unit": "%",
+     "scale": 0.02
+    },
+    "0x300F:0": {
+     "name": "Brake Taper Speed",
+     "unit": "rpm"
+    },
+    "0x3835:0": {
+     "name": "Max Speed Decel",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x305B:0": {
+     "name": "Drive Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x305C:0": {
+     "name": "Regen Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x305D:0": {
+     "name": "Brake Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x3037:0": {
+     "name": "EMR Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x309D:0": {
+     "name": "Interlock Brake Current Limit",
+     "unit": "%",
+     "scale": 0.00305182
+    },
+    "0x305E:0": {
+     "name": "PL Nominal Speed",
+     "unit": "rpm"
+    },
+    "0x305F:0": {
+     "name": "Delta Speed",
+     "unit": "rpm"
+    },
+    "0x3060:0": {
+     "name": "Nominal",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3061:0": {
+     "name": "Plus Delta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3062:0": {
+     "name": "Plus 2xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3063:0": {
+     "name": "Plus 4xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3064:0": {
+     "name": "Plus 8xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3065:0": {
+     "name": "Nominal",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3067:0": {
+     "name": "Plus 2xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3068:0": {
+     "name": "Plus 4xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3069:0": {
+     "name": "Plus 8xDelta",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3005:0": {
+     "name": "Reverse Deadband",
+     "unit": "V",
+     "scale": 0.000152593
+    },
+    "0x3006:0": {
+     "name": "Reverse Map",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3007:0": {
+     "name": "Reverse Max",
+     "unit": "V",
+     "scale": 0.000152593
+    },
+    "0x3008:0": {
+     "name": "Reverse Offset",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3099:0": {
+     "name": "VCL_Throttle_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x306A:0": {
+     "name": "EMR_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x300B:0": {
+     "name": "Brake Deadband",
+     "unit": "V",
+     "scale": 0.000152593
+    },
+    "0x300C:0": {
+     "name": "Brake Map",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x300D:0": {
+     "name": "Brake Max",
+     "unit": "V",
+     "scale": 0.000152593
+    },
+    "0x300E:0": {
+     "name": "Brake Offset",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x301E:0": {
+     "name": "VCL_Brake_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3072:0": {
+     "name": "Pull In Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3098:0": {
+     "name": "Holding Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3073:0": {
+     "name": "Release Delay",
+     "unit": "ms",
+     "scale": 8.0
+    },
+    "0x3090:0": {
+     "name": "EM Brake Torque Preload "
+    },
+    "0x3091:0": {
+     "name": "EM Brake Torque Preload "
+    },
+    "0x3894:0": {
+     "name": "EM Brake Fault Motor Revs",
+     "scale": 0.1
+    },
+    "0x303C:0": {
+     "name": "Pull In Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x303D:0": {
+     "name": "Holding Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x303F:0": {
+     "name": "Open Delay",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x306B:0": {
+     "name": "PD_Checks_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3040:0": {
+     "name": "PD Max Current",
+     "unit": "A",
+     "scale": 0.00329489
+    },
+    "0x3042:0": {
+     "name": "PD Dither %",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3043:0": {
+     "name": "PD Dither Period",
+     "unit": "ms",
+     "scale": 16.0
+    },
+    "0x3044:0": {
+     "name": "PD Kp",
+     "unit": "%",
+     "scale": 0.0122072
+    },
+    "0x3045:0": {
+     "name": "PD Ki",
+     "unit": "%",
+     "scale": 0.00305179
+    },
+    "0x3864:0": {
+     "name": "Pull In Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3865:0": {
+     "name": "Holding Voltage",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3938:0": {
+     "name": "PWM Frequency",
+     "unit": "Hz"
+    },
+    "0x304D:0": {
+     "name": "Typical Max Speed",
+     "unit": "rpm"
+    },
+    "0x3800:0": {
+     "name": "Test Enable"
+    },
+    "0x3034:0": {
+     "name": "Test Throtte",
+     "signed": true
+    },
+    "0x3805:0": {
+     "name": "Motor Poles",
+     "scale": 2.0
+    },
+    "0x38A0:0": {
+     "name": "Max Test Speed",
+     "unit": "rpm"
+    },
+    "0x38A1:0": {
+     "name": "Max Test Current",
+     "unit": "%",
+     "scale": 0.00305188
+    },
+    "0x3819:0": {
+     "name": "SlipGain",
+     "scale": 0.01
+    },
+    "0x388B:0": {
+     "name": "Current Reg Tuning Test Enable"
+    },
+    "0x3857:0": {
+     "name": "FW Base Speed",
+     "unit": "rpm"
+    },
+    "0x3033:0": {
+     "name": "Field Weakening Drive",
+     "unit": "%",
+     "scale": 0.0976562
+    },
+    "0x383C:0": {
+     "name": "Weakening Rate Drive",
+     "unit": "%",
+     "scale": 0.2
+    },
+    "0x306C:0": {
+     "name": "CANopen_Interlock_Enable",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3083:0": {
+     "name": "LOS Max Speed",
+     "unit": "rpm"
+    },
+    "0x3085:0": {
+     "name": "LOS Max Current",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3084:0": {
+     "name": "LOS Max Mod Depth",
+     "unit": "%",
+     "scale": 0.0845771
+    },
+    "0x3086:0": {
+     "name": "LOS Accel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3087:0": {
+     "name": "LOS Decel Rate",
+     "unit": "s",
+     "scale": 0.001
+    },
+    "0x3862:0": {
+     "name": "Test Enable"
+    },
+    "0x38C1:0": {
+     "name": "Max Test Speed",
+     "unit": "rpm"
+    },
+    "0x38C2:0": {
+     "name": "Max Test Current",
+     "unit": "%",
+     "scale": 0.00305157
+    },
+    "0x3089:0": {
+     "name": "Fault Stall Time",
+     "unit": "s",
+     "scale": 0.002
+    },
+    "0x3863:0": {
+     "name": "Sin Min"
+    },
+    "0x385C:0": {
+     "name": "Sin Max"
+    },
+    "0x385F:0": {
+     "name": "Cos Min"
+    },
+    "0x382F:0": {
+     "name": "Cos Max"
+    },
+    "0x307B:0": {
+     "name": "Sensor Type"
+    },
+    "0x304A:0": {
+     "name": "Sensor Temp Offset",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x304E:0": {
+     "name": "Temperature Hot",
+     "unit": "°C",
+     "scale": 0.1
+    },
+    "0x304F:0": {
+     "name": "Temperature Max",
+     "unit": "°C",
+     "scale": 0.1
+    },
+    "0x3048:0": {
+     "name": "Nominal Voltage",
+     "unit": "V",
+     "scale": 0.015625
+    },
+    "0x380F:0": {
+     "name": "Ki UV",
+     "unit": "%",
+     "scale": 0.00610352
+    },
+    "0x3170:0": {
+     "name": "Reset Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x3171:0": {
+     "name": "Full Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x3172:0": {
+     "name": "Empty Volts Per Cell",
+     "unit": "V",
+     "scale": 0.001
+    },
+    "0x3173:0": {
+     "name": "Discharge Time"
+    },
+    "0x3174:0": {
+     "name": "BDI Reset Percent",
+     "unit": "%"
+    },
+    "0x3036:0": {
+     "name": "EMR Type"
+    },
+    "0x389F:0": {
+     "name": "EMR_Dir_Interlock",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3038:0": {
+     "name": "EMR Speed",
+     "unit": "rpm"
+    },
+    "0x3141:0": {
+     "name": "CAN Node ID 2"
+    },
+    "0x3146:0": {
+     "name": "CAN Node ID 3"
+    },
+    "0x3147:0": {
+     "name": "CAN Node ID 4"
+    },
+    "0x3872:0": {
+     "name": "Supervisor Node ID"
+    },
+    "0x3142:0": {
+     "name": "Baud Rate",
+     "signed": true
+    },
+    "0x1017:0": {
+     "name": "Heartbeat Rate",
+     "unit": "ms",
+     "scale": 4.0
+    },
+    "0x3149:0": {
+     "name": "PDO Timeout Period",
+     "unit": "ms",
+     "scale": 4.0
+    },
+    "0x3148:0": {
+     "name": "Emergency Message Rate",
+     "unit": "ms",
+     "scale": 4.0
+    },
+    "0x3216:0": {
+     "name": "Throttle Command",
+     "unit": "%",
+     "scale": 0.00305185,
+     "signed": true
+    },
+    "0x3213:0": {
+     "name": "Throttle Multiplier",
+     "unit": "%",
+     "scale": 0.78125,
+     "signed": true
+    },
+    "0x3211:0": {
+     "name": "Mapped Throttle",
+     "unit": "%",
+     "scale": 0.00305185,
+     "signed": true
+    },
+    "0x3215:0": {
+     "name": "Throttle Pot",
+     "unit": "V",
+     "scale": 0.000152591
+    },
+    "0x321A:0": {
+     "name": "Brake Command",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3212:0": {
+     "name": "Mapped Brake",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3217:0": {
+     "name": "Pot2 Raw",
+     "unit": "V",
+     "scale": 0.000152591
+    },
+    "0x3210:0": {
+     "name": "PD Throttle",
+     "unit": "%",
+     "scale": 0.00305194
+    },
+    "0x38BB:0": {
+     "name": "Steer Pot",
+     "unit": "V",
+     "scale": 0.000190741
+    },
+    "0x38BA:0": {
+     "name": "Steer Angle",
+     "signed": true
+    },
+    "0x322B:0": {
+     "name": "Regen_State",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x3204:0": {
+     "name": "Analog 1",
+     "unit": "V",
+     "scale": 0.00977517
+    },
+    "0x3205:0": {
+     "name": "Analog 2",
+     "unit": "V",
+     "scale": 0.00977517
+    },
+    "0x3226:0": {
+     "name": "Sw_16",
+     "enum": {
+      "0": "Off",
+      "1": "On"
+     }
+    },
+    "0x321D:0": {
+     "name": "Analog Out",
+     "unit": "V",
+     "scale": 0.000305185
+    },
+    "0x321F:0": {
+     "name": "Driver 1 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3220:0": {
+     "name": "Driver 2 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3221:0": {
+     "name": "Driver 3 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x3222:0": {
+     "name": "Driver 4 PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x321E:0": {
+     "name": "PD PWM",
+     "unit": "%",
+     "scale": 0.00305185
+    },
+    "0x321C:0": {
+     "name": "PD Current",
+     "unit": "A",
+     "scale": 0.00329489
+    },
+    "0x3229:0": {
+     "name": "Ext Supply Current",
+     "unit": "mA",
+     "scale": 0.25
+    },
+    "0x3203:0": {
+     "name": "Pot Low",
+     "unit": "V",
+     "scale": 0.00610948
+    },
+    "0x3308:0": {
+     "name": "BDI",
+     "unit": "%"
+    },
+    "0x324C:0": {
+     "name": "Capacitor Voltage",
+     "unit": "V",
+     "scale": 0.015625
+    },
+    "0x324D:0": {
+     "name": "Keyswitch Voltage",
+     "unit": "V",
+     "scale": 0.01
+    },
+    "0x3207:0": {
+     "name": "Motor RPM",
+     "unit": "rpm",
+     "signed": true
+    },
+    "0x320B:0": {
+     "name": "Temperature",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x38C5:0": {
+     "name": "encoder sin input "
+    },
+    "0x38C6:0": {
+     "name": "encoder cos input "
+    },
+    "0x38C7:0": {
+     "name": "Rotor Position",
+     "signed": true
+    },
+    "0x3209:0": {
+     "name": "Current (RMS)",
+     "unit": "A",
+     "scale": 0.1
+    },
+    "0x3208:0": {
+     "name": "Modulation Depth",
+     "unit": "%",
+     "scale": 0.0846024
+    },
+    "0x3206:0": {
+     "name": "Frequency",
+     "unit": "Hz",
+     "scale": 0.166667,
+     "signed": true
+    },
+    "0x322A:0": {
+     "name": "Temperature",
+     "unit": "°C",
+     "scale": 0.1,
+     "signed": true
+    },
+    "0x3223:0": {
+     "name": "Main State"
+    },
+    "0x3473:0": {
+     "name": "VCL Error Module",
+     "unit": "A"
+    },
+    "0x3472:0": {
+     "name": "VCL Error"
+    },
+    "0x3879:0": {
+     "name": "SPM AutoChar Status"
+    },
+    "0x3873:0": {
+     "name": "Test Field Current",
+     "unit": "A",
+     "scale": 10.0
+    },
+    "0x35BF:0": {
+     "name": "Time to Speed 1",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x35BB:0": {
+     "name": "Time to Speed 2",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x35C4:0": {
+     "name": "Time Between Capture "
+    },
+    "0x3612:0": {
+     "name": "Time to Dist 1",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x3613:0": {
+     "name": "Time to Dist 2",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x3614:0": {
+     "name": "Time to Dist 3",
+     "unit": "s",
+     "scale": 0.004
+    },
+    "0x3145:0": {
+     "name": "CAN Node ID"
+    },
+    "0x346A:0": {
+     "name": "OS Version"
+    },
+    "0x346B:0": {
+     "name": "Build Number"
+    },
+    "0x332B:0": {
+     "name": "SM Version",
+     "scale": 0.01
+    },
+    "0x3468:0": {
+     "name": "Param Blk Version",
+     "scale": 0.01
+    }
+   },
+   "faults": {
+    "12": {
+     "name": "Controller overcurrent",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "13": {
+     "name": "Current sensor fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "14": {
+     "name": "Precharge failed",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "cycle the interlock"
+    },
+    "15": {
+     "name": "Controller severe undertemp",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "cycle the interlock, or turn the key off and on"
+    },
+    "16": {
+     "name": "Controller severe overtemp",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "cycle the interlock, or turn the key off and on"
+    },
+    "17": {
+     "name": "Severe B+ undervoltage",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "18": {
+     "name": "Severe B+ overvoltage",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "22": {
+     "name": "Controller overtemp cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "23": {
+     "name": "B+ undervoltage cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "24": {
+     "name": "B+ overvoltage cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "26": {
+     "name": "Digital out 6 open/short",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "27": {
+     "name": "Digital out 7 open/short",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "28": {
+     "name": "Motor temp hot cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "29": {
+     "name": "Motor temp sensor fault",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "31": {
+     "name": "Coil1 driver open/short",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "32": {
+     "name": "Coil2 driver open/short",
+     "does": "applies the brake, ignores the throttle, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "33": {
+     "name": "Coil3 driver open/short",
+     "does": "switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "34": {
+     "name": "Coil4 driver open/short",
+     "does": "switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "35": {
+     "name": "PD open/short",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "36": {
+     "name": "Encoder fault",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "turn the key off and on"
+    },
+    "37": {
+     "name": "Motor open",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "38": {
+     "name": "Main contactor welded",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "39": {
+     "name": "Main contactor did not close",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "41": {
+     "name": "Throttle wiper high",
+     "does": "ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "42": {
+     "name": "Throttle wiper low",
+     "does": "ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "43": {
+     "name": "Pot2 wiper high",
+     "does": "brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "44": {
+     "name": "Pot2 wiper low",
+     "does": "brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "45": {
+     "name": "Pot low overcurrent",
+     "does": "ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "46": {
+     "name": "EEPROM failure",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "47": {
+     "name": "HPD/Sequencing fault",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "48": {
+     "name": "Following error fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "49": {
+     "name": "Parameter change fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "68": {
+     "name": "VCL run time error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "69": {
+     "name": "External supply out of range",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "71": {
+     "name": "OS general",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "72": {
+     "name": "PDO timeout",
+     "does": "ignores the throttle",
+     "clears": "turn the key off and on"
+    },
+    "73": {
+     "name": "Stall detected",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "turn the key off and on"
+    },
+    "74": {
+     "name": "Fault on other traction controller"
+    },
+    "75": {
+     "name": "Dual severe fault"
+    },
+    "77": {
+     "name": "Supervisor fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "78": {
+     "name": "Supervisor incompatible",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "82": {
+     "name": "Bad calibrations",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "83": {
+     "name": "Driver supply",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "87": {
+     "name": "Motor characterization fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "88": {
+     "name": "Encoder pulse count fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "89": {
+     "name": "Motor type fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "91": {
+     "name": "VCL/OS mismatch",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "92": {
+     "name": "EM brake failed to set",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "94": {
+     "name": "EMR rev timeout",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "98": {
+     "name": "Illegal model number",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "99": {
+     "name": "Parameter mismatch",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    }
+   },
+   "emcy": "Its fault codes are the decimal codes of the troubleshooting chart (12-99).",
+   "clear": "The fault log is cleared from the programmer; the CiA 301 0x1003 clear is the fallback.",
+   "unconfirmed": [
+    "the device name these controllers answer (matched on '1232E'... by guess)",
+    "that its EMCY error code is 0xFF followed by the chart code, as on the F series"
+   ]
+  },
+  {
+   "id": "curtis-123x-os11",
+   "name": "Curtis 1234 / 1236 / 1238 AC motor controller (OS 11)",
+   "match": {
+    "name": [
+     "1234-",
+     "1236-",
+     "1238-",
+     "1234 ",
+     "1236 ",
+     "1238 "
+    ]
+   },
+   "faults": {
+    "12": {
+     "name": "Controller overcurrent",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "13": {
+     "name": "Current sensor fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "14": {
+     "name": "Precharge failed",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "cycle the interlock"
+    },
+    "15": {
+     "name": "Controller severe undertemp",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "cycle the interlock, or turn the key off and on"
+    },
+    "16": {
+     "name": "Controller severe overtemp",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "cycle the interlock, or turn the key off and on"
+    },
+    "17": {
+     "name": "Severe undervoltage",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "18": {
+     "name": "Severe overvoltage",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "22": {
+     "name": "Controller overtemp cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "23": {
+     "name": "Undervoltage cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "24": {
+     "name": "Overvoltage cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "26": {
+     "name": "Digital out 6 overcurrent",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "27": {
+     "name": "Digital out 7 overcurrent",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "28": {
+     "name": "Motor temp hot cutback",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "29": {
+     "name": "Motor temp sensor fault",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "31": {
+     "name": "Coil1 driver open/short",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "32": {
+     "name": "Coil2 driver open/short",
+     "does": "applies the brake, ignores the throttle, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "33": {
+     "name": "Coil3 driver open/short",
+     "does": "switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "34": {
+     "name": "Coil4 driver open/short",
+     "does": "switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "35": {
+     "name": "PD open/short",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "36": {
+     "name": "Encoder fault",
+     "does": "applies the brake",
+     "clears": "turn the key off and on"
+    },
+    "37": {
+     "name": "Motor open",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "38": {
+     "name": "Main contactor welded",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "39": {
+     "name": "Main contactor did not close",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "41": {
+     "name": "Throttle wiper high",
+     "does": "ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "42": {
+     "name": "Throttle wiper low",
+     "does": "ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "43": {
+     "name": "Pot2 wiper high",
+     "does": "brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "44": {
+     "name": "Pot2 wiper low",
+     "does": "brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "45": {
+     "name": "Pot low overcurrent",
+     "does": "ignores the throttle, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "46": {
+     "name": "EEPROM failure",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "47": {
+     "name": "HPD/Sequencing fault",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "49": {
+     "name": "Parameter change fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "68": {
+     "name": "VCL run time error",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "69": {
+     "name": "External supply out of range",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "71": {
+     "name": "OS general",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard, switches off the drivers",
+     "clears": "turn the key off and on"
+    },
+    "72": {
+     "name": "PDO timeout",
+     "does": "drops the interlock",
+     "clears": "turn the key off and on"
+    },
+    "73": {
+     "name": "Stall detected",
+     "does": "applies the brake",
+     "clears": "turn the key off and on"
+    },
+    "74": {
+     "name": "Fault on other traction controller"
+    },
+    "75": {
+     "name": "Dual severe fault"
+    },
+    "87": {
+     "name": "Motor characterization fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "89": {
+     "name": "Motor type fault",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "turn the key off and on"
+    },
+    "91": {
+     "name": "VCL/OS mismatch",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, drops the interlock, stops the pump, brakes hard, switches off the drivers",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "92": {
+     "name": "EM brake failed to set",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "release the throttle"
+    },
+    "94": {
+     "name": "Emer rev timeout",
+     "does": "applies the brake, ignores the throttle",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "98": {
+     "name": "Illegal model number",
+     "does": "stops the motor, opens the main contactor, applies the brake, ignores the throttle, stops the pump, brakes hard",
+     "clears": "goes away by itself when the condition clears"
+    }
+   },
+   "emcy": "Its fault codes are the decimal codes of the troubleshooting chart (12-99).",
+   "unconfirmed": [
+    "the device name these controllers answer",
+    "that its EMCY error code is 0xFF followed by the chart code"
+   ]
+  },
+  {
+   "id": "curtis-1220e",
+   "name": "Curtis 1220E electric steering controller",
+   "match": {
+    "name": [
+     "1220"
+    ]
+   },
+   "emcy": "FFxxh: xx is the code its status LED shows (the manual's troubleshooting chart, codes 12-73 and up). Byte 3: error register, bytes 4-5: fault record index, bytes 6-8: descriptor.",
+   "clear": "Not described for the 1220E: the CiA 301 0x1003 clear.",
+   "faults": {
+    "12": {
+     "name": "Controller overcurrent",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "13": {
+     "name": "Current sense fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "14": {
+     "name": "Precharge fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "15": {
+     "name": "Controller severe undertemp",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "16": {
+     "name": "Controller severe overtemp",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "17": {
+     "name": "Severe undervoltage",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "18": {
+     "name": "Severe overvoltage",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "21": {
+     "name": "Motor temp hot cutback",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "22": {
+     "name": "Controller overtemp",
+     "does": "warns only",
+     "clears": "goes away by itself when the condition clears"
+    },
+    "23": {
+     "name": "Motor polarity fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "31": {
+     "name": "Main driver fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "32": {
+     "name": "Relay welded",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "33": {
+     "name": "Relay did not close",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "34": {
+     "name": "Hardware fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "35": {
+     "name": "Fault output failed",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "36": {
+     "name": "Motor stalled",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "37": {
+     "name": "Motor open",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "38": {
+     "name": "Motor short",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "41": {
+     "name": "Command Analog1 out of range",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "42": {
+     "name": "Command Analog2 out of range",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "43": {
+     "name": "Feedback Analog1 out of range",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "44": {
+     "name": "Feedback Analog2 out of range",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "45": {
+     "name": "Parameter change fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "46": {
+     "name": "EEPROM failure",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "47": {
+     "name": "Encoder fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "53": {
+     "name": "Home position not found",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "62": {
+     "name": "Communication fault",
+     "clears": "turn the key off and on"
+    },
+    "63": {
+     "name": "Communication lost",
+     "does": "warns only"
+    },
+    "71": {
+     "name": "Software fault",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "73": {
+     "name": "Following error",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    },
+    "75": {
+     "name": "Parameter conflict",
+     "does": "shuts down",
+     "clears": "turn the key off and on"
+    }
+   },
+   "unconfirmed": [
+    "fault text from the 1220 manual (Rev C, 2015); the 1220E's own chart may differ in places"
+   ]
+  },
+  {
+   "id": "curtis-3140",
+   "name": "Curtis 3140 / 3141 display",
+   "match": {
+    "name": [
+     "3140",
+     "3141"
+    ],
+    "product": [
+     "0x0002B305"
+    ]
+   },
+   "emcy": "Sends no EMCY.",
+   "clear": "Keeps no error history (0x1003 is refused: abort 06020000)."
+  }
+ ]
 }

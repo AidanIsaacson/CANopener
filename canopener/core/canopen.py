@@ -295,7 +295,7 @@ class CanopenCode:
 
     @property
     def text(self) -> str:
-        return emcy.describe(self.code)
+        return canopen.fault_text(self.node, self.code)
 
     @property
     def register_text(self) -> str:

@@ -187,3 +187,42 @@ def test_handheld_auto_button_runs_auto_after_connecting():
         assert ctx.profile_name().startswith("Auto:")             # the nodes' own PDO layout is in use
     finally:
         ctx.shutdown()
+
+
+def test_library_decodes_curtis_and_zapi_codes():
+    """From the manuals: Curtis F-series codes are the flash pattern as hex digits (0xFFA9 = flash
+    10-9), the 1232E-38E chart's decimal codes, Zapi's CANopen column (standard codes, else
+    0xFF00 + Zapi's own alarm number)."""
+    lib = devices.load([devices.BUILTIN_DIR])
+    f4a = lib.get("curtis-f4a")
+    assert f4a.fault_text(0xFFA9) == "Coil supply fault" and f4a.fault(0xFFA9)["flash"] == "10-9"
+    assert f4a.fault_text(0xFF12) == "Controller overcurrent"
+    assert "turn the key off and on" in f4a.fault_detail(0xFF12)
+    assert f4a.object(0x352F, 0)["name"] == "Motor RPM"
+    os30 = lib.match(0x4349, None, "1236E-6321")[0]
+    assert os30.id == "curtis-123xe" and os30.fault_text(0xFF12) == "Controller overcurrent"
+    zapi = lib.match(0x4950415A, 0, "")[0]                    # Zapi nodes answer "NA": the vendor decides
+    assert zapi.id == "zapi-2uc" and zapi.fault_text(0x6010) == "Watchdog"
+    assert zapi.fault_text(0xFFEF) == "Controller mismatch"
+    assert all(d.source for d in lib.devices)
+
+
+def test_codes_screen_text_follows_the_device_assigned_to_the_node():
+    from canopener import canopen as co
+    from canopener.core.canopen import CanopenCode
+    lib = devices.load([devices.BUILTIN_DIR])
+    code = CanopenCode("Stored", 0x26, 0xFFA9)
+    assert code.text == co.emcy.describe(0xFFA9)                 # unknown device: the CiA 301 class
+    devices.assign(0x26, lib.get("curtis-f4a"))
+    try:
+        assert code.text == "Coil supply fault"
+    finally:
+        devices.assign(0x26, None)
+    # a profile's "devices" does the same, and replaces what was there
+    doc = {"name": "t", "protocol": "canopen", "devices": {"0x26": "curtis-f4a"}}
+    profiles.apply(profiles.parse_profile(doc, "t"))
+    try:
+        assert code.text == "Coil supply fault"
+    finally:
+        profiles.apply(None)
+    assert code.text == co.emcy.describe(0xFFA9)

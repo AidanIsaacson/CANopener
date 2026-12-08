@@ -1,6 +1,604 @@
 {
-  "vendor": "0x4950415A",
-  "maker": "Zapi",
-  "source": "Our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40). No device entries yet: Zapi nodes there answered 'NA' as their device name.",
-  "devices": []
+ "vendor": "0x4950415A",
+ "maker": "Zapi",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words.",
+ "devices": [
+  {
+   "id": "zapi-2uc",
+   "name": "Zapi controller (2uC / ACE3 family)",
+   "match": {
+    "any": true
+   },
+   "faults": {
+    "zapi:224": {
+     "name": "Waiting For Node",
+     "zapi": 224,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0xFF42": {
+     "name": "Battery Low",
+     "zapi": 66,
+     "clears": "turn the key off and on"
+    },
+    "0xFFA1": {
+     "name": "Rpm High",
+     "zapi": 161,
+     "does": "opens the main contactor"
+    },
+    "0xFFA2": {
+     "name": "Bumper Stop",
+     "zapi": 162,
+     "does": "stops traction"
+    },
+    "0xFF01": {
+     "name": "Warning Slave",
+     "zapi": 244,
+     "does": "warns only"
+    },
+    "0xFFAB": {
+     "name": "Acquiring A.S.",
+     "zapi": 171,
+     "clears": "turn the key off and on"
+    },
+    "0xFFAD": {
+     "name": "Acquire End",
+     "zapi": 173,
+     "clears": "turn the key off and on"
+    },
+    "0xFFAC": {
+     "name": "Acquire Abort",
+     "zapi": 172,
+     "clears": "turn the key off and on"
+    },
+    "0xFFA8": {
+     "name": "Sin/Cos D.Err Xx",
+     "zapi": 168,
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFA9": {
+     "name": "Encoder D.Err Xx",
+     "zapi": 169,
+     "does": "stops traction",
+     "clears": "turn the key off and on"
+    },
+    "0xFFB0": {
+     "name": "Home Sens.Err Xx",
+     "zapi": 176,
+     "does": "opens the main contactor, applies the brake",
+     "clears": "turn the key off and on"
+    },
+    "0xFF99": {
+     "name": "Offset Spd.Sens.",
+     "zapi": 153,
+     "does": "applies the brake, stops the valves"
+    },
+    "0xFFA4": {
+     "name": "Pwm Acq. Error",
+     "zapi": 164,
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFA3": {
+     "name": "Ed Slip Mismatch",
+     "zapi": 163,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "let go of the traction or pump request"
+    },
+    "0x6010": {
+     "name": "Watchdog",
+     "zapi": 8,
+     "does": "opens the main contactor, applies the brake, stops the valves",
+     "clears": "turn the key off and on"
+    },
+    "0xFFF8": {
+     "name": "Evp Driver Open",
+     "zapi": 240,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x5002": {
+     "name": "Evp Coil Open",
+     "zapi": 214,
+     "does": "stops the valves"
+    },
+    "0x5003": {
+     "name": "Evp Driv. Short.",
+     "zapi": 215,
+     "does": "opens the main contactor, applies the brake"
+    },
+    "0xFFD3": {
+     "name": "Stall Rotor",
+     "zapi": 211,
+     "does": "stops the pump"
+    },
+    "0xFFEF": {
+     "name": "Controller mismatch",
+     "zapi": 239,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3610": {
+     "name": "Eeprom KO",
+     "zapi": 208
+    },
+    "0xFFDE": {
+     "name": "Seat Mismatch",
+     "zapi": 222,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFEE": {
+     "name": "Hw Fault Ev.",
+     "zapi": 238,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFF11": {
+     "name": "Logic Failure #3",
+     "zapi": 17,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0xFF12": {
+     "name": "Logic Failure #2",
+     "zapi": 18,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x5114": {
+     "name": "Logic Failure #1",
+     "zapi": 19,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x5101": {
+     "name": "Vkey Off Shorted",
+     "zapi": 220,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFE8": {
+     "name": "Cont. Drv. Ev",
+     "zapi": 232,
+     "does": "stops the valves"
+    },
+    "0xFFF9": {
+     "name": "Drv. Shor. Ev",
+     "zapi": 234,
+     "does": "stops the valves"
+    },
+    "0xFFF2": {
+     "name": "Open Coil Ev.",
+     "zapi": 242
+    },
+    "0xFFE6": {
+     "name": "Lc Coil Open",
+     "zapi": 230,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFF5": {
+     "name": "Iq Mismatched",
+     "zapi": 245,
+     "does": "stops traction"
+    },
+    "0xFFDB": {
+     "name": "Pev Not Ok",
+     "zapi": 217
+    },
+    "0x3121": {
+     "name": "Init Vmn Low",
+     "zapi": 207,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3120": {
+     "name": "Vmn Low",
+     "zapi": 30,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3111": {
+     "name": "Init Vmn High",
+     "zapi": 206,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3110": {
+     "name": "Vmn High",
+     "zapi": 31,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFE3": {
+     "name": "Hw Fault",
+     "zapi": 227,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFE5": {
+     "name": "Hw Fault Eb.",
+     "zapi": 229,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0xFFD5": {
+     "name": "Positive Lc Open",
+     "zapi": 213,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFFD": {
+     "name": "Field Orient. KO",
+     "zapi": 253,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x5442": {
+     "name": "Contactor Closed",
+     "zapi": 37,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0x5441": {
+     "name": "Contactor Open",
+     "zapi": 38,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0xFFD4": {
+     "name": "Power Mismatch",
+     "zapi": 212,
+     "does": "opens the main contactor, stops traction"
+    },
+    "0x3222": {
+     "name": "Eb. Driv.Shrt.",
+     "zapi": 254
+    },
+    "0x3100": {
+     "name": "Wrong Set Bat.",
+     "zapi": 251,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3101": {
+     "name": "Wrong Key Volt.",
+     "zapi": 170,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x3224": {
+     "name": "Eb. Driv.Open",
+     "zapi": 246
+    },
+    "0xFFD8": {
+     "name": "Eb. Coil Open",
+     "zapi": 216
+    },
+    "0xFF9B": {
+     "name": "Wait Motor Still",
+     "zapi": 155,
+     "does": "applies the brake, stops the pump, keeps the main contactor open"
+    },
+    "0xFFDD": {
+     "name": "Handbrake",
+     "zapi": 221
+    },
+    "0xFFC4": {
+     "name": "Mot.Phase Sh.",
+     "zapi": 196,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFF3": {
+     "name": "Throttle Prog.",
+     "zapi": 243,
+     "does": "stops traction",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFBB": {
+     "name": "Lift + Lower",
+     "zapi": 187,
+     "does": "stops the pump",
+     "clears": "let go of the traction or pump request"
+    },
+    "0x2311": {
+     "name": "Stby I High",
+     "zapi": 53,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFB4": {
+     "name": "Overload",
+     "zapi": 180,
+     "does": "applies the brake, stops the pump, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0x3201": {
+     "name": "Wrong Zero",
+     "zapi": 252,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x3130": {
+     "name": "Capacitor Charge",
+     "zapi": 60,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0x4211": {
+     "name": "Thermic Sens. KO",
+     "zapi": 250,
+     "does": "cuts speed"
+    },
+    "0x4210": {
+     "name": "Th. Protection",
+     "zapi": 62
+    },
+    "0xFFCC": {
+     "name": "Brake Run Out",
+     "zapi": 204,
+     "does": "stops traction"
+    },
+    "0x4110": {
+     "name": "Motor Temperat.",
+     "zapi": 65,
+     "does": "cuts speed"
+    },
+    "0xFFB2": {
+     "name": "Motor Temp. Stop",
+     "zapi": 178,
+     "does": "applies the brake, stops the valves"
+    },
+    "0x8130": {
+     "name": "No Can Msg.",
+     "zapi": 248,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x4311": {
+     "name": "Sens Mot Temp KO",
+     "zapi": 218,
+     "does": "cuts speed"
+    },
+    "0xFFCD": {
+     "name": "Eps Relay Open",
+     "zapi": 205
+    },
+    "0xFFD2": {
+     "name": "Wrong Ram Mem.",
+     "zapi": 210,
+     "does": "opens the main contactor, applies the brake, stops the valves",
+     "clears": "turn the key off and on"
+    },
+    "0x3211": {
+     "name": "Driver Shorted",
+     "zapi": 74,
+     "does": "applies the brake, stops the valves"
+    },
+    "0x3221": {
+     "name": "Contactor Driver",
+     "zapi": 75,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x2250": {
+     "name": "Coil Shor. Mc",
+     "zapi": 223,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0xFFB1": {
+     "name": "Coil Shor. Eb.",
+     "zapi": 177,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0xFFCA": {
+     "name": "Vdc Link overvoltage",
+     "zapi": 202,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFF4E": {
+     "name": "Vacc Not Ok",
+     "zapi": 78,
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFF4F": {
+     "name": "Incorrect Start",
+     "zapi": 79,
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFBD": {
+     "name": "Pump Inc Start",
+     "zapi": 189,
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFF50": {
+     "name": "Forw + Back",
+     "zapi": 80,
+     "does": "stops traction",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFAF": {
+     "name": "Speed Fb. Error",
+     "zapi": 175,
+     "does": "opens the main contactor, applies the brake"
+    },
+    "0xFF52": {
+     "name": "Encoder Error",
+     "zapi": 82,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0xFF51": {
+     "name": "Wrong Enc Set",
+     "zapi": 181,
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFE2": {
+     "name": "Vacc Out Range",
+     "zapi": 226
+    },
+    "0xFFE9": {
+     "name": "Powermos Shorted",
+     "zapi": 233,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0xFFC5": {
+     "name": "Wrong Slave Ver.",
+     "zapi": 197,
+     "does": "opens the main contactor, applies the brake, stops the valves",
+     "clears": "turn the key off and on"
+    },
+    "0x6302": {
+     "name": "Current Gain",
+     "zapi": 236
+    },
+    "0xFFC7": {
+     "name": "Param Transfer",
+     "zapi": 199,
+     "does": "applies the brake, stops the valves, cuts speed",
+     "clears": "turn the key off and on"
+    },
+    "0xFFB3": {
+     "name": "Steer Sensor KO",
+     "zapi": 179
+    },
+    "0xFFFA": {
+     "name": "Analog Input",
+     "zapi": 237,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0xFFC6": {
+     "name": "M/S Par Chk Mism",
+     "zapi": 198,
+     "does": "applies the brake, stops the valves",
+     "clears": "turn the key off and on"
+    },
+    "0xFFC9": {
+     "name": "Torque Profile",
+     "zapi": 201,
+     "does": "applies the brake, runs on default settings",
+     "clears": "turn the key off and on"
+    },
+    "0x3611": {
+     "name": "Param Restore",
+     "zapi": 209,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0x8131": {
+     "name": "No Can Wr Msg. Xx",
+     "zapi": 229,
+     "does": "warns only"
+    },
+    "0xFFC3": {
+     "name": "Steer Sensor KO",
+     "zapi": 200,
+     "does": "applies the brake",
+     "clears": "turn the key off and on"
+    },
+    "0xFFB8": {
+     "name": "Evp2 Driver Open",
+     "zapi": 184,
+     "does": "opens the main contactor, applies the brake, stops the valves"
+    },
+    "0x50F2": {
+     "name": "Evp2 Coil Open",
+     "zapi": 182,
+     "does": "stops the valves"
+    },
+    "0x50F3": {
+     "name": "Evp2 Driv. Short",
+     "zapi": 183,
+     "does": "opens the main contactor, applies the brake"
+    },
+    "0xFFF1": {
+     "name": "Coil Shor. Evaux",
+     "zapi": 241,
+     "does": "stops the valves"
+    },
+    "0x5001": {
+     "name": "Aux Batt. Short.",
+     "zapi": 194
+    },
+    "0xFF1C": {
+     "name": "Pump Vmn Low",
+     "zapi": 28,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFF1D": {
+     "name": "Pump Vmn High",
+     "zapi": 29,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFBE": {
+     "name": "Pump Vmn Not Ok",
+     "zapi": 190,
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
+    },
+    "0xFFBC": {
+     "name": "Pump Vacc Not Ok",
+     "zapi": 188
+    },
+    "0xFFBF": {
+     "name": "Pump I No Zero",
+     "zapi": 191,
+     "does": "opens the main contactor, applies the brake",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFB9": {
+     "name": "Tiller Error",
+     "zapi": 185,
+     "does": "applies the brake, stops traction"
+    },
+    "0x3302": {
+     "name": "Smartdriver KO",
+     "zapi": 193,
+     "does": "stops the valves, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0x3223": {
+     "name": "Pos. Eb. Shorted",
+     "zapi": 195,
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFC8": {
+     "name": "Vdc Off Shorted",
+     "zapi": 200,
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFC0": {
+     "name": "Pump Vacc Range",
+     "zapi": 192,
+     "clears": "let go of the traction or pump request"
+    },
+    "0xFFEB": {
+     "name": "Ctrap Threshold",
+     "zapi": 235,
+     "does": "opens the main contactor, applies the brake, stops the valves, runs on default settings",
+     "clears": "turn the key off and on"
+    },
+    "0xFFF0": {
+     "name": "Out Mismatch Pu",
+     "zapi": 240,
+     "does": "opens the main contactor, applies the brake, stops the pump",
+     "clears": "turn the key off and on"
+    },
+    "0xFFA7": {
+     "name": "Ims Error",
+     "zapi": 167,
+     "does": "applies the brake, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFFA6": {
+     "name": "Short Circuit",
+     "zapi": 166,
+     "does": "applies the brake, keeps the main contactor open"
+    },
+    "0xFFA5": {
+     "name": "Short Circuit KO",
+     "zapi": 165,
+     "does": "applies the brake, keeps the main contactor open",
+     "clears": "turn the key off and on"
+    },
+    "0xFF56": {
+     "name": "Pedal Wire KO",
+     "zapi": 86,
+     "does": "stops traction",
+     "clears": "let go of the traction or pump request"
+    }
+   },
+   "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
+   "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
+   "unconfirmed": [
+    "which Zapi model a node is: Zapi nodes we've seen answer 'NA' as their name, so every Zapi node gets this family's alarm list"
+   ]
+  }
+ ]
 }

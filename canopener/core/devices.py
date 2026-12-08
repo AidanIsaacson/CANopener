@@ -16,9 +16,14 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
         {"id": "curtis-1220e", "name": "Curtis 1220E steering controller",
          "match": {"name": ["1220"], "product": ["0x0000..."]},      # any one is enough
          "objects": {"0x352F:0": {"name": "Motor speed", "unit": "rpm", "scale": 1}},
+         "faults": {"0xFF12": {"name": "...", "does": "...", "clears": "..."},   # by EMCY error code,
+                    "12": {...}},                                              # or 0xFF + these hex digits
          "emcy": "FFxxh: the code its status LED flashes (xx)",
          "clear": "how its fault history is cleared, in words",
          "unconfirmed": ["what isn't checked against a capture yet"]}]}
+
+``"match": {"any": true}`` makes an entry the maker's fallback: a node with that vendor ID that no
+other entry matches gets it (Zapi nodes answer "NA" as their name, so only the vendor tells).
 
 Standard library only. Nothing here talks to a bus.
 """
@@ -58,9 +63,35 @@ class Device:
     clear: str = ""
     unconfirmed: tuple[str, ...] = ()
     file: str = ""
+    faults: dict = field(default_factory=dict)      # "0xFF12" / "12" -> {"name", "does", "clears", ...}
+    fallback: bool = False                          # "match": {"any": true}
 
     def object(self, index: int, sub: int) -> dict | None:
         return self.objects.get((index, sub)) or self.objects.get((index, -1))
+
+    def fault(self, code: int) -> dict | None:
+        """What an EMCY / error-history code means on this device: its own entry for the code, or
+        for 0xFFxx codes the entry for xx (the maker's code: Curtis flash codes as hex digits)."""
+        f = self.faults.get(f"0x{code:04X}")
+        if f is None and code >> 8 == 0xFF:
+            f = self.faults.get(f"{code & 0xFF:02X}")
+        return f
+
+    def fault_text(self, code: int) -> str | None:
+        f = self.fault(code)
+        return str(f.get("name") or "") or None if f else None
+
+    def fault_detail(self, code: int) -> str:
+        """The longer form, for a report or a details page: name, what it does, how it clears."""
+        f = self.fault(code)
+        if not f:
+            return ""
+        bits = [str(f.get("name", ""))]
+        if f.get("does"):
+            bits.append(f"it {f['does']}")
+        if f.get("clears"):
+            bits.append(f"clears: {f['clears']}")
+        return "; ".join(b for b in bits if b)
 
 
 @dataclass
@@ -94,7 +125,14 @@ class Library:
             for d in same:
                 if any(name.startswith(n.lower()) for n in d.names):
                     return d, f"device name '{name}'"
+        if vendor is not None:
+            for d in same:
+                if d.fallback and d.vendor == vendor:
+                    return d, f"vendor ID {vendor:08X} (the maker's general entry)"
         return None, ""
+
+    def get(self, device_id: str) -> Device | None:
+        return next((d for d in self.devices if d.id == device_id), None)
 
 
 def _objects(raw: dict) -> dict:
@@ -123,7 +161,9 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
-            unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file))
+            unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
+            faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},
+            fallback=bool(m.get("any"))))
     return out, (Vendor(vendor, maker, source) if vendor is not None and maker else None)
 
 
@@ -148,3 +188,35 @@ def load(dirs: list[str] | None = None) -> Library:
                     by_id[d.id] = len(lib.devices)
                     lib.devices.append(d)
     return lib
+
+
+# --- the library in use, and which device each node is ------------------------------------------
+_library: Library | None = None
+
+
+def library(reload: bool = False) -> Library:
+    """The device files, loaded once (``reload`` reads them again: Auto does at the start)."""
+    global _library
+    if _library is None or reload:
+        _library = load()
+    return _library
+
+
+def assign(node: int, device: Device | None):
+    """From now on, ``node``'s error codes are described by ``device`` (None: the CiA 301 class)."""
+    from .. import canopen
+    if device is None:
+        canopen.NODE_FAULTS.pop(node, None)
+    else:
+        canopen.NODE_FAULTS[node] = device.fault_text
+
+
+def assign_all(by_node: dict):
+    """A profile's ``"devices"`` (node -> device id): exactly those nodes, nothing else."""
+    from .. import canopen
+    lib = library() if by_node else None
+    canopen.NODE_FAULTS.clear()
+    for node, device_id in (by_node or {}).items():
+        d = lib.get(str(device_id)) if lib is not None else None
+        if d is not None:
+            canopen.NODE_FAULTS[node] = d.fault_text

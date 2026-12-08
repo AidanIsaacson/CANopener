@@ -26,3 +26,14 @@ def node_name(node: int, with_hex: bool = True) -> str:
 
 # Names for node IDs from the active machine profile (``"nodes"``), filled by core.profiles.
 NODE_OVERRIDES: dict[int, str] = {}
+
+# What a node's own error codes mean once it's known what device it is (core.devices, set by Auto
+# or by a profile's "devices"): node ID -> function(code) returning text, or None if it doesn't know.
+NODE_FAULTS: dict = {}
+
+
+def fault_text(node: int, code: int) -> str:
+    """An EMCY / error-history code in words: the node's device first, then the CiA 301 class."""
+    fn = NODE_FAULTS.get(node)
+    text = fn(code) if fn is not None else None
+    return text or emcy.describe(code)
