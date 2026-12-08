@@ -50,13 +50,19 @@ Fixed, like a scan tool: nothing reflows or pops up where a thumb doesn't expect
 
 * **Soft keys** sit on the edge where the hardware buttons are (the top, by default) so each label
   is right next to its button. Their labels change with the screen. They can be tapped too.
-* **Status strip** on the other edge: Back and Home (for touch), where you are, the CAN lamp
-  (adapter / bus, same logic as the desktop app's lamps; amber **little traffic** under about 10
-  frames a second; a second lamp when a second bus is watched), the meter's health, **REC** with the
-  elapsed time, and the clock. Tapping the CAN or Meter lamp jumps to that mode.
+* **Status strip** on the other edge: Back and Home (for touch), where you are (or, while
+  something runs, what: *Reading codes…*), the connection lamp, the meter's health, **REC** with
+  the elapsed time, and the clock. The connection lamp is three dots, **adapter**, **bus** and
+  **machine** (green: fine; amber: waiting or little traffic; red: missing or errors), a few words
+  (*No adapter*, *Listening…*, *J1939 · 250k*, *OBD-II*, *No traffic*) and two small lights that
+  blink as frames go out (**TX**) and come in (**RX**). **LISTEN** beside it means the connection
+  is listen-only (only what the machine sends by itself). A second lamp shows when a second bus is
+  watched. Tapping the connection or Meter lamp jumps to that mode.
 * **Home** has one tile per mode, and its soft keys are quick actions: **Connect** (or
-  Disconnect), **Codes** and **Live data** (straight to those CAN pages), **Start log** (or Stop
-  log). More modes slot in later (logic analyzer, scope, ...) through
+  Disconnect: it opens **CAN > Connect** and connects, see [Connecting](#connecting)), **Codes** and
+  **Live data** (straight to those CAN pages), **Start log** (or Stop log). Once codes have been
+  read, the CAN tile shows how many in its corner (a tick for none), and says what it's connected
+  to (*J1939 machine · 250k*). More modes slot in later (logic analyzer, scope, ...) through
   `canopener/device/modes.py`, and plugins can add their own with `register_device(api)`.
   **Press and hold a tile, then drag it** to move it: the others make room as it goes, and the
   order is kept, through restarts too. A tile that appears later (Games, a plugin's) goes after
@@ -73,7 +79,7 @@ the encoder does nothing.
 
 | Mode | Pages / what's there |
 |---|---|
-| **CAN** | **Connect** (one big **Auto-Connect**: it listens first, listen-only, finds the bitrate and the busier port, connects, then offers the known profile that fits and the values other profiles know; **Manual settings** holds the rest, and with anything set there the button says *Connect (250k ...)* and **Back to Auto-Connect** undoes it; **Disconnect** takes the interface down so it can't disturb the next machine. The manual settings: source, interface, bitrate or *Auto* via the signal finder; with two CAN ports on the unit they're listed as **CAN 1** / **CAN 2**, and a port not in use can be switched off so it leaves the list; **Watch CAN 2 too** opens the other port alongside, listen-only at its own bitrate, with its own lamp and its own file in the data log; with both ports in use, **Main bus: the busier port (Auto)** (on until you pick a port) listens to both first, listen-only, and makes the busier one the main bus, saying which and how busy each was, and **Make CAN 2 the main bus** swaps the two by hand; listen-only, profile, connect at power-on, adapter and bus status; for **Bluetooth OBD**, the adapter, the **Vehicle** (car, J1939 truck, or a plugin's bus) and **Bluetooth adapters**: scan, pair with a PIN picked from the common ones, rename from a short list, test (what the adapter can do), forget; the battery voltage at the OBD port appears on the Meter screen and in the data log). **Codes** (J1939 active / stored / full scan with lamps, CANopen errors and each node's error history (**Clear...** empties it, after asking), or OBD-II codes from every module; select a code for details, *Live data* jumps to its sensor; on an older K-line machine that answers almost nothing, *More... > Deep probe* asks everything read-only and saves the answers as a log). **Live** (every value, tick the ones you want, *Grid* shows them big with a 60 s trace; **Group** (button 5, in place of Back, while the list shows; Back is still a long press of Select or the arrow in the status strip) picks **One list**, **By controller** or **By group** and folds or opens every heading, and Select or a tap on a heading folds just that one; with button 5 set to something else, **Group** is the list's first row; **double-tap** one in the grid to enlarge it, with the others stacked beside it, and double-tap it again or press Back to put it back; what's ticked, the grid and the enlarged value are kept when you go to another screen or restart, and come back as soon as those values are on the bus again). On a saved log, *More > What changed between the timestamps?* lists the bytes and bits that followed each thing you did, names them from a short list and saves them as a profile ([USAGE.md](USAGE.md#working-out-a-machine-from-what-its-bus-does)). **Bus** (**Modules**: every module with its frame rate, against the ones the profile says the machine has, missing and gone-quiet ones first in red; **Remember** saves the modules heard as the machine's, [USAGE.md](USAGE.md#which-module-is-missing); or **CAN IDs**: every ID with changing bytes marked). **Log** (below). |
+| **CAN** | **Connect** (one big **Connect**, then what it found: [Connecting](#connecting); **Disconnect** takes the interface down so it can't disturb the next machine. **Connection settings** holds what Connect works out by itself, and with anything set there the button says *Connect (250k ...)* and **Back to automatic** undoes it. The settings: source, interface, bitrate or *Auto* via the signal finder; with two CAN ports on the unit they're listed as **CAN 1** / **CAN 2**, and a port not in use can be switched off so it leaves the list; **Watch CAN 2 too** opens the other port alongside, listen-only at its own bitrate, with its own lamp and its own file in the data log; with both ports in use, **Main bus: the busier port (Auto)** (on until you pick a port) listens to both first, listen-only, and makes the busier one the main bus, saying which and how busy each was, and **Make CAN 2 the main bus** swaps the two by hand; listen-only, profile, connect at power-on, adapter and bus status; for **Bluetooth OBD**, the adapter, the **Vehicle** (car, J1939 truck, or a plugin's bus) and **Bluetooth adapters**: scan, pair with a PIN picked from the common ones, rename from a short list, test (what the adapter can do), forget; the battery voltage at the OBD port appears on the Meter screen and in the data log). **Codes** (read by themselves the first time the page or the summary shows on a connection; **Read again** reads everything again, **More...** reads only the active codes or only the history; J1939 codes with the dashboard lamps (*Check engine*, *Stop*, *Warning*, *Protect*) lit or not, CANopen errors and each node's error history (**Clear...** empties it, after asking), or OBD-II codes from every module. Each code leads with what it means in words, then its status, module and how many times it happened, with the code itself (*SPN 3719 FMI 16*, *P0420*) at the side; select a code for details, *Live data* jumps to its sensor; on an older K-line machine that answers almost nothing, *More... > Deep probe* asks everything read-only and saves the answers as a log). **Live** (every value, tick the ones you want; on a car, values are asked for while the page is open and stop when you leave it, unless a log is recording; *Grid* shows them big with a 60 s trace; **Group** (button 5, in place of Back, while the list shows; Back is still a long press of Select or the arrow in the status strip) picks **One list**, **By controller** or **By group** and folds or opens every heading, and Select or a tap on a heading folds just that one; with button 5 set to something else, **Group** is the list's first row; **double-tap** one in the grid to enlarge it, with the others stacked beside it, and double-tap it again or press Back to put it back; what's ticked, the grid and the enlarged value are kept when you go to another screen or restart, and come back as soon as those values are on the bus again). On a saved log, *More > What changed between the timestamps?* lists the bytes and bits that followed each thing you did, names them from a short list and saves them as a profile ([USAGE.md](USAGE.md#working-out-a-machine-from-what-its-bus-does)). **Bus** (**Modules**: every module with its frame rate, against the ones the profile says the machine has, missing and gone-quiet ones first in red; **Remember** saves the modules heard as the machine's, [USAGE.md](USAGE.md#which-module-is-missing); or **CAN IDs**: every ID with changing bytes marked). **Log** (below). |
 | **Meter** | Each measurement channel as a big readout with min / max and a trace; **Hold** freezes the readings, min / max and traces on the screen (the meter and the data log keep running); **double-tap** a channel to enlarge it, with the others stacked beside it (double-tap it again, or Back, puts the grid back; it stays enlarged after another screen or a restart); each source's status ("not detected, retrying"). **Inputs** switches off an input with nothing on it, so it isn't shown, charted or recorded, and leads to meter setup. |
 | **Data log** | Start / stop, timestamps (planned list or as-you-go), undo, save, trim to the stretch around the timestamps, copy to a USB stick, recover a log a power cut interrupted, **Open** a saved one again. Records the bus **and every meter channel**. **Plan > Automatic timestamps** sets timestamps from the bus while recording: a fault code appearing, or a button or switch you pick turning on (each named after what set it). **Machine** picks what's being logged from what the bus reports or a recent machine; **Upload** sends a saved log to your upload server or a private GitHub repository ([USAGE.md](USAGE.md#machine-details-and-uploading-captures)); **More** has Trim, Copy to USB and Upload to…. |
 | **Profile builder** | For a machine nothing describes yet: it asks what the machine is (kind, including electric stand-up reach and counterbalance trucks, fuel, aftertreatment, hydraulic controls, mast height sensing), then walks you through its controls and functions one at a time, key on first and the engine after. After each step it shows what moved, live: work the control again and tick the value that follows it. A control's two directions become one signal; interlock warnings a step raises are named and waited out. Save adds the values to the profile in use (or a profile on top of it) or makes a new one built on it, and switches it on. The page also lists the known profiles that fit this bus (**Load**), the values other profiles on the unit know for this bus's undecoded messages (**Add all**), and **Explore the bus** lists every value live, named or not, to pick one and name it yourself ([USAGE.md](USAGE.md#working-out-a-machine-from-what-its-bus-does)). It only listens. |
@@ -88,6 +94,37 @@ Reads are free: J1939 requests, OBD-II reads and CANopen SDO reads. Clearing cod
 DM3, OBD-II Mode 04, a CANopen node's error history) is the only thing that changes the machine,
 and each follows CLAUDE.md: it says what it changes, defaults to No, and never runs in
 listen-only. There's no transmit screen on the handheld.
+
+## Connecting
+
+**CAN > Connect** (or **Connect** on Home) is the one button a first connection needs. Pick how
+the unit is connected first, if it isn't the CAN cable: **CAN cable** or **Bluetooth OBD** (with
+no adapter paired yet, the button pairs one); **Simulator** appears when a simulator is picked.
+The three lamps across the top (**Adapter**, **Bus**, **Machine**) show where things stand, and
+tapping them lists the details. Then **Connect**:
+
+1. **Listening.** Listen-only, so nothing is sent: it tries each speed (125k, 250k, 500k, 1M),
+   the one it's on lit and the others marked with what was heard there (*nothing*, *errors*, *a
+   few*). Without an adapter it says so and waits for one to be plugged in.
+2. **Why not**, if nothing steady is heard in about 15 seconds (and every speed was tried): a
+   plain reason and what to do. *No adapter found*; *Only errors on the wires* (CAN-H and CAN-L
+   swapped, or an unusual speed); *The signal comes and goes* (a loose plug); or *Nothing heard on
+   this port*: the key is off, or it's a port that only answers when a tool asks, like most newer
+   cars. That one offers **Ask the vehicle (OBD-II)**: the standard OBD-II question every car
+   answers, at 500k and then 250k. It sends (it's a read: nothing is changed), so it asks first,
+   with **No** as the default.
+3. **Connected.** A summary: what the machine is (*J1939 machine*, *CANopen machine (3 nodes)*,
+   *OBD-II vehicle*, worked out from its traffic in a couple of seconds), the speed and how many
+   modules answered, the dashboard lamps, and three big tiles: **Codes** (read by themselves: a
+   spinner, then the count, red when there are codes), **Live data** and **Data log** (tap to
+   record). If the profile in use is a generic one for another kind of machine (a car profile left
+   from yesterday on a J1939 machine), it switches to the right generic profile and says so; plain
+   11-bit traffic gets the OBD-II question too, in case it's a car. A known profile that fits
+   this bus better is offered on the summary (**Use it** / **Not now**), not in a pop-up; profiles
+   for another kind of machine (a machine's profile for a car) are never offered. **Profile** on
+   the summary picks one by hand.
+
+![CAN > Connect after connecting: J1939 machine, 2 modules; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
 
 ## Themes
 

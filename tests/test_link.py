@@ -324,3 +324,38 @@ def test_little_traffic_is_a_warning_not_a_fault():
     assert meter.update(Session(Backend()), now + 10) is None   # a new session starts the count again
     Backend.answers_only = True                             # a Bluetooth OBD adapter only hears answers
     assert link.bus_status(s, now + 9, rate=1.0).level == link.OK
+
+
+def test_a_finder_with_a_time_limit_says_why_it_gave_up():
+    # Silent bus: one full round of bitrates, then "silent" (key off, or a port that answers only when asked)
+    bus, events = Bus(500000), []
+    bus.contact = False
+    f = finder(bus, events, give_up_after=0.0)
+    f.run()
+    assert f.state == "gave_up" and events[-1].verdict == link.SILENT
+    assert set(f.tried) == set(interfaces.BITRATES)            # every bitrate tried before giving up
+    assert all(s[1][9] == "on" for s in bus.steps)               # listen-only throughout
+
+    # No adapter at all: says so (with the hint) without waiting for a round of bitrates
+    bus, events = Bus(), []
+    bus.present = False
+    f = finder(bus, events, give_up_after=0.0)
+    f.run()
+    assert events[-1].state == "gave_up" and events[-1].verdict == link.NO_ADAPTER and "plug it in" in events[-1].text
+
+    # Error frames only at every bitrate: the wires
+    bus, events = Bus(123000), []
+    f = finder(bus, events, give_up_after=0.0)
+    f.run()
+    assert events[-1].verdict == link.ERRORS_ONLY and "swapped" in events[-1].text
+
+    # Without a limit it would keep going: locks as before
+    bus, events = Bus(250000), []
+    f = finder(bus, events, give_up_after=30.0)
+    f.run()
+    assert f.state == "locked"
+
+
+def test_the_handheld_no_adapter_hint_has_no_desktop_button(tmp_path):
+    hint = interfaces.no_adapter_hint(str(tmp_path / "none"), str(tmp_path / "none"), handheld=True)
+    assert "No CAN adapter found" in hint and "⟳" not in hint and "System > Simulators" in hint

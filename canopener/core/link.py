@@ -8,8 +8,9 @@ Two quick, read-only checks the front-ends show as lamps:
 
 ``SignalFinder`` is a background loop for back-probing a harness: it keeps listening, cycling
 through the candidate bitrates, until it hears steady good traffic, then reports the bitrate it
-locked on. It never stops on a failed attempt (no traffic, error frames, adapter unplugged for a
-moment); it reports and tries again. Every attempt is **listen-only**, so nothing is transmitted
+locked on. It doesn't stop on a failed attempt (no traffic, error frames, adapter unplugged for a
+moment); it reports and tries again, for as long as ``give_up_after`` allows (forever by default:
+the probes may still be moving). Every attempt is **listen-only**, so nothing is transmitted
 onto the machine's bus while the probes are being moved.
 """
 
@@ -175,13 +176,18 @@ def bitrate_order(preferred: int | None, candidates=interfaces.BITRATES) -> list
     return ([preferred] if preferred else []) + rest
 
 
+# Why a finder with a time limit gave up (``FinderEvent.verdict``)
+NO_ADAPTER, SILENT, ERRORS_ONLY, PATCHY = "no_adapter", "silent", "errors", "patchy"
+
+
 @dataclass(frozen=True)
 class FinderEvent:
-    state: str              # see SignalFinder: "searching", "no_adapter", "error", "heard", "locked", "failed"
-    text: str
+    state: str              # see SignalFinder: "searching", "no_adapter", "error", "heard", "locked", "failed",
+    text: str               # "gave_up"
     bitrate: int | None = None
     good: int = 0
     errors: int = 0
+    verdict: str = ""       # "gave_up" only: NO_ADAPTER, SILENT, ERRORS_ONLY or PATCHY
 
 
 class SignalFinder:
@@ -196,7 +202,11 @@ class SignalFinder:
     * ``locked``     steady good traffic; ``bitrate`` is the answer and the finder has finished
     * ``failed``     gave up: the interface exists but can't be configured (permissions, the
                      adapter can't do listen-only, or it stopped answering: see
-                     interfaces.stuck_adapter_hint). The only way it stops on its own besides locking.
+                     interfaces.stuck_adapter_hint).
+    * ``gave_up``    only with ``give_up_after``: that many seconds went by (and every bitrate was
+                     tried at least once) without locking. ``verdict`` says what it found: no
+                     adapter, a silent bus (key off, or a port that only answers when asked) or
+                     error frames only (wrong wires).
 
     After locking, the interface is left up at the found bitrate, in listen-only unless
     ``listen_only=False`` (then it is brought up once more in normal mode, like Connect does).
@@ -205,7 +215,7 @@ class SignalFinder:
     def __init__(self, name: str, bitrates: list[int], on_event, *, listen_only: bool = True,
                  listen_secs: float = 1.0, confirm_secs: float = 1.0, min_frames: int = 5,
                  max_failures: int = 3, runner=None, bring_up=None, open_backend=None,
-                 list_ifaces=None, hint=None):
+                 list_ifaces=None, hint=None, give_up_after: float | None = None):
         if not bitrates:
             raise ValueError("no bitrates to try")
         self.name = name
@@ -224,6 +234,8 @@ class SignalFinder:
         self.open_backend = open_backend
         self.list_ifaces = list_ifaces or (lambda: interfaces.list_interfaces(details=False))
         self.hint = hint or (lambda: interfaces.no_adapter_hint().split("\n")[0])
+        self.give_up_after = give_up_after
+        self.tried: dict[int, str] = {}     # bitrate -> what was heard there last ("nothing", "errors", "some")
         self.result: int | None = None     # the locked bitrate (None for vcan, or not locked)
         self.state = ""                      # the last event's state ("locked" once it has)
         self._stop = threading.Event()
@@ -248,10 +260,10 @@ class SignalFinder:
             self._thread.join(timeout=wait)
         self._thread = None
 
-    def _emit(self, state: str, text: str, bitrate=None, good=0, errors=0):
+    def _emit(self, state: str, text: str, bitrate=None, good=0, errors=0, verdict: str = ""):
         self.state = state
         try:
-            self.on_event(FinderEvent(state, text, bitrate, good, errors))
+            self.on_event(FinderEvent(state, text, bitrate, good, errors, verdict))
         except Exception:          # a front-end bug must not kill the loop
             pass
 
@@ -268,8 +280,14 @@ class SignalFinder:
         configured = None           # bitrate the interface is currently set to (listen-only)
         failures = 0
         i = 0
+        started = time.monotonic()
+        seen_adapter = False
+        self.tried = {}
         while not self._stop.is_set():
             iface = next((f for f in self.list_ifaces() if f.name == self.name), None)
+            seen_adapter = seen_adapter or iface is not None
+            if self._out_of_time(started, seen_adapter):
+                return
             if iface is None:
                 configured = None
                 self._emit("no_adapter", f"{self.name} not found. {self.hint()}")
@@ -315,9 +333,33 @@ class SignalFinder:
                 return
             what = "nothing heard" if not good and not errors else \
                 "errors only (wrong bitrate or wiring?)" if not good else f"only {good} frame(s), {errors} error(s)"
+            if br is not None:
+                self.tried[br] = "nothing" if not good and not errors else "errors" if not good else "some"
             self._emit("searching", f"{label}: {what}", br, good, errors)
             if not good or errors * 2 > good:
                 i += 1              # some clean frames = right bitrate, flaky contact: stay on it
+
+    def _out_of_time(self, started: float, seen_adapter: bool) -> bool:
+        """With ``give_up_after``: past the time and every bitrate tried (or no adapter at all)?
+        Then say why (``gave_up``) and stop."""
+        if self.give_up_after is None or time.monotonic() - started < self.give_up_after:
+            return False
+        if seen_adapter and not self.virtual and len(self.tried) < len(set(self.bitrates)):
+            return False                    # one full round first, however slow the attempts were
+        if not seen_adapter:
+            verdict, text = NO_ADAPTER, f"{self.name} not found. {self.hint()}"
+        elif any(v == "some" for v in self.tried.values()):
+            br = next(b for b, v in self.tried.items() if v == "some")
+            verdict, text = PATCHY, (f"A few frames at {br // 1000}k, but they don't keep coming: a loose "
+                                     "plug or probe?")
+        elif any(v == "errors" for v in self.tried.values()):
+            verdict, text = ERRORS_ONLY, ("Only error frames: CAN-H and CAN-L may be swapped, or the bus "
+                                          "runs at an unusual speed")
+        else:
+            verdict, text = SILENT, ("Nothing heard at any speed. The key may be off, or this port only "
+                                     "answers when a tool asks")
+        self._emit("gave_up", text, verdict=verdict)
+        return True
 
     def _lock(self, br, good, errors):
         self.result = br

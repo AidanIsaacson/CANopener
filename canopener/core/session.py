@@ -128,6 +128,7 @@ class Session:
         self.tx_count = 0
         self.bytes_count = 0
         self.last_rx_t = 0.0        # wall clock of the last good received frame (bus "alive" check)
+        self.last_tx_t = 0.0        # wall clock of the last frame sent (the front-ends' TX lamp)
         self.health = BusHealth()
         self.started_at = time.time()
 
@@ -219,6 +220,7 @@ class Session:
             return False
         self.health.tx_error = None
         self.tx_count += 1
+        self.last_tx_t = time.time()
         self._log_frame(frame)
         return True
 

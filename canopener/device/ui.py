@@ -333,6 +333,89 @@ class UI:
         else:
             pygame.draw.lines(self.surface, c, False, pts, w)
 
+    # --- feedback: something is happening, and where things stand ---
+    def spinner(self, center, radius: float, color="accent", clock=time.monotonic):
+        """A turning arc: work in progress (connecting, reading)."""
+        x, y = center
+        r = pygame.Rect(0, 0, radius * 2, radius * 2)
+        r.center = (round(x), round(y))
+        w = max(2, round(radius / 4))
+        pygame.draw.circle(self.surface, self.color("line"), r.center, radius, w)
+        a = (clock() * 5.0) % (2 * math.pi)
+        pygame.draw.arc(self.surface, self.color(color), r, -a, -a + math.pi * 0.6, w)
+
+    def bar(self, rect, fraction: float, color="accent"):
+        """A thin progress bar (``fraction`` 0-1)."""
+        rect = pygame.Rect(rect)
+        self.fill(rect, "panel2", rect.h // 2)
+        done = pygame.Rect(rect.x, rect.y, round(rect.w * max(0.0, min(1.0, fraction))), rect.h)
+        if done.w >= rect.h:
+            self.fill(done, color, rect.h // 2)
+
+    def dot(self, center, radius: float, level: str, halo: bool = True):
+        """A status lamp: the level's colour, with a soft halo when it's lit."""
+        c = self.color(LEVEL.get(level, level if level in self.theme.colors else "off"))
+        if halo and level not in ("off",):
+            pygame.draw.circle(self.surface, themes.mix(self.color("bg"), c, 0.3), center, radius * 1.6)
+        pygame.draw.circle(self.surface, c, center, radius)
+
+    def chain(self, rect, links: list, compact: bool = False):
+        """The connection as linked lamps: ``links`` are (name, level, words). Each link's line
+        to the next is lit once that link is fine, so where the chain breaks is where to look."""
+        rect = pygame.Rect(rect)
+        t = self.theme
+        n = len(links)
+        if not n:
+            return
+        step = rect.w / n
+        rad = max(5, round(t.touch * (.13 if compact else .2)))
+        cy = rect.y + rad * 1.8
+        centers = [(round(rect.x + step * (i + .5)), round(cy)) for i in range(n)]
+        for i in range(n - 1):
+            good = links[i][1] in ("ok", "sim", "idle", "low")
+            pygame.draw.line(self.surface, self.color("ok" if good else "line"),
+                             (centers[i][0] + rad * 2, cy), (centers[i + 1][0] - rad * 2, cy), max(2, rad // 3))
+        for (name, level, words), c in zip(links, centers):
+            self.dot(c, rad, level)
+            self.text(name, (c[0], cy + rad * 2.6), "small", "dim", align="center", max_w=step - t.pad)
+            if words and not compact:
+                self.text(words, (c[0], cy + rad * 2.6 + t.font("body").get_linesize()), "body",
+                          "text", align="center", max_w=step - t.pad)
+
+    def segmented(self, rect, options: list, current, on_pick, focused: bool = False):
+        """A row of choices, one lit (``options``: (label, value)). Returns the option rects."""
+        rect = pygame.Rect(rect)
+        t = self.theme
+        self.fill(rect, "panel", t.radius)
+        if self.style["border"]:
+            self.fill(rect, "line", t.radius, 1)
+        w = rect.w / max(1, len(options))
+        out = []
+        for i, (label, value) in enumerate(options):
+            r = pygame.Rect(round(rect.x + i * w), rect.y, round(w), rect.h).inflate(-t.pad // 2, -t.pad // 2)
+            on = value == current
+            if on:
+                self.fill(r, "accent", t.radius)
+            self.text(label, r.center, "body", "on_accent" if on else "dim", align="center", max_w=r.w - t.pad)
+            self.hit(r, lambda v=value: on_pick(v))
+            out.append(r)
+        if focused:
+            self.focus_ring(rect)
+        return out
+
+    def chip(self, rect, label: str, lit: bool, color="warn"):
+        """A small labelled lamp (a dashboard warning lamp, a status): filled when lit."""
+        rect = pygame.Rect(rect)
+        r = rect.h // 2
+        if lit:
+            self.fill(rect, color, r)
+            self.text(label, rect.center, "small", ON.get(color, "black") if color in ON else "black",
+                      align="center", max_w=rect.w - r)
+        else:
+            self.fill(rect, "line", r, 1)
+            self.text(label, rect.center, "small", "faint", align="center", max_w=rect.w - r)
+        return rect
+
 
 # ----------------------------------------------------------------------------
 # Lists and grids (encoder focus + touch drag scrolling)

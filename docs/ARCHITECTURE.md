@@ -226,6 +226,16 @@ exercise the real backend.
   quiet when not connected: Auto never trusts an interface already up (it listens first), and
   disconnecting runs `interfaces.go_quiet` (down, only where that needs no password); the Pi
   launcher leaves `can0` down unless `CANOPENER_BITRATE` is set, and then brings it up listen-only.
+  The handheld gives the finder a time limit (`SignalFinder(give_up_after=...)`: after that and a
+  round of every bitrate it emits `gave_up` with a `verdict`: no adapter, silent, errors only,
+  patchy) and shows the reason; a silent port can then be asked (`ask_vehicle`: OBD-II Mode 01
+  PID 00 at 500k, then 250k, the ISO 15765-4 start; it transmits, so the front-end asks first).
+  Once connected, `identify(session)` says what kind of machine the traffic is (J1939, CANopen,
+  both, or plain 11-bit) and `generic_for` the generic profile to switch to when the one in use is
+  a generic one for another kind; `same_kind` keeps profile matching to profiles of that kind (no
+  telehandler offered for a car). The handheld's context (`DeviceContext`) then reads the codes once
+  per connection by itself (`maybe_auto_read`), streams a car's values while Live is open, and
+  sums it up for the screens (`chain()`, `machine_text()`, `code_count()`, `module_count()`).
 * **Values other profiles know** (`core/suggest.py`): for each stream nothing decodes (not the
   profile in use or what it extends, not the SAE tables), every other profile's signals on that
   ID / PGN are judged against up to 400 payloads (`judge`: fits the frame, enum covers the raw

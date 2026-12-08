@@ -17,10 +17,8 @@ from collections import deque
 
 from .. import __version__
 from ..can import pythoncan
-from ..core import battery as batt
-from ..core import bluetooth as bt
-from ..core import capture as cap
 from ..core import (
+    autoconnect,
     config,
     identity,
     interfaces,
@@ -35,6 +33,9 @@ from ..core import (
     units,
     upload,
 )
+from ..core import battery as batt
+from ..core import bluetooth as bt
+from ..core import capture as cap
 from ..core.calibration import Calibration
 from ..core.capture import Capture
 from ..core.connection import (
@@ -66,10 +67,16 @@ SAMPLE_EVERY = 0.2                          # live models: 5 samples a second, l
 TRAFFIC_CHECK_SECS = 5.0    # how long into a connection the one-off "little traffic" check waits
 LINK_CHECK_SECS = 1.0
 TOAST_SECS = 3.5
+AUTO_GIVE_UP = 15.0         # Auto-Connect listens this long (and a round of every bitrate) before saying why not
+IDENTIFY_SECS = 2.0         # how long into a connection before saying what kind of machine it is
+IDENTIFY_UNTIL = 8.0        # ... and how long to keep looking when nothing recognisable is heard
+VERDICT_NO_ANSWER = "no_answer"     # ctx.verdict: asked the vehicle (OBD-II) and nothing answered
 
 
 def bitrate_label(b: int) -> str:
-    return "Auto (find signal)" if not b else f"{b // 1000}k"
+    if not b:
+        return "Auto (find signal)"
+    return f"{b / 1e6:g}M" if b >= 1000000 else f"{b // 1000}k"
 
 
 def source_label(kind: str) -> str:
@@ -177,6 +184,22 @@ class DeviceContext:
         self._link_checked = 0.0
         self._bus_level = link.OFF
         self._bus_was_ok = False
+        # Auto-Connect, said plainly on the Connect page (the screens read these)
+        self.verdict: tuple[str, str] | None = None     # why it stopped without connecting: (link.NO_ADAPTER /
+        #                                                 SILENT / ERRORS_ONLY / PATCHY / VERDICT_NO_ANSWER, text)
+        self.finder_tried: dict[int, str] = {}          # bitrate -> "nothing" / "errors" / "some" (the ladder)
+        self.finder_now: int | None = None              # the bitrate it's listening at now
+        self.finder_started, self.finder_endless = 0.0, False
+        self.identity = autoconnect.Identity(None, "")  # what kind of machine the bus says this is
+        self._identify_done = False
+        self._auto_read_done = False                    # the codes are read once per connection, by themselves
+        self.codes_read_at = 0.0                        # when the last code read finished
+        self.bitrate = 0                                # what the connection runs at (0: not known / not CAN)
+        self._connect_bitrate = 0
+        self.busy_since = 0.0                           # the running job: when it started, how long it
+        self.busy_expect = 0.0                          # usually takes (0: can't say), and its step now
+        self.progress = ""
+        self._stream_wanted = False                     # OBD-II: stream while the Live page is open
         self.apply_profile(self.settings.get("profile"))
         if start_meters:
             self.apply_meters()
@@ -383,13 +406,15 @@ class DeviceContext:
     # ------------------------------------------------------------------
     # background jobs
     # ------------------------------------------------------------------
-    def run_job(self, label: str, fn, done=None) -> bool:
+    def run_job(self, label: str, fn, done=None, expect: float = 0.0) -> bool:
         """Run ``fn()`` on a worker thread; ``done(result)`` runs on the UI thread in ``tick``.
-        One job at a time (the screens show ``busy`` and refuse a second)."""
+        One job at a time (the screens show ``busy`` and refuse a second). ``expect``: about how
+        many seconds it takes, for a progress bar (0: a spinner only)."""
         if self.busy:
             self.toast(f"Busy: {self.busy}")
             return False
         self.busy = label
+        self.busy_since, self.busy_expect, self.progress = time.time(), expect, ""
 
         def work():
             try:
@@ -463,6 +488,7 @@ class DeviceContext:
                 return
             if kind in ("ok", "error"):
                 self.busy = None
+                self.progress = ""
             if kind == "error":
                 self.toast(payload)
                 self.cue("error")
@@ -490,6 +516,7 @@ class DeviceContext:
         (``_find_busier``, which comes back here with the bitrates it found)."""
         if self.busy:
             return
+        self.verdict = None
         kind = kind or self.settings.get("can.source")
         name = self.settings.get("can.iface") or "can0"
         bitrate = int(self.settings.get("can.bitrate") or 0)
@@ -528,6 +555,7 @@ class DeviceContext:
         elif kind == CANOPEN_SIM and not profiles.speaks_canopen():
             self.apply_profile("sim-canopen")
 
+        self._connect_bitrate = bitrate if kind == SOCKETCAN else 0
         watch = self.second_to_watch(name) if kind == SOCKETCAN else None
         br2 = int(self.settings.get("can.second.bitrate") or 0) or (_found[1] if _found else 0)
 
@@ -567,7 +595,8 @@ class DeviceContext:
                         raise OSError(f"couldn't bring {name} up: {msg}")
             return open_connection(kind, name, listen_only=listen_only, profile=profiles.active(), bitrate=bitrate)
 
-        self.run_job(f"Connecting to {self.bt_label()}" if kind == ELM else "Connecting", work, self._connected)
+        self.run_job(f"Connecting to {self.bt_label()}" if kind == ELM else "Connecting", work, self._connected,
+                     expect=6.0 if kind == ELM else 2.0)
 
     def _connected(self, conn):
         self.connection = conn
@@ -583,19 +612,43 @@ class DeviceContext:
         self.profile_matches, self._matches_checked = [], False
         self._auto_suggest, self._auto_pending = self._auto_pending, False
         self.roster, self.module_alerts = None, roster.Alerts()
+        self.bitrate, self.verdict = self._connect_bitrate, None
+        self._auto_read_done, self.codes_read_at, self._stream_wanted = False, 0.0, False
+        # a Bluetooth adapter or the car simulator is a car by definition; a CAN adapter waits for the traffic
+        car = conn.kind in (ELM, ELM_SIM, OBD_SIM) and self.protocol == profiles.OBD2
+        self.identity = autoconnect.Identity(profiles.OBD2, "OBD-II vehicle") if car else autoconnect.Identity(None, "")
+        self._identify_done = car
         got = getattr(conn, "second", None)
         if got is not None:
             self.second, self.second_port, self.second_bitrate = got
         elif getattr(conn, "second_error", ""):
             self.toast(conn.second_error)
-        if self.protocol == profiles.OBD2:
-            from ..core.obd import ObdClient
-            from ..core.obd_stream import ObdStreamer
-            self.obd_client = ObdClient(conn.session)
-            self.obd_streamer = ObdStreamer(self.obd_client)
+        self._setup_protocol()
         if conn.kind in (ELM, ELM_SIM):             # the battery voltage at the OBD port, as a meter channel
             self.hub.add_source(meters.ObdVoltageSource(conn.session.backend))
-        self.toast(f"Connected: {conn.describe()}" + ("  (listen-only)" if conn.session.listen_only else ""))
+
+    def _setup_protocol(self):
+        """The OBD-II client and streamer exist exactly when the profile in use speaks OBD-II."""
+        if self.protocol == profiles.OBD2 and self.obd_client is None and self.session is not None:
+            from ..core.obd import ObdClient
+            from ..core.obd_stream import ObdStreamer
+            self.obd_client = ObdClient(self.session)
+            self.obd_streamer = ObdStreamer(self.obd_client)
+        elif self.protocol != profiles.OBD2 and self.obd_client is not None:
+            if self.obd_streamer is not None:
+                self.obd_streamer.stop()
+            self.obd_client.close()
+            self.obd_client = self.obd_streamer = None
+
+    def _switch_protocol(self, pid: str, identity):
+        """Mid-connection: use the profile ``pid`` (what the bus turned out to be) and start over on
+        what depends on it (codes read, live values)."""
+        self.apply_profile(pid)
+        self._setup_protocol()
+        self.identity = identity
+        self.result, self.obd_codes, self._auto_read_done = None, None, False
+        self.j1939_live.clear()
+        self.obd_live.clear()
 
     def disconnect(self, quiet: bool = True):
         """Close the connection. ``quiet``: also take a real CAN interface down (where that needs
@@ -622,6 +675,8 @@ class DeviceContext:
             self.toast("Disconnected")
         self.connection = None
         self.session = None
+        self.identity, self._identify_done, self.bitrate = autoconnect.Identity(None, ""), False, 0
+        self._stream_wanted, self.suggestion = False, None      # an offer was for that machine only
         if quiet and iface and not iface.startswith("vcan") and not pythoncan.is_spec(iface):
             threading.Thread(target=interfaces.go_quiet, args=(iface,), name="can-quiet", daemon=True).start()
 
@@ -734,7 +789,9 @@ class DeviceContext:
     def finding(self) -> bool:
         return self.finder is not None
 
-    def start_finder(self, connect_after: bool = True) -> bool:
+    def start_finder(self, connect_after: bool = True, endless: bool = False) -> bool:
+        """Listen (listen-only) for the bitrate. Connecting gives up after ``AUTO_GIVE_UP`` with a
+        plain reason (``verdict``); ``endless`` (Find signal, while probes are moved) keeps going."""
         if self.finder is not None:
             return True
         name = self.settings.get("can.iface") or "can0"
@@ -750,11 +807,16 @@ class DeviceContext:
         last = int(self.settings.get("can.last_bitrate", 0) or 0) or None
         order = link.bitrate_order(last or interfaces.BITRATES[0]) if not choice else [choice]
         self.finder_log.clear()
+        self.finder_tried, self.finder_now, self.verdict = {}, order[0], None
+        self.finder_started, self.finder_endless = time.time(), endless
         self._connect_after_find = connect_after
         self.finder = link.SignalFinder(name, order, lambda ev: self._jobs.put(("finder", None, ev)),
-                                        listen_only=bool(self.settings.get("can.listen_only")))
+                                        listen_only=bool(self.settings.get("can.listen_only")),
+                                        hint=lambda: interfaces.no_adapter_hint(handheld=True).split("\n")[0],
+                                        give_up_after=None if endless else AUTO_GIVE_UP)
         self.finder.start()
-        self.finder_log.append("Listening, listen-only: move the probes until it chimes")
+        self.finder_log.append("Listening, listen-only: move the probes until it chimes" if endless else
+                               "Listening for the machine (listen-only: nothing is sent)")
         return True
 
     def stop_finder(self):
@@ -765,7 +827,13 @@ class DeviceContext:
     def _finder_event(self, ev):
         if self.finder is None:
             return
-        self.finder_log.append(ev.text)
+        if not self.finder_log or self.finder_log[-1] != ev.text:      # the same line again says nothing new
+            self.finder_log.append(ev.text)
+        if ev.bitrate and ev.state in ("searching", "heard"):
+            if ev.state == "searching":
+                self.finder_tried[ev.bitrate] = "nothing" if not ev.good and not ev.errors else \
+                    "errors" if not ev.good else "some"
+            self.finder_now = ev.bitrate
         if ev.state == "locked":
             self.finder.stop()
             self.finder = None
@@ -774,7 +842,15 @@ class DeviceContext:
             self.cue("found")
             if self._connect_after_find:
                 self.settings.set("can.source", SOCKETCAN)
-                self.connect(SOCKETCAN)     # the finder left the interface up at the bitrate it found
+                # the finder left the interface up at the bitrate it found: connect at that (the
+                # setting stays Auto), rather than listening all over again
+                self.connect(SOCKETCAN, _found=(ev.bitrate or 0, 0))
+        elif ev.state == "gave_up":
+            self.finder.stop()
+            self.finder = None
+            self._auto_pending = False
+            self.verdict = (ev.verdict, ev.text)
+            self.cue("error")
         elif ev.state == "failed":
             self.finder.stop()
             self.finder = None
@@ -822,17 +898,19 @@ class DeviceContext:
             def read():
                 by_ecu = client.read_dtcs_by_ecu()
                 return by_ecu, (client.thin_ecus() if by_ecu else [])
-            return self.run_job("Reading codes", read, self._obd_codes_read)
+            return self.run_job("Reading codes", read, self._obd_codes_read, expect=5.0)
         session = self.session
-        return self.run_job(scan.PRESETS[preset][0], lambda: scan.run_preset(session, preset), self._scanned)
+        return self.run_job("Reading codes" if preset == "full" else scan.PRESETS[preset][0],
+                            lambda: scan.run_preset(session, preset), self._scanned,
+                            expect=scan.PRESETS[preset][2] + 2.5)
 
     def _scanned(self, result):
+        """The codes page and the summary show the result; a toast only when it went wrong."""
         self.result = result
+        self.codes_read_at = time.time()
         if result.tx_error and not result.code_count:
             self.toast(f"Couldn't send the requests: {result.tx_error}")
             return
-        extra = " (listen-only: broadcast codes only)" if result.listen_only else ""
-        self.toast(f"{result.title}: {result.code_count} code(s){extra}")
         if result.code_count:
             self.cue("codes")
 
@@ -840,14 +918,13 @@ class DeviceContext:
         from ..core.obd import THIN_SHORT
         by_ecu, self.obd_thin = value
         self.obd_codes = by_ecu
+        self.codes_read_at = time.time()
         n = sum(len(c) for kinds in by_ecu.values() for c in kinds.values())
         if not by_ecu:
             self.toast("No module answered the code read" + (f": {self.session.health.tx_error}"
                                                              if self.session.health.tx_error else ""))
         elif self.obd_thin and not n:
             self.toast(f"{len(by_ecu)} module(s) answered, no codes. {THIN_SHORT} (More...)")
-        else:
-            self.toast(f"{len(by_ecu)} module(s) answered, {n} code(s)")
         if n:
             self.cue("codes")
 
@@ -1038,6 +1115,7 @@ class DeviceContext:
             return
         if st.running:
             st.stop()
+            self._stream_wanted = False         # stopped by hand: the Live page doesn't start it again
             return
         model = self.obd_live
         if model.order:
@@ -1047,7 +1125,7 @@ class DeviceContext:
 
         def found(pids):
             st.start(pids)
-        self.run_job("Finding live values", client.live_pids, found)
+        self.run_job("Finding live values", client.live_pids, found, expect=4.0)
 
     def _obd_poll_list(self) -> list[tuple[int, int]]:
         m = self.obd_live
@@ -1354,6 +1432,10 @@ class DeviceContext:
                     self.j1939_live.sample(s)
             self.meter_live.sample(self.hub)
         self._update_link(now)
+        st = self.obd_streamer
+        if self._stream_wanted and st is not None and not st.running and not self.busy and self.live \
+                and self.obd_client is not None and self.obd_client.available:
+            self.toggle_obd_stream()
 
     def _update_link(self, now: float):
         kind = self.connection.kind if self.connection is not None else self.settings.get("can.source")
@@ -1385,6 +1467,7 @@ class DeviceContext:
         if not self.live:
             return
         self._traffic_check(now)
+        self._identify_check(now)
         self._match_check(now)
         self._module_check(now)
         # for the chimes, a bus with little traffic is still a bus that's there
@@ -1454,30 +1537,180 @@ class DeviceContext:
         loud when one fits clearly better than the profile in use. After Auto-Connect, it's offered
         (``suggestion``), with the values other profiles know."""
         s = self.session
-        if self._matches_checked or now - s.started_at < TRAFFIC_CHECK_SECS + 2:
+        if self._matches_checked or now - s.started_at < TRAFFIC_CHECK_SECS + 2 or not self._identify_done:
             return
         self._matches_checked = True
         if self._auto_suggest:
             from ..core import autoconnect
             self._auto_suggest = False
-            found = profiles.arrange(profiles.available_profiles()[0])
+            found = self._candidates()
             self.fieldwatch.refresh()
             sug = autoconnect.suggest_for(s, self.fieldwatch, found, profiles.active())
             self.check_profiles()
-            if sug.empty:
-                self.toast(f"Connected. Nothing fits better than {self.profile_name()}")
-            else:
-                self.suggestion = sug
+            if not sug.empty:
+                self.suggestion = sug           # offered on CAN > Connect (nothing fitting better: nothing said)
             return
         best = self.check_profiles()
         if best is not None and best.share >= profile_match.GOOD_SHARE:
             self.toast(f"This looks like {best.profile.name} ({best.matched} of {best.total} of its messages here): "
                        "Profile builder > Load it")
 
+    def _identify_check(self, now: float):
+        """A couple of seconds into a connection: what kind of machine is this? A generic profile
+        for another kind is swapped for the right generic one (said in a toast). Plain 11-bit traffic
+        nothing recognises gets the standard OBD-II question (a read), in case it's a car."""
+        s = self.session
+        if self._identify_done or now - s.started_at < IDENTIFY_SECS:
+            return
+        ident = autoconnect.identify(s)
+        age = now - s.started_at
+        if ident.protocol is None and not ident.std_only and age < IDENTIFY_UNTIL:
+            return                              # nothing recognisable yet: keep listening a while
+        if ident.std_only and age < IDENTIFY_SECS + 1.5:
+            return                              # CANopen heartbeats come about once a second: wait for one
+        self._identify_done = True
+        self.identity = ident
+        pid = autoconnect.generic_for(ident, profiles.active())
+        if pid:
+            self._switch_protocol(pid, ident)
+            self.toast(f"{ident.text}: using {self.profile_name()}")
+        elif ident.std_only and self.protocol != profiles.OBD2 and self.can_transmit and \
+                self.connection.kind not in (ELM, ELM_SIM):
+            self._try_obd()
+
+    def _try_obd(self):
+        """Ask Mode 01 PID 00 on the bus we're on: does a car answer? (A standard OBD-II read.)"""
+        from ..core.obd import ObdClient
+        session = self.session
+
+        def work():
+            client = ObdClient(session)
+            try:
+                return client.detect_addressing()
+            finally:
+                client.close()
+
+        def done(addr):
+            if addr is None or self.session is not session:
+                return
+            car = autoconnect.Identity(profiles.OBD2, "OBD-II vehicle")
+            self._switch_protocol(profiles.GENERIC[profiles.OBD2], car)
+            if self.obd_client is not None:
+                self.obd_client.addressing = addr
+            self.toast(f"OBD-II vehicle: using {self.profile_name()}")
+        self.run_job("Checking for OBD-II", work, done, expect=3.0)
+
+    def ask_vehicle(self) -> bool:
+        """After a silent Auto-Connect (``verdict`` SILENT), with the user's yes: the standard OBD-II
+        question at 500k, then 250k (``core.autoconnect.ask_vehicle``). It transmits."""
+        if self.busy or self.finding:
+            return False
+        name = self.settings.get("can.iface") or "can0"
+        if pythoncan.is_spec(name):
+            self.toast("Asking the vehicle works with can0-style interfaces")
+            return False
+        self.disconnect(quiet=False)
+        self.verdict = None
+
+        def work():
+            return autoconnect.ask_vehicle(name, progress=lambda t: self.post(lambda: setattr(self, "progress", t)))
+
+        def done(got):
+            if got.connection is None:
+                self.verdict = (VERDICT_NO_ANSWER, got.why)
+                self.cue("error")
+                return
+            self.settings.set("can.last_bitrate", got.bitrate)
+            self.settings.set("can.source", SOCKETCAN)
+            if self.protocol != profiles.OBD2:
+                self.apply_profile(profiles.GENERIC[profiles.OBD2])
+            self._connect_bitrate = got.bitrate
+            self._connected(got.connection)
+            if self.obd_client is not None:
+                self.obd_client.addressing = got.addressing
+            self.identity, self._identify_done = autoconnect.Identity(profiles.OBD2, "OBD-II vehicle"), True
+        return self.run_job("Asking the vehicle", work, done, expect=8.0)
+
+    # --- what the screens show about the connection ---
+    def maybe_auto_read(self) -> bool:
+        """Read the codes by themselves, once per connection, as soon as it's clear what the machine
+        speaks (the Codes page and the summary call this every frame). Reads only."""
+        if self._auto_read_done or not self.live or self.busy or self.finding or not self._identify_done:
+            return False
+        self._auto_read_done = True
+        if self.code_count() is not None:
+            return False                        # already read by hand on this connection
+        if self.protocol == profiles.OBD2 and (self.obd_client is None or not self.obd_client.available):
+            return False                        # a car only answers questions, and listen-only can't ask
+        return self.read_codes("active" if self.protocol == profiles.OBD2 else "full")
+
+    @property
+    def identifying(self) -> bool:
+        return self.live and not self._identify_done
+
+    def live_opened(self):
+        """The Live page is showing: a car's values are streamed while it is (they only come when asked)."""
+        self._stream_wanted = self.protocol == profiles.OBD2
+
+    def live_closed(self):
+        """Left the Live page: stop the streaming it started (not while a log is recording)."""
+        st = self.obd_streamer
+        if self._stream_wanted and st is not None and st.running and not self.recording:
+            st.stop()
+        self._stream_wanted = False
+
+    def code_count(self) -> int | None:
+        """Codes found by the last read on this connection (None: not read yet)."""
+        if self.protocol == profiles.OBD2:
+            if self.obd_codes is None:
+                return None
+            return sum(len(c) for kinds in self.obd_codes.values() for c in kinds.values())
+        return None if self.result is None else self.result.code_count
+
+    def module_count(self) -> int:
+        if self.session is None:
+            return 0
+        if self.protocol == profiles.OBD2:
+            known = set(self.obd_client.known_ecus) if self.obd_client is not None else set()
+            return len(known | set(self.obd_live.sniffer.modules()))
+        if self.roster is not None and self.roster.modules:
+            return sum(1 for m in self.roster.modules if m.frames)
+        return len(self.session.ecus) + len(self.session.canopen_nodes())
+
+    def machine_text(self) -> str:
+        """What this is, in a few words: "J1939 machine", "OBD-II vehicle", "Identifying..."."""
+        if self.connection is None:
+            return ""
+        if self.identity.text:
+            return self.identity.text
+        if self.protocol == profiles.OBD2:
+            return "OBD-II vehicle"
+        return "Identifying..." if self.identifying else "Machine"
+
+    def chain(self) -> list[tuple[str, str, str]]:
+        """The connection as three links, for the lamps: (name, level, what it means).
+        Adapter (plugged in?), Bus (traffic?), Machine (recognised, answering?)."""
+        a = self.adapter
+        if self.connection is not None and a.level in (link.OFF, link.WAIT):
+            a = link.Status(link.OK, a.text, a.detail)          # connected through it, so it's there
+        b = self.bus
+        if self.connection is None:
+            m = (link.OFF, "Not connected")
+        elif self.identifying:
+            m = (link.WAIT, "Working out what this machine is")
+        elif self.identity.protocol or self.module_count():
+            m = (link.OK, self.machine_text())
+        else:
+            m = (link.WAIT, "Nothing recognised on this bus yet")
+        return [("Adapter", a.level, a.detail or a.text), ("Bus", b.level, b.detail or b.text),
+                ("Machine", m[0], m[1])]
+
     # --- Auto-Connect (core.autoconnect) ---
     def manual_settings(self) -> list[str]:
-        from ..core import autoconnect
-        return autoconnect.manual(self.settings, self.other_port() is not None)
+        """What's been set by hand. Which way the unit is connected (cable, Bluetooth, simulator) is
+        picked on the Connect page itself, so it isn't one of them."""
+        return [m for m in autoconnect.manual(self.settings, self.other_port() is not None)
+                if m != "not the CAN adapter"]
 
     def auto_connect(self):
         """The Connect page's big button: listen first (the finder, listen-only), connect at what it
@@ -1486,6 +1719,7 @@ class DeviceContext:
         if self.connection is not None or self.finding or self.busy:
             return
         self._auto_pending = True
+        self.verdict = None
         self.connect()
 
     def connect_by_hand(self):
@@ -1493,8 +1727,9 @@ class DeviceContext:
         self.connect()
 
     def auto_reset(self):
-        from ..core import autoconnect
+        source = self.settings.get("can.source")
         autoconnect.reset(self.settings)
+        self.settings.set("can.source", source)        # cable / Bluetooth / simulator stays as picked
         self.toast("Back to Auto-Connect: it listens first, then finds the bitrate and the bus")
 
     def add_borrowed(self, entries: list, froms: list) -> str | None:
@@ -1511,12 +1746,18 @@ class DeviceContext:
         self.toast(f"Added {len(entries)} value(s) to '{self.profile_name()}': Live shows them now")
         return path
 
+    def _candidates(self) -> list:
+        """The profiles on the unit worth comparing with this bus: the same kind of machine."""
+        found = profiles.arrange(profiles.available_profiles()[0])
+        kind = self.identity.protocol or (profiles.OBD2 if self.protocol == profiles.OBD2 else None)
+        return autoconnect.same_kind(found, kind)
+
     def check_profiles(self):
         """Rank the known profiles against the bus now (``profile_matches``); the best one that
         fits better than the profile in use, or None."""
         if self.session is None:
             return None
-        found = profiles.arrange(profiles.available_profiles()[0])
+        found = self._candidates()
         self.profile_matches = profile_match.similar(found, profiles.present_pgns(self.session))
         return profile_match.better_than_active(self.profile_matches, profiles.active())
 
