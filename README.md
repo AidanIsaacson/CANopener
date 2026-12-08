@@ -1,21 +1,16 @@
 # CANopener
 
-**Automatic, but never a black box.**
+**A free, open-source scan tool for forklifts, equipment, and cars**
 
-A free, open-source scan tool for **forklifts and other heavy equipment**, and trucks and cars
-too. Plug a CAN adapter into a Linux laptop (or the CANopener handheld), connect to the machine,
-and read fault codes, watch live data, and record what happens while you work the machine.
+**No $1000 cables, no subscriptions, no gatekeeping.**
 
-No $1000 dongles, no subscriptions, no gatekeeping.
-
-**The idea behind it:** OEMs like to pretend their machines are special, and that only their
-cable and their software will do. They aren't reinventing the wheel: they're adopting a protocol.
+OEMs like to pretend their machines are special, that only *their*
+cable with *their* software will do. They aren't reinventing the wheel, they're adopting a protocol.
 The standards are published, and it's almost all the same data, live on the bus, just waiting to
-be read. CANopener is built to put that together by itself, so you can connect to a machine it
-has never seen and get codes and readings in plain words. And it shows its work: what it found,
-what it decided and why, which values are only a guess, and how to change anything it got wrong.
-A tool for a technician facing an unfamiliar machine, not a library of machines someone else has
-already described.
+be read. CANopener is built to quickly and intuitively connect to nearly any machine's CANBUS and give you the 
+data you need to get the job done.
+
+If it doesn't know, it'll tell you, and then it'll take its best guess.
 
 ![Fault Codes after a full scan: warning lamps per module, active and stored codes, and the details of the selected code](docs/images/j1939-fault-codes.png)
 
