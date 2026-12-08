@@ -4,6 +4,39 @@ J1939 / CANopen / OBD-II / CAN diagnostics. Python 3.10+. Every doc is listed in
 start with docs/ARCHITECTURE.md (software structure, open work) and docs/DEVELOPING.md (dev setup,
 profile format, plugins).
 
+## What CANopener is for
+
+**Automatic, but never a black box.** A scan tool for trained technicians, forklifts and similar
+industrial equipment first. Plug it into a CAN bus and it works out enough of the bus by itself to
+show error codes and sensor data in plain words, without a profile written for that machine
+first. Judge every change by whether it serves that.
+
+* **It works machines out itself, locally.** It identifies what's on the bus from what the devices
+  say about themselves (CANopen identity and PDO mapping, J1939 addresses and DMs) and from device
+  knowledge built in from public maker documents. No internet or AI when it runs: Claude is a
+  development aid only. Check what the app can already ask a machine before inferring by hand.
+* **Never a black box.** Every automatic decision is shown, with the reason, and can be overridden:
+  bitrate, interface, listen-only, which node is which, what a value means. Manual controls stay
+  one step away. A failure says what happened and what to try next. Everything sent, received and
+  concluded goes in a log the user can read and keep. Streamlined means fewer steps for the common
+  job, never hidden workings.
+* **Plain words, with guesses marked.** The user sees codes and named values, not raw frames. A
+  value nothing identifies is shown as a best guess, marked as a guess, and the raw traffic is
+  logged. A way for users to label them is still to come.
+* **Where the user can read codes, they can clear them too**: with the device's documented method,
+  else the standard one (CiA 301 0x1003, J1939 DM11). Only when the user asks, behind the
+  confirmation in "Rules": nothing clears codes on its own.
+* **The user always knows what's happening:** whether it's listening, asking or waiting, whether
+  anything was sent, and whether a result is complete. Nothing useful only flashes up in a
+  pop-up: keep it on screen, or in a history the user can scroll back through.
+* **Priorities.** The handheld is the main product. The desktop app stays fully supported and gets
+  every feature it can use (it's what testers run). Linux only for now (a Pi, laptop or desktop
+  with a CAN HAT, USB or Bluetooth adapter); Windows much later. Cars (OBD-II and other automotive
+  diagnostics) come second, under their own tile on the handheld. Profiles, team access and
+  uploads support the core: repeat machines, gaps discovery can't close, and OEM knowledge that
+  belongs in the private plugin. Serial lines and meters are confirmed features that wait until
+  the core is dialed-in on confirmed hardware: don't grow them unasked.
+
 ## Commands
 
 ```bash

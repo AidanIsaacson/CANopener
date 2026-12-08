@@ -1,17 +1,21 @@
 # CANopener
 
-A free, open-source diagnostic tool for **heavy equipment, trucks and cars**. Plug a USB CAN
-adapter into a Linux laptop, connect to the machine, and read fault codes, watch live data, and
-record what happens while you work the machine.
+**Automatic, but never a black box.**
+
+A free, open-source scan tool for **forklifts and other heavy equipment**, and trucks and cars
+too. Plug a CAN adapter into a Linux laptop (or the CANopener handheld), connect to the machine,
+and read fault codes, watch live data, and record what happens while you work the machine.
 
 No $1000 dongles, no subscriptions, no gatekeeping.
 
-**The idea behind it:** most CAN buses aren't a black box or magic. They're programmatic and
-fundamentally alike: the same messages repeat, and each value sits in the same bytes every time.
-So starting from the published standards and what the bus itself does, it shouldn't be hard to
-work out what's on any bus you put your probes in. CANopener is built for that: a tool for a
-technician facing an unfamiliar machine, not a library of machines someone else has already
-described. Change one thing on the machine, and it shows you which bytes followed.
+**The idea behind it:** OEMs like to pretend their machines are special, and that only their
+cable and their software will do. They aren't reinventing the wheel: they're adopting a protocol.
+The standards are published, and it's almost all the same data, live on the bus, just waiting to
+be read. CANopener is built to put that together by itself, so you can connect to a machine it
+has never seen and get codes and readings in plain words. And it shows its work: what it found,
+what it decided and why, which values are only a guess, and how to change anything it got wrong.
+A tool for a technician facing an unfamiliar machine, not a library of machines someone else has
+already described.
 
 ![Fault Codes after a full scan: warning lamps per module, active and stored codes, and the details of the selected code](docs/images/j1939-fault-codes.png)
 
@@ -32,11 +36,9 @@ described. Change one thing on the machine, and it shows you which bytes followe
 * **Logs built for the intermittent fault.** Records everything on the bus; tap the spacebar to
   tag "it just shut down", and your tags are drawn on the chart. Trim to the interesting part,
   export to a USB stick.
-* **Work out a machine it has never seen.** Tag a timestamp each time you change one thing
-  (key on, start, lift, tilt), and it lists the bytes and bits that followed, leaves out the
-  counters and checksums, and tells you when an unknown value is really engine speed in other
-  units. Name them from a short list and they become a machine profile, built from what the bus
-  did and from nobody's documentation.
+* **Automatic, not a black box.** It works out what's on the bus by itself, then shows you what
+  it found, what it decided and why, and which values are only a guess. Anything it got wrong,
+  you can change.
 * **Opens in about a second.**
 
 More, with screenshots: **[Features](docs/FEATURES.md)**.

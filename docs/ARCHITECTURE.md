@@ -406,19 +406,52 @@ Full / Quick flow as a single-threaded state machine; the handheld's screen
 
 ## Open work
 
-What's still to do for the handheld and beyond, roughly in priority order. Other docs refer to
-these by name.
+What's still to do, grouped by the priorities in CLAUDE.md ("What CANopener is for") and roughly
+in order within each group. Other docs refer to these by name.
 
+### The core: a scan tool that works machines out itself
+
+* **Discovery on connect.** CANopen nodes describe themselves, and the app can already ask them,
+  but only from the CLI (`canopener-cli canopen --pdo-map`, `CanopenClient.read_tpdos`,
+  `core/importers.py`). Auto-Connect, the desktop app and the handheld should do it on every
+  connection, after the bitrate is found (listen-only first, as now): find the nodes, identify
+  each one (0x1000, 0x1008, 0x1009 / 0x100A, 0x1018: `node_info`), match it against a built-in
+  device library, and read its PDO configuration, transmit (0x1800 / 0x1A00) *and* receive
+  (0x1400 / 0x1600, not read today), for exact byte layouts and who sends and consumes each ID.
+  Every step shows on screen as it happens, with what it sent and found, and can be overridden.
+  What nothing identifies is shown as a best guess, marked as one. Still to decide: the handheld
+  screens, and whether polling documented values (SDO, so it transmits) during a capture is on
+  by default.
+* **A built-in device library.** Per device (vendor ID and device name or product code): its
+  fault codes in our own plain words, its object dictionary entries (name, unit, scale), its EMCY
+  format and its documented clear method. Written by hand from the maker's freely published
+  documents, each cited (CLAUDE.md "Provenance"), never from dealer-tool files. Format and
+  location still to decide. First devices: Curtis F4-A, 1220E and 3140.
+* **Codes per device, and a clear wherever they can be read.** Decode EMCY and the 0x1003 history
+  with the library. Wherever the user can read a device's codes, offer to clear them: the device's
+  documented method, falling back to the CiA 301 0x1003 write. Only when the user asks, behind the
+  usual confirmation; nothing clears on its own.
+* **Feedback that stays on screen.** The user always sees what the tool is doing (listening,
+  asking, waiting), whether it sent anything, and whether a result is complete. Messages that
+  now show briefly as pop-ups and clear before they're read should stay on screen or in a
+  history the user can scroll back through, on both front-ends.
+* **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
+  dialog. Part of it is **Handheld text entry** below.
+* **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
+  transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`
+  has the command and channel names, no UI yet) and Component Test (ELECTRONICS.md 6.7).
+* **Handheld text entry.** The handheld picks machine details from the bus or the recent list but
+  can't type them (or the concern / question): an on-screen keyboard would cover those, the upload
+  server's address and token, and naming timestamps.
+* **Cars on their own tile.** OBD-II and the other automotive diagnostics move out of the CAN
+  flow into their own tile on the handheld's home screen.
 * **Shared settings.** *Partly done:* `core/settings.py` (`~/.config/canopener/settings.json`)
   holds what both UIs share and the handheld uses it. The desktop GUI still keeps interface,
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once
   to migrate) is the remaining step.
-* **Kernel receive timestamps.** `SocketCanBackend.recv()` stamps frames with `time.time()` in
-  Python after `recv()` returns: wall-clock (it jumps when a Pi with no RTC gets NTP time after
-  boot) and subject to scheduler jitter. For lining CAN up with Pico captures, enable
-  `SO_TIMESTAMPNS` and read the kernel's receive time with `recvmsg()` (falling back to
-  `time.time()`), and record the capture's T+0 on `time.monotonic()` alongside wall time. Test it on
-  `vcan0` and the MCP2518FD; it can't be exercised without SocketCAN.
+
+### Supporting the core
+
 * **Two CAN channels.** *Partly done.* The unit's own CAN connectors are **ports**, named by where
   they are (**CAN 1**, **CAN 2**: `Hardware.can_ports()`, from the SPI device, so the names hold
   whatever Linux called the interfaces). Each can be switched off (`can.ports_off`). One port is
@@ -437,19 +470,28 @@ these by name.
     second log is saved raw.
   * **Open question:** whether codes should ever be read on the watched bus (that means
     transmitting there). Swapping ports does it today.
-* **CAN FD.** The backend reads classic 16-byte frames only. Add `CAN_RAW_FD_FRAMES` and 72-byte
-  frames (J1939-22 uses FD); the MCP2518FD and CANable 2.0 both support it.
+* **Kernel receive timestamps.** `SocketCanBackend.recv()` stamps frames with `time.time()` in
+  Python after `recv()` returns: wall-clock (it jumps when a Pi with no RTC gets NTP time after
+  boot) and subject to scheduler jitter. For lining CAN up with Pico captures, enable
+  `SO_TIMESTAMPNS` and read the kernel's receive time with `recvmsg()` (falling back to
+  `time.time()`), and record the capture's T+0 on `time.monotonic()` alongside wall time. Test it on
+  `vcan0` and the MCP2518FD; it can't be exercised without SocketCAN.
+* **Transmit:** more actions on the confirm-first path (saved frame replay). Machine-changing OEM
+  commands we worked out ourselves can live here (with their evidence, CLAUDE.md "Provenance");
+  ones from dealer tools stay in private plugins.
 * **Team access, the rest.** The handheld joins by request only (no keyboard for an invite link:
   a QR code or a short code typed with the encoder would do). Possible next steps: per-install
   upload credentials issued at join (replacing the shared `UPLOAD_TOKENS`). *Done:* the admin
   page on the server (`/admin`) for approving from a phone.
-* **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
-  transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`
-  has the command and channel names, no UI yet) and Component Test (ELECTRONICS.md 6.7).
-* **CANopen:** read PDO mappings (0x1A00..) to suggest signal layouts.
-* **Transmit:** more actions on the confirm-first path (saved frame replay). Machine-changing OEM
-  commands we worked out ourselves can live here (with their evidence, CLAUDE.md "Provenance");
-  ones from dealer tools stay in private plugins.
+* **CAN FD.** The backend reads classic 16-byte frames only. Add `CAN_RAW_FD_FRAMES` and 72-byte
+  frames (J1939-22 uses FD); the MCP2518FD and CANable 2.0 both support it.
+
+### Confirmed, but waiting until the core is dialed-in
+
+* **Serial lines on the screens.** Recording and analysis are CLI-only so far, plus the Zapi
+  console mode: the Log tool on both front-ends should offer serial lines next to the meters, and
+  `Hardware` could list a USB-serial adapter as an installed option. A live version of the
+  analysis (kinds and checksums as you record) would help at the machine.
 * **Bluetooth OBD adapters:** check everything against a real adapter and vehicles, then
   multi-PID requests and the non-CAN Mode 06 decoder: [BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#gaps-to-fill).
 * **Ideas from the first thin K-line machine (2026-11-13), not done yet.** That day's work is in
@@ -494,13 +536,13 @@ these by name.
     request and a request can be missing (non-CAN vehicles); the adapter trace header says
     "protocol not found yet" and gives the ELM version rather than the STN chip; the probe's
     "(n bytes)" counts are off by one for answers that don't echo their option byte.
-* **Serial lines on the screens.** Recording and analysis are CLI-only so far, plus the Zapi
-  console mode: the Log tool on both front-ends should offer serial lines next to the meters, and
-  `Hardware` could list a USB-serial adapter as an installed option. A live version of the
-  analysis (kinds and checksums as you record) would help at the machine.
-* **Handheld text entry.** The handheld picks machine details from the bus or the recent list but
-  can't type them (or the concern / question): an on-screen keyboard would cover those, the upload
-  server's address and token, and naming timestamps.
+
+### Much later
+
+* **Windows** (macOS after it). The protocol code and the Qt desktop app are portable, and
+  python-can adapters already work there. What's Linux-only: finding adapters and setting the
+  bitrate (`core/interfaces.py` reads `/sys` and runs `ip link`), the installers and updates, and
+  file locations and permissions.
 
 ## Adding things
 
