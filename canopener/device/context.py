@@ -156,6 +156,9 @@ class DeviceContext:
         self.obd_codes: dict | None = None  # last OBD-II read: module -> {stored/pending/permanent: [codes]}
         self.obd_client = None
         self.obd_streamer = None
+        self.car = None                     # core.carscan.CarScan: the Car tile's last (or running) scan
+        self.car_report = None              # its CarReport once done
+        self.car_steps: list = []           # its steps as they happen
         self.capture = Capture(plan=list(self.settings.get("log.plan") or []))
         self.last_saved: str | None = None
         self.uploads = upload.UploadQueue(self.settings)     # started by the app (start_uploads)
@@ -609,6 +612,8 @@ class DeviceContext:
         self.session = conn.session
         self.result = None
         self.obd_codes = None
+        self.car, self.car_report, self.car_steps = None, None, []
+        self.obd_live.use_obdb(None)
         self.j1939_live.clear()
         self.obd_live.clear()
         self._bus_level, self._bus_was_ok = link.OFF, False
@@ -1113,6 +1118,89 @@ class DeviceContext:
                 then(label, lines)
         return self.run_job(label, lambda: work(backend, capture.folder, progress), done)
 
+    # ------------------------------------------------------------------
+    # the car scan (Car tile: core.carscan)
+    # ------------------------------------------------------------------
+    def car_scan(self, full: bool = False) -> bool:
+        """Every module on the car, what each is, its codes. Reads only."""
+        from ..core import carscan
+        if not self.live:
+            self.toast("Connect first")
+            return False
+        if not self.can_transmit:
+            self.toast("A car scan has to ask the modules: connect without listen-only")
+            return False
+        if self.obd_streamer is not None and self.obd_streamer.running:
+            self.obd_streamer.stop()
+
+        def on_step(step):
+            def show():
+                self.car_steps.append(step)
+                self.progress = step.text
+            self.post(show)
+
+        scan = carscan.CarScan(self.session, full=full, obd_client=self.obd_client, on_step=on_step,
+                               extended_choice=self.settings.get("car.extended") or "")
+        self.car, self.car_report, self.car_steps = scan, None, []
+        expect = (180.0 if full else 20.0) if scan.slow else (6.0 if full else 3.0)
+        return self.run_job("Full scan" if full else "Scanning the car", scan.run, self._car_scanned, expect=expect)
+
+    def _car_scanned(self, report):
+        self.car_report = report
+        self._car_extended()
+        if report.code_count():
+            self.cue("codes")
+
+    def _car_extended(self):
+        """An installed OBDb signalset's values: decoded in Live, asked for while streaming."""
+        from ..core import obdb
+        cmds = list(self.car.obdb_commands) if self.car is not None else []
+        self.obd_live.use_obdb(obdb.Decoder(cmds) if cmds else None)
+        if self.obd_streamer is not None:
+            self.obd_streamer.extra = cmds
+
+    def car_stop(self):
+        if self.car is not None:
+            self.car.stop()
+
+    def car_snapshot(self, module, code: str, then=None) -> bool:
+        if self.car is None:
+            return False
+        scan = self.car
+        return self.run_job(f"Reading the snapshot of {code}", lambda: scan.read_snapshot(module, code), then)
+
+    def car_clear(self, module, then=None) -> bool:
+        """One module's codes; the screen has asked first (``carscan.CLEAR_WARNING``)."""
+        if self.car is None or not self.can_transmit:
+            self.toast("Clearing codes has to transmit: connect to the car without listen-only")
+            return False
+        scan = self.car
+
+        def work():
+            res = scan.clear(module)
+            scan.reread(module)
+            return res
+        return self.run_job(f"Clearing {module.title()}", work, then)
+
+    def car_clear_all(self, then=None) -> bool:
+        if self.car is None or not self.can_transmit:
+            self.toast("Clearing codes has to transmit: connect to the car without listen-only")
+            return False
+        return self.run_job("Clearing every module", self.car.clear_all, then)
+
+    def car_save(self) -> str:
+        """The report as text in the data folder; '' (and a toast) if it couldn't be written."""
+        from ..core import carscan
+        if self.car_report is None:
+            return ""
+        try:
+            path = carscan.save_report(self.car_report)
+        except OSError as e:
+            self.toast(f"Couldn't save the report: {e}")
+            return ""
+        self.toast(f"Report saved: {os.path.basename(path)}")
+        return path
+
     def obd_label(self, ecu: int) -> str:
         if self.obd_client is not None:
             return self.obd_client.ecu_label(ecu)
@@ -1139,7 +1227,8 @@ class DeviceContext:
 
     def _obd_poll_list(self) -> list[tuple[int, int]]:
         m = self.obd_live
-        picked = [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected if k in m.rows]
+        picked = [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
+                  if k in m.rows and m.rows[k].sig.pid is not None]
         return list(dict.fromkeys(picked)) or m.polled()
 
     # ------------------------------------------------------------------

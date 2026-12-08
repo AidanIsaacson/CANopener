@@ -53,11 +53,12 @@ def decode_dtc_list(payload: bytes) -> list[str]:
 # --- generic (SAE J2012 / ISO 15031-6) descriptions -----------------------------------
 #
 # Only *generic* codes are described: those the standard defines the same for every maker (P0xxx,
-# P2xxx, P34xx, U0xxx ...). Manufacturer codes (P1xxx, P30xx-P33xx, C1/B1/U1xxx, ...) mean
-# different things per OEM, so they get no text -- the tool must not invent one. ``is_generic``
-# says which is which; OEM meanings belong in a plugin.
+# P2xxx, P34xx, B0/C0/U0xxx ...). Manufacturer codes (P1xxx, P30xx-P33xx, C1/B1/U1xxx, ...) mean
+# different things per OEM, so they get no text here: the tool must not invent one. ``is_generic``
+# says which is which; OEM meanings belong in a vehicle library entry or a plugin. The titles come
+# from the code book (``codebook.py``, obdex).
 
-from .dtc_codes import DTC as _TABLE  # noqa: E402 - the big table lives in its own (generated) file
+from . import codebook  # noqa: E402
 
 # The third character of a P-code selects the subsystem (SAE J2012). Verified, structural -- not
 # a guess about any particular code.
@@ -78,10 +79,10 @@ _P_SUBSYSTEM = {
 }
 _LETTER_SYSTEM = {"P": "Powertrain", "C": "Chassis", "B": "Body", "U": "Network / communication"}
 
-GENERIC_DTC: dict[str, str] = _TABLE
 
-# The bundled text leaves out which bank / sensor a code is for (P0420 and P0430 read the same).
-# SAE J2012 assigns them by code range; these are the well-established ranges. (first, last, where)
+
+# Which bank / sensor a code is for, where SAE J2012 assigns it by code range (the code book's titles
+# mostly say it already; this fills in the ones that don't). (first, last, where)
 _LOCATIONS = [
     (0x0010, 0x0015, "Bank 1"), (0x0020, 0x0025, "Bank 2"),
     (0x0016, 0x0016, "Bank 1 Sensor A"), (0x0017, 0x0017, "Bank 1 Sensor B"),
@@ -136,10 +137,13 @@ def dtc_subsystem(code: str) -> str:
 
 def describe_dtc(code: str) -> str:
     """Best available description: the generic text if known, else a subsystem-level
-    label from the code structure. Manufacturer-specific codes say so (their meaning is OEM)."""
-    if code in GENERIC_DTC:
-        text, where = GENERIC_DTC[code], dtc_location(code)
+    label from the code structure. Manufacturer-specific codes say so (their meaning is OEM).
+    A UDS code's failure-type suffix ("C0035-13") is ignored here (``uds.describe_code`` adds it)."""
+    code = code.strip().upper()[:5]
+    text = codebook.title(code)
+    if text:
+        where = dtc_location(code)
         return f"{text} ({where})" if where and "Bank" not in text else text
     if not is_generic(code):
-        return f"{dtc_subsystem(code)} — manufacturer-specific (see OEM/plugin data)"
+        return f"{dtc_subsystem(code)}, manufacturer-specific code"
     return dtc_subsystem(code)

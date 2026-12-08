@@ -584,9 +584,11 @@ PAGES = [(ConnectPage, "Connect", icons.icon_connect), (CodesPage, "Codes", icon
 
 
 class CanScreen(Screen):
+    PAGES = PAGES           # (page class, rail label, icon); the Car tile has its own
+
     def __init__(self, app):
         super().__init__(app)
-        self.pages = [cls(app) for cls, _, _ in PAGES]
+        self.pages = [cls(app) for cls, _, _ in self.PAGES]
         for p in self.pages:
             p.parent = self
         self.index = 0                  # Connect: how to connect, or (connected) what it found
@@ -641,7 +643,7 @@ class CanScreen(Screen):
         rail_w = round(t.touch * 1.6)
         n = len(self.pages)
         h = min(round(t.touch * 1.3), rect.h // n)
-        for i, (_cls, label, icon) in enumerate(PAGES):
+        for i, (_cls, label, icon) in enumerate(self.PAGES):
             r = pygame.Rect(rect.x, rect.y + i * h, rail_w, h - t.pad // 2)
             on = i == self.index
             ui.panel(r, "accent" if on else "panel", t.radius)

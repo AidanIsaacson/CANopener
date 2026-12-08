@@ -56,12 +56,13 @@ def get(mode_id: str) -> Mode | None:
 
 def register_builtin():
     from . import ui
-    from .screens import can, controls, games, guide, log, meter, settings
+    from .screens import can, car, controls, games, guide, log, meter, settings
     register_mode(Mode("can", "CAN", ui.icon_can, can.CanScreen, can.status, 10, badge=can.badge))
+    register_mode(Mode("car", "Car", ui.icon_car, car.CarScreen, car.status, 15, badge=car.badge))
     register_mode(Mode("meter", "Meter", ui.icon_meter, meter.MeterScreen, meter.status, 20))
     register_mode(Mode("log", "Data log", ui.icon_log, log.LogScreen, log.status, 30))
     register_mode(Mode("settings", "System", ui.icon_settings, settings.SettingsScreen, settings.status, 90))
-    # after System, so the four soft keys stay CAN / Meter / Data log / System
+    # after System, so the first tiles stay CAN / Car / Meter / Data log / System
     register_mode(Mode("builder", "Profile builder", ui.icon_builder, guide.BuilderHome, guide.status, 92))
     register_mode(Mode("controls", "Control mapping", ui.icon_controls, controls.ControlMapScreen, controls.status,
                        93))

@@ -1,13 +1,16 @@
 """OBD-II (SAE J1979) tab: a generic scan tool for cars and light trucks.
 
-Pages: Trouble Codes (check / clear, jump to a code's live values or freeze frame), Live Data
+Pages: Vehicle Scan (every module on the car, what it is and its codes: ``gui/car_page.py`` over
+``core.carscan``), Trouble Codes (the emissions codes: check / clear, what a code means, jump to
+its live values or freeze frame), Live Data
 (the same screen as J1939's: plot, chart, hide plots, hide unticked, Log markers, over
 ``core.live.ObdLiveData``), Freeze Frame, Readiness, On-Board Tests (Mode 08), Test Results
 (Mode 06), Vehicle Info; the main window adds Bus Monitor at the end. Shown for the OBD-II vehicle
 profile.
 
-Live values are decoded passively from the frames on the bus (``obd.ObdSniffer``): polling just
-puts requests out, and the same decode serves a recorded log. Everything else talks through
+Live values are decoded passively from the frames on the bus (``obd.ObdSniffer``, and an installed
+OBDb signalset's through ``core.obdb``): polling (``core.obd_stream.ObdStreamer``) just puts
+requests out, and the same decode serves a recorded log. Everything else talks through
 ``core.obd.ObdClient`` on worker threads. The commands that change the vehicle (clear codes, start
 an on-board test) ask first. While the Log tool records, the tab keeps the bus busy: it reads the
 codes once, then streams the ticked PIDs, so the capture has OBD-II data the way a J1939 bus has
@@ -21,13 +24,15 @@ from .. import obd
 from ..core import units
 from ..core.live import ObdLiveData
 from ..core.obd import CLEAR_WARNING, ObdClient
+from ..core.obd_stream import ObdStreamer
 from . import themes
+from .car_page import CarPage, code_help_html
 from .qt import Qt, QtCore, QtWidgets, Signal
 from .tab_live import LiveTab
 from .widgets import item, setup_table
 
 BAD, WARN, CAUSE = "bad2", "caution", "info"        # row highlights: gui/themes.tint()
-P_CODES, P_LIVE, P_FREEZE, P_READY, P_TESTS, P_RESULTS, P_INFO = range(7)
+P_SCAN, P_CODES, P_LIVE, P_FREEZE, P_READY, P_TESTS, P_RESULTS, P_INFO = range(8)
 POLL_GAP = 0.01         # between live-data requests: ~100/s at most, polite to a busy gateway
 
 
@@ -60,12 +65,15 @@ class ObdTab(QtWidgets.QWidget):
         self._stream_pending = False    # Stream pressed before any PIDs were known: start after the read
         self._poll: list[tuple[int, int]] = []
         self._rate = 0.0
+        self._streamer: ObdStreamer | None = None
         self._freeze_by_ecu: dict = {}
         self._codes: list[tuple[int, str, str]] = []     # (ecu, kind, code) per table row
         lay = QtWidgets.QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
 
         self.pages = QtWidgets.QTabWidget()
+        self.car = CarPage(self)
+        self.pages.addTab(self.car, "Vehicle Scan")
         self.pages.addTab(self._codes_page(), "Trouble Codes")
         self.live = LiveTab(ctx, self, model=ObdLiveData(), settings_prefix="obd_live",
                             empty_text="No OBD-II values yet: press Read live data (or Stream).",
@@ -128,6 +136,10 @@ class ObdTab(QtWidgets.QWidget):
         self.show_freeze_btn.clicked.connect(self._show_code_freeze)
         row.addWidget(self.show_freeze_btn)
         lay.addLayout(row)
+        self.code_help = QtWidgets.QTextBrowser()
+        self.code_help.setOpenExternalLinks(True)
+        self.code_help.setMaximumHeight(220)
+        lay.addWidget(self.code_help)
         return w
 
     def _add_live_controls(self):
@@ -243,6 +255,7 @@ class ObdTab(QtWidgets.QWidget):
         if self.client is not None:
             self.client.close()
         self.client = ObdClient(session) if session is not None and not session.offline else None
+        self.car.reset()
         for t in (self.codes, self.freeze, self.readiness, self.results, self.info):
             t.setRowCount(0)
         self.mil_label.setText("")
@@ -269,6 +282,8 @@ class ObdTab(QtWidgets.QWidget):
         self.stream_btn.setEnabled(self.can_talk)
         self.run_test_btn.setEnabled(ok and self.test_pick.count() > 0)
         self._code_selected()
+        if hasattr(self, "car"):
+            self.car.update_enabled()
 
     def _job(self, what: str, fn, done):
         """Run ``fn(client)`` on a worker thread, then ``done(result)`` on the GUI thread."""
@@ -294,6 +309,7 @@ class ObdTab(QtWidgets.QWidget):
         self._jobs -= 1
         if not self._jobs:
             self.ctx.busy_changed.emit(False)
+            self.car._finished_job()
         self._update_enabled()
         if isinstance(result, Exception):
             self.ctx.status_message.emit(f"OBD-II: failed: {result}")
@@ -326,6 +342,9 @@ class ObdTab(QtWidgets.QWidget):
             self.live.refresh()
         if self._streaming:
             self._poll = self._poll_list()          # picked up by the polling thread
+            if self._streamer is not None:
+                self._streamer.todo = self._poll
+                self._rate = self._streamer.rate
             self.rate.setText(f"{self._rate:.0f} readings/s")
 
     # ------------------------------------------------------------------
@@ -490,6 +509,7 @@ class ObdTab(QtWidgets.QWidget):
         self.show_freeze_btn.setEnabled(sel is not None and cause == sel[2])
         if sel is None:
             self.code_detail.setText("")
+            self.code_help.clear()
             return
         ecu, kind, code = sel
         linked = ", ".join(obd.pid_name(p) for p in pids) or "none (no standard sensor value for this code)"
@@ -497,6 +517,7 @@ class ObdTab(QtWidgets.QWidget):
             f"Freeze frame: from {cause}." if cause else "No freeze frame read for this module."
         self.code_detail.setText(f"<b>{code}</b> ({kind}, {self._label(ecu)}): {obd.describe_dtc(code)}<br>"
                                  f"Live values: {linked}. {snap}")
+        self.code_help.setHtml(code_help_html(code, state=kind.title()))
 
     def _freeze_cause(self, ecu: int) -> str | None:
         rows = self._freeze_by_ecu.get(ecu) or []
@@ -544,7 +565,7 @@ class ObdTab(QtWidgets.QWidget):
         recording with something ticked), else every value listed."""
         polled = self.model.polled()
         picked = [(self.model.rows[k].sa, self.model.rows[k].sig.pid) for k in self.model.selected
-                  if k in self.model.rows]
+                  if k in self.model.rows and self.model.rows[k].sig.pid is not None]
         if picked and (self.live.only_checked.isChecked() or self._auto_stream):
             return list(dict.fromkeys(picked))
         return polled
@@ -568,25 +589,9 @@ class ObdTab(QtWidgets.QWidget):
         self._streaming = True
         self._poll = self._poll_list()
         self.stream_btn.setText("■ Stop")
-        client = self.client
-
-        def loop():
-            n, t0 = 0, time.time()
-            while self._streaming:
-                todo = list(self._poll)
-                if not todo:
-                    time.sleep(0.2)
-                for ecu, pid in todo:
-                    if not self._streaming:
-                        break
-                    if client.read_pid(ecu, pid) is not None:
-                        n += 1
-                    time.sleep(POLL_GAP)
-                if time.time() - t0 >= 1.0:
-                    self._rate, n, t0 = n / (time.time() - t0), 0, time.time()
-
-        self._stream_thread = threading.Thread(target=loop, name="obd-live", daemon=True)
-        self._stream_thread.start()
+        self._streamer = ObdStreamer(self.client, POLL_GAP)
+        self._streamer.extra = list(self.car.obdb_commands)
+        self._streamer.start(self._poll)
         self._update_enabled()
 
     def _start_pending(self):
@@ -604,9 +609,9 @@ class ObdTab(QtWidgets.QWidget):
         if not self._streaming:
             return
         self._streaming = False
-        t = getattr(self, "_stream_thread", None)
-        if t is not None:
-            t.join(timeout=2.0)
+        if self._streamer is not None:
+            self._streamer.stop()
+            self._streamer = None
         self.stream_btn.setText("▶ Stream")
         self.rate.setText("")
         self._update_enabled()

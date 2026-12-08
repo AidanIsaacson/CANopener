@@ -71,7 +71,8 @@ def open_connection(kind: str, channel: str = "can0", *, listen_only: bool = Fal
     device (``can.elm327.parse_channel``), and ``elm_protocol`` its ATSP protocol ("0" = search,
     "A" = J1939). A car only works by asking, so ``listen_only`` applies to J1939 only. ELM_SIM's
     channel picks the simulated vehicle: "sim", "sim:29", "sim:vpw", "sim:iso9141", "sim:j1939" ...
-    (``sim.elm.VEHICLES``)."""
+    (``sim.elm.VEHICLES``), or "sim:uds" for a car on OBD on UDS (SAE J1979-2); OBD_SIM's channel
+    "uds" does the same."""
     sim = None
     if kind == SOCKETCAN and pythoncan.is_spec(channel):
         backend = pythoncan.PythonCanBackend(channel, bitrate, listen_only)
@@ -94,7 +95,7 @@ def open_connection(kind: str, channel: str = "can0", *, listen_only: bool = Fal
     elif kind == OBD_SIM:
         from ..sim.obd import ObdSimulator
         bus = VirtualBus()
-        sim = ObdSimulator(VirtualBackend(bus, "obd-ecu"), seed=sim_seed)
+        sim = ObdSimulator(VirtualBackend(bus, "obd-ecu"), seed=sim_seed, obd_on_uds=channel == "uds")
         sim.start()
         backend = VirtualBackend(bus, "sim")
     elif kind == CANOPEN_SIM:
@@ -120,7 +121,8 @@ def open_connection(kind: str, channel: str = "can0", *, listen_only: bool = Fal
         vehicle = channel.partition(":")[2] if ":" in (channel or "") else "11"
         if vehicle == "j1939" and elm_protocol == "0":
             elm_protocol = elm327.J1939_PROTOCOL        # the automatic search never picks J1939
-        sim = SimulatedCar(seed=sim_seed, vehicle=vehicle)
+        on_uds = vehicle == "uds"
+        sim = SimulatedCar(seed=sim_seed, vehicle="11" if on_uds else vehicle, obd_on_uds=on_uds)
         sim.start()
         backend = elm327.ElmBackend("simulated", protocol=elm_protocol,
                                     stream=elm327.SocketStream(sim.adapter.host_socket))

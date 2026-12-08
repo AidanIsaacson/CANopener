@@ -9,6 +9,13 @@ freeze frame, Mode 06 test results (the catalyst test failing, to go with P0420)
 Mode 04 clear (answered "response pending" first, as real ECUs often do, then cleared: codes,
 freeze frame, monitors reset, MIL off), the Mode 08 EVAP leak test, and a small UDS responder.
 
+Beside the emissions modules, the car has the chassis and body modules a full system scan finds
+(``MODULES``), laid out like a Honda's (the VIN is a Honda's): ABS / stability control, airbags
+and power steering on 29-bit IDs speaking UDS, with codes, identification and a snapshot record,
+and a body module on 11-bit 0x740 speaking KWP2000, which no vehicle library lists, so only a
+full scan finds it. ``obd_on_uds=True`` makes the emissions modules answer OBD on UDS (SAE
+J1979-2) instead of classic OBD-II.
+
 Standard public PIDs/DTCs only. It mirrors ``sim/machine.py`` (a backend user on the same bus) and
 uses the pure ``obd`` package for encoding, so the sim and the client agree by construction.
 """
@@ -34,6 +41,42 @@ UDS_DTCS = [(0x45, 0x61, 0x00, 0x08), (0x07, 0x30, 0x00, 0x08)]     # C0561-00, 
 
 
 @dataclass
+class SimModule:
+    """A chassis / body module: not an emissions module, so it ignores OBD-II requests."""
+
+    name: str
+    protocol: str                       # "uds" or "kwp"
+    request_id: int
+    response_id: int
+    extended: bool
+    dtcs: list                          # UDS: (b0, b1, b2, status); KWP: (b0, b1, status)
+    ident: dict = field(default_factory=dict)       # UDS DID -> bytes, or KWP option -> bytes
+    snapshots: dict = field(default_factory=dict)   # UDS: code bytes (3) -> record bytes
+    tx_cf: list = field(default_factory=list)
+    rx: obd.IsoTpReassembler = field(default_factory=obd.IsoTpReassembler)
+    original: list = field(default_factory=list)
+
+
+def default_modules() -> list[SimModule]:
+    """The car's other modules. Codes are SAE J2012 generic ones (with failure-type bytes), plus one
+    made-up maker code (B1234) to show how a maker's own code reads."""
+    f29 = lambda a: (0x18DA00F1 | (a << 8), 0x18DAF100 | a)    # noqa: E731
+    return [
+        SimModule("VSA", "uds", *f29(0x28), True,
+                  dtcs=[(0x40, 0x35, 0x13, 0x09), (0x40, 0x40, 0x00, 0x28)],      # C0035-13 active, C0040-00 history
+                  ident={0xF197: b"VSA", 0xF18A: b"SIM BRAKES", 0xF187: b"57114-SIM-A010", 0xF195: b"2.3",
+                         0x4001: bytes([0x30, 0x31, 0x2F, 0x30])},    # made up: four wheel speeds, km/h
+                  snapshots={bytes([0x40, 0x35, 0x13]): bytes([0x01, 0x02, 0xF4, 0x0D, 48, 0xF4, 0x42, 0x30, 0xD4])}),
+        SimModule("SRS", "uds", *f29(0x53), True, dtcs=[(0x80, 0x01, 0x13, 0x2C)],     # B0001-13 stored
+                  ident={0xF197: b"SRS", 0xF18A: b"SIM RESTRAINTS", 0xF187: b"77959-SIM-A020"}),
+        SimModule("EPS", "uds", *f29(0x30), True, dtcs=[], ident={0xF197: b"EPS", 0xF187: b"39990-SIM-A030"}),
+        SimModule("BCM", "kwp", 0x740, 0x748, False, dtcs=[(0x92, 0x34, 0x60)],         # B1234 present now
+                  ident={0x97: b"BODY CONTROL", 0x87: b"38800-SIM-A040", 0x8A: b"SIM BODY",
+                         0x90: VIN.encode("ascii")}),
+    ]
+
+
+@dataclass
 class _Ecu:
     name: str
     request_id: int
@@ -48,7 +91,8 @@ class _Ecu:
 
 
 class ObdSimulator:
-    def __init__(self, backend: CanBackend, seed: float | None = None, addressing: str = "11"):
+    def __init__(self, backend: CanBackend, seed: float | None = None, addressing: str = "11",
+                 obd_on_uds: bool = False, modules: list | None = None):
         self.backend = backend
         self.t0 = seed if seed is not None else time.time()
         self.extended = addressing == "29"
@@ -67,6 +111,10 @@ class ObdSimulator:
         self.uds_data: dict[int, bytes] = {0xF190: VIN.encode("ascii"), 0xF18C: b"SIM-ECM-000042",
                                            0xF195: b"SIM 1.4.2", 0xF18B: bytes([0x20, 0x24, 0x03])}
         self.resets = 0
+        self.on_uds = obd_on_uds
+        self.modules: list[SimModule] = default_modules() if modules is None else modules
+        for m in self.modules:
+            m.original = list(m.dtcs)
         self._running = False
         self._thread: threading.Thread | None = None
 
@@ -162,6 +210,12 @@ class ObdSimulator:
         """The answer bodies (usually one; Mode 04 sends 'pending' first) for a request body."""
         mode, pid = body[0], body[1] if len(body) > 1 else None
         ecm = ecu is self.ecm
+        if self.on_uds:
+            if mode < 0x10:
+                return []                               # a J1979-2 vehicle ignores classic OBD-II
+            got = self._on_uds_response(ecu, body, functional)
+            if got is not None:
+                return got
         if mode >= 0x10:
             return [r] if ecm and (r := self._uds_response(body)) is not None else []
         if mode == 0x01 and pid is not None:
@@ -223,6 +277,101 @@ class ObdSimulator:
         name = b"ECM\x00-EngineControl" if ecu is self.ecm else b"TCM\x00-TransmissionCtl"
         return [bytes([0x49, 0x0A, 0x01]) + name.ljust(20, b"\x00")[:20]]
 
+    def _on_uds_response(self, ecu: _Ecu, body: bytes, functional: bool) -> list[bytes] | None:
+        """OBD on UDS (SAE J1979-2): the classic answers, asked and given in UDS form. None: not an
+        OBD-on-UDS request (the ECM's own UDS responder takes it)."""
+        sid = body[0]
+        if sid == 0x22 and len(body) >= 3 and body[1] in (0xF4, 0xF6, 0xF8):
+            mode = {0xF4: 0x01, 0xF6: 0x06, 0xF8: 0x09}[body[1]]
+            classic = self._classic(ecu, bytes([mode, body[2]]))
+            if not classic:
+                return [] if functional else [bytes([0x7F, 0x22, 0x31])]
+            data = classic[0][2:]
+            if mode == 0x09 and body[2] in (0x02, 0x04, 0x06, 0x0A):
+                data = data[1:]                         # no 'number of items' byte in the UDS form
+            return [bytes([0x62, body[1], body[2]]) + data]
+        if sid == 0x19 and len(body) >= 3 and body[1] == 0x42 and body[2] == 0x33:
+            mask = body[3] if len(body) > 3 else 0xFF
+            recs = [(c, 0x08) for c in ecu.stored] + [(c, 0x04) for c in ecu.pending]
+            recs = [(c, st) for c, st in recs if st & mask]
+            return [bytes([0x59, 0x42, 0x33, 0xFF, 0xFF, 0x04])
+                    + b"".join(bytes([0x20]) + obd.encode_dtc(c) + bytes([0x00, st]) for c, st in recs)]
+        if sid == 0x19 and len(body) >= 3 and body[1] == 0x55:
+            return [bytes([0x59, 0x55, 0x33, 0xFF]) + b"".join(obd.encode_dtc(c) + bytes([0x00, 0x08])
+                                                              for c in ecu.permanent)]
+        if sid == 0x14 and body[1:4] == b"\xff\xff\x33":
+            self._clear()
+            return [bytes([0x54])]
+        return None
+
+    def _classic(self, ecu: _Ecu, body: bytes) -> list[bytes]:
+        """The classic answer to a classic request, whatever ``on_uds`` says."""
+        self.on_uds, was = False, self.on_uds
+        try:
+            return self._response(ecu, body, True)
+        finally:
+            self.on_uds = was
+
+    # --- the chassis and body modules ---
+    def _module_response(self, m: SimModule, body: bytes) -> bytes | None:
+        sid = body[0]
+        if sid == 0x3E:
+            return bytes([0x7E, 0x00])
+        if m.protocol == "uds":
+            if sid == 0x10:
+                return bytes([0x50, body[1] if len(body) > 1 else 0x01, 0x00, 0x32, 0x01, 0xF4])
+            if sid == 0x19 and len(body) >= 2 and body[1] == 0x02:
+                mask = body[2] if len(body) > 2 else 0xFF
+                return bytes([0x59, 0x02, 0xFF]) + b"".join(bytes(d) for d in m.dtcs if d[3] & mask)
+            if sid == 0x19 and len(body) >= 2 and body[1] == 0x03:
+                return bytes([0x59, 0x03]) + b"".join(c + bytes([0x01]) for c in m.snapshots)
+            if sid == 0x19 and len(body) >= 6 and body[1] == 0x04:
+                code = bytes(body[2:5])
+                st = next((d[3] for d in m.dtcs if bytes(d[:3]) == code), 0x00)
+                return bytes([0x59, 0x04]) + code + bytes([st]) + m.snapshots.get(code, b"")
+            if sid == 0x14 and len(body) == 4:
+                m.dtcs = []
+                return bytes([0x54])
+            if sid == 0x22 and len(body) >= 3:
+                did = (body[1] << 8) | body[2]
+                if did in m.ident:
+                    return bytes([0x62, body[1], body[2]]) + m.ident[did]
+                return bytes([0x7F, 0x22, 0x31])
+            return bytes([0x7F, sid, 0x11])
+        # KWP2000: no UDS code read
+        if sid == 0x18 and len(body) >= 4:
+            return bytes([0x58, len(m.dtcs)]) + b"".join(bytes(d) for d in m.dtcs)
+        if sid == 0x14 and len(body) >= 3:
+            m.dtcs = []
+            return bytes([0x54, body[1], body[2]])
+        if sid == 0x1A and len(body) >= 2:
+            if body[1] in m.ident:
+                return bytes([0x5A, body[1]]) + m.ident[body[1]]
+            return bytes([0x7F, 0x1A, 0x12])
+        if sid == 0x10:
+            return bytes([0x50, body[1] if len(body) > 1 else 0x81])
+        return bytes([0x7F, sid, 0x11])
+
+    def _module_frame(self, m: SimModule, data: bytes):
+        tx = lambda d: self.backend.send(CanFrame(m.response_id, bytes(d), extended=m.extended,    # noqa: E731
+                                                  timestamp=time.time()))
+        if data[0] >> 4 == 0x3:
+            for cf in m.tx_cf:
+                tx(cf)
+            m.tx_cf = []
+            return
+        done = m.rx.feed(m.request_id, data)
+        if m.rx.needs_flow_control:
+            m.rx.needs_flow_control.clear()
+            tx(obd.flow_control_frame())
+        if done is None or not done[1]:
+            return
+        resp = self._module_response(m, done[1])
+        if resp is not None:
+            frames = obd.segment(resp, pad=0x00)
+            tx(frames[0])
+            m.tx_cf = frames[1:]
+
     def _clear(self):
         self.cleared = True
         self.evap_test_running = False
@@ -265,6 +414,9 @@ class ObdSimulator:
         frames = obd.segment(body, pad=0x00)
         self._tx(ecu, frames[0])
         ecu.tx_cf = frames[1:]
+
+    def module(self, name: str) -> SimModule:
+        return next(m for m in self.modules if m.name == name)
 
     def _tx(self, ecu: _Ecu, data: bytes):
         self.backend.send(CanFrame(ecu.response_id, bytes(data), extended=self.extended, timestamp=time.time()))
@@ -320,6 +472,13 @@ class ObdSimulator:
             except OSError:
                 time.sleep(0.2)
                 continue
-            if fr is None or fr.error or fr.extended != self.extended or fr.can_id not in ids:
+            if fr is None or fr.error:
+                continue
+            m = next((m for m in self.modules if m.extended == fr.extended and m.request_id == fr.can_id), None)
+            if m is not None:
+                if fr.data:
+                    self._module_frame(m, bytes(fr.data))
+                continue
+            if fr.extended != self.extended or fr.can_id not in ids:
                 continue
             self._on_frame(fr.can_id, bytes(fr.data))

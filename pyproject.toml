@@ -38,7 +38,7 @@ version = { attr = "canopener.__version__" }
 include = ["canopener*"]
 
 [tool.setuptools.package-data]
-canopener = ["profiles/*.json", "devices/*.json", "assets/*"]
+canopener = ["profiles/*.json", "devices/*.json", "vehicles/*.json", "assets/*", "obd/data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -52,4 +52,3 @@ select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E741", "B905"]  # zip(strict=) is noise here
 
 [tool.ruff.lint.per-file-ignores]
-"canopener/obd/dtc_codes.py" = ["E501"]   # generated data table

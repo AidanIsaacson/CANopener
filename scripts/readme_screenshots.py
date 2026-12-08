@@ -26,6 +26,7 @@ from canopener.core import connection, link  # noqa: E402
 from canopener.gui import log_panel as _lp  # noqa: E402
 from canopener.gui.main_window import MainWindow  # noqa: E402
 from canopener.gui.qt import QtCore, QtWidgets  # noqa: E402
+from canopener.gui.tab_obd import P_CODES  # noqa: E402
 from canopener.gui.trim_dialog import TrimDialog  # noqa: E402
 from canopener.gui.widgets import fit_columns  # noqa: E402
 
@@ -154,7 +155,7 @@ pump(1.5)                                        # the adapter lamp is re-checke
 save(p, "signal-finder.png")
 w.close()
 
-# 4/5. OBD-II: trouble codes, then a code's sensors in Live Data.
+# 4/5. OBD-II: the whole-car scan, trouble codes, then a code's sensors in Live Data.
 w = window()
 w.log_panel.hide()
 w.conn_panel.hide()
@@ -162,13 +163,24 @@ w.source.setCurrentIndex(w.source.findData(connection.OBD_SIM))
 w.connect()
 pump(0.5)
 o = w.obd
+o.car.start(True)                                # full scan: finds the body module too
+wait(lambda: not o._jobs and o.car.report is not None)
+abs_row = next(i for i, m in enumerate(o.car._modules) if m.kind == "abs")
+o.car._select(o.car.modules, abs_row)
+o.car.read_snapshot()
+wait(lambda: not o._jobs)
+w.resize(1100, 720)
+pump(0.5)
+fit_columns(o.car.modules)
+save(o.car, "vehicle-scan.png")
+o.pages.setCurrentIndex(P_CODES)
 o.check_codes()
 wait(lambda: not o._jobs and o.codes.rowCount() >= 5)
 row = next(i for i, (_, _, code) in enumerate(o._codes) if code == "P0171")    # lean bank 1: trims + MAF
 o.select_code(row)
 w.resize(960, 520)
 pump(0.5)
-save(o.pages.widget(0), "obd-trouble-codes.png")
+save(o.pages.widget(P_CODES), "obd-trouble-codes.png")
 o._show_code_live()
 wait(lambda: o._streaming and o.live.plotted)
 o.live.only_checked.setChecked(True)

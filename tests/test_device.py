@@ -776,6 +776,53 @@ def test_clearing_obd_codes_asks_first(app_for):
     assert not any(ctx.obd_codes[e]["stored"] for e in ctx.obd_codes)
 
 
+def test_car_tile_scans_reads_a_snapshot_and_clears_a_module(app_for, tmp_path, monkeypatch):
+    from canopener.core import config
+    from canopener.device.screens.base import ConfirmDialog, InfoDialog
+    from canopener.device.screens.car import CarScreen, ModulePage, ScanPage
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("car")                                 # not connected: the OBD-II profile, said so
+    assert isinstance(app.top, CarScreen) and ctx.protocol == "obd2" and "OBD-II" in ctx.current_toast()
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.pop()
+    app.open_mode("car")
+    car = app.top
+    assert isinstance(car.page, ScanPage)                # connected: straight to Scan
+    press(app, pygame.K_F1)                              # Scan
+    assert ctx.wait_idle(20)
+    app.step([])
+    r = ctx.car_report
+    assert r is not None and r.vin and len(r.modules) == 5 and ctx.car_steps
+    titles = [m.title() for m in r.modules]
+    car.page.view.focus = titles.index("ABS / stability control")
+    app.action(inp.SELECT)
+    assert isinstance(app.top, ModulePage) and app.top.m.name == "VSA"
+    press(app, pygame.K_F2)                              # Snapshot of the first code
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert isinstance(app.top, InfoDialog) and "Vehicle speed: 48 km/h" in app.top.lines
+    assert any("Common causes" in line for line in app.top.lines)
+    app.pop()
+    app.pop()
+    car.page.view.focus = titles.index("Airbags (SRS)")
+    app.action(inp.SELECT)
+    press(app, pygame.K_F3)                              # Clear... asks first, No by default
+    assert isinstance(app.top, ConfirmDialog) and "Airbags" in app.top.text
+    app.action(inp.SELECT)                               # No
+    assert ctx.connection.simulator.module("SRS").dtcs
+    press(app, pygame.K_F3)
+    app.action(inp.ROTATE, 1)
+    app.action(inp.SELECT)                               # Clear
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert isinstance(app.top, InfoDialog) and "No codes now." in app.top.lines
+    assert not ctx.connection.simulator.module("SRS").dtcs
+    assert ctx.car_save() and list((tmp_path / "car").iterdir())
+
+
 def test_clearing_is_refused_in_listen_only(app_for):
     app = app_for(can__listen_only=True)
     ctx = app.ctx

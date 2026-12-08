@@ -30,6 +30,7 @@ from ..j1939.dtc import decode_dm, fmi_text
 from ..j1939.ids import parse_id
 from ..j1939.signals import all_signals, id_signals
 from ..j1939.spn import spn_name
+from ..uds.watch import ToolWatch
 from . import canopen, identity, profiles, units
 from .capture import LIVE_CSV, SUMMARY_TXT, TRAFFIC_CSV, Capture, fmt_elapsed
 from .measure import ChannelSeries, read_measurements, value_at
@@ -87,6 +88,7 @@ class _Analysis:
         self.errors: list[tuple[float, str]] = []    # error frames (the adapter or the bus reporting trouble)
         self.thin: set[int] = set()         # OBD-II modules that listed no live values at all
         self.obd = obd.ObdSniffer()
+        self.watch = ToolWatch()            # diagnostic requests and answers (a scan tool at work)
         self.series: dict[str, ChannelSeries] = {}
         # Text signals (display messages): the timeline notes each different message once, the
         # first time it shows (a blinking "LOW BTRY" would otherwise fill it).
@@ -117,6 +119,7 @@ class _Analysis:
                 (self.thin.discard if any(data[3:7]) else self.thin.add)(fr.can_id)
         if not fr.error:
             self.obd.feed(fr.can_id, fr.extended, bytes(fr.data), t)
+            self.watch.feed(fr.can_id, bytes(fr.data), fr.extended, t)
             if self.text_by_id or self.text_by_pgn:
                 self._texts(fr)
         if not fr.extended or fr.error or (fr.can_id & 0x1FFF0000) in (0x18DA0000, 0x18DB0000):
@@ -427,6 +430,7 @@ def summary_text(a: _Analysis, serial=None) -> str:
             if not any(kinds.values()):
                 L.append(f"  {a.obd.label(ecu)} answered: no codes ({', '.join(kinds) or 'stored'})")
 
+    L += tool_watch_lines(a)
     L += measurement_summary(a)
     if serial is not None:
         L += serial_summary(serial)
@@ -440,6 +444,26 @@ def summary_text(a: _Analysis, serial=None) -> str:
         L.append(f"  {sa_name(e.sa):<28} {e.frames:>8} frames   first {fmt_elapsed(e.first_seen - a.t0)}"
                  f"   last {fmt_elapsed(e.last_seen - a.t0)}")
     return "\n".join(L) + "\n"
+
+
+WATCH_SKIP = (0x01, 0x02)       # live data and freeze-frame polling: the Live data columns have those
+WATCH_MAX = 400
+
+
+def tool_watch_lines(a: _Analysis) -> list[str]:
+    """What a diagnostic tester asked and got back (this app, or a scan tool recorded at work),
+    in words, with every request that changes the vehicle marked '!'."""
+    ex = [e for e in a.watch.exchanges if e.service not in WATCH_SKIP and e.service != 0x3E]
+    if not ex:
+        return []
+    changing = sum(1 for e in ex if e.changes)
+    L = ["", f"-- Diagnostic requests and answers ({len(ex)}; {changing} that change the vehicle, marked !) --",
+         "  (live-data polling and 'tester present' left out; seconds from the start of the capture)"]
+    lines = a.watch.lines(skip=WATCH_SKIP, t0=a.t0)
+    L += ["  " + line for line in lines[:WATCH_MAX]]
+    if len(lines) > WATCH_MAX:
+        L.append(f"  ... and {len(lines) - WATCH_MAX} more")
+    return L
 
 
 def _example(a: _Analysis, row: identity.TrafficRow) -> str:

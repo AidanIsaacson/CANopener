@@ -1,0 +1,147 @@
+{
+ "make": "Subaru",
+ "makes": [
+  "Subaru"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "746",
+   "rx": "74E",
+   "kind": "steering",
+   "models": [
+    "Ascent",
+    "Ascent 2023",
+    "Crosstrek Hybrid",
+    "Forester",
+    "Forester 2022",
+    "Forester Hybrid",
+    "Forester Preglobal",
+    "Impreza",
+    "Impreza 2020",
+    "Legacy",
+    "Legacy Preglobal",
+    "Outback",
+    "Outback 2023",
+    "Outback Preglobal",
+    "Outback Preglobal 2018"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "787",
+   "rx": "78F",
+   "kind": "camera",
+   "models": [
+    "Ascent",
+    "Ascent 2023",
+    "Crosstrek Hybrid",
+    "Forester",
+    "Forester 2022",
+    "Forester Hybrid",
+    "Forester Preglobal",
+    "Impreza",
+    "Impreza 2020",
+    "Legacy",
+    "Legacy Preglobal",
+    "Outback",
+    "Outback 2023",
+    "Outback Preglobal",
+    "Outback Preglobal 2018"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7A2",
+   "rx": "7AA",
+   "kind": "engine",
+   "models": [
+    "Ascent 2023",
+    "Outback 2023"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7A3",
+   "rx": "7AB",
+   "kind": "transmission",
+   "models": [
+    "Ascent 2023",
+    "Outback 2023"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7B0",
+   "rx": "7B8",
+   "kind": "abs",
+   "models": [
+    "Ascent",
+    "Ascent 2023",
+    "Crosstrek Hybrid",
+    "Forester",
+    "Forester 2022",
+    "Forester Hybrid",
+    "Forester Preglobal",
+    "Impreza",
+    "Impreza 2020",
+    "Legacy",
+    "Legacy Preglobal",
+    "Outback",
+    "Outback 2023",
+    "Outback Preglobal",
+    "Outback Preglobal 2018"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "7E8",
+   "kind": "engine",
+   "models": [
+    "Ascent",
+    "Crosstrek Hybrid",
+    "Forester",
+    "Forester 2022",
+    "Forester Hybrid",
+    "Forester Preglobal",
+    "Impreza",
+    "Impreza 2020",
+    "Legacy",
+    "Legacy Preglobal",
+    "Outback",
+    "Outback Preglobal",
+    "Outback Preglobal 2018"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E1",
+   "rx": "7E9",
+   "kind": "transmission",
+   "models": [
+    "Ascent",
+    "Forester",
+    "Forester 2022",
+    "Forester Hybrid",
+    "Forester Preglobal",
+    "Impreza",
+    "Impreza 2020",
+    "Legacy",
+    "Legacy Preglobal",
+    "Outback",
+    "Outback Preglobal",
+    "Outback Preglobal 2018"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), subaru/fingerprints.py",
+   "sure": false
+  }
+ ]
+}

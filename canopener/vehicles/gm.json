@@ -1,0 +1,30 @@
+{
+ "make": "GM",
+ "makes": [
+  "Chevrolet",
+  "GMC",
+  "Cadillac",
+  "Buick",
+  "Pontiac",
+  "Saturn",
+  "Hummer"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "24B",
+   "rx": "253",
+   "kind": "camera",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), gm/values.py (extra_ecus)",
+   "sure": false
+  },
+  {
+   "tx": "24B",
+   "rx": "64B",
+   "kind": "camera",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), gm/values.py (extra_ecus)",
+   "sure": false
+  }
+ ]
+}

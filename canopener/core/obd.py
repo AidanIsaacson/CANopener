@@ -63,6 +63,7 @@ class ObdClient:
         self.session = session
         self.timeout = timeout
         self.addressing = addressing            # None: detect on first use
+        self.on_uds = False                     # SAE J1979-2: OBD asked with UDS services (obd.onuds)
         self.ecu_names: dict[int, str] = {}     # response id -> "ECM" etc., from Mode 09 PID 0A
         self.known_ecus: set[int] = set()       # every ECU that has answered a functional request
         self._lock = threading.RLock()
@@ -100,7 +101,14 @@ class ObdClient:
             pending: set[int] = set()
             try:
                 req_id = addr.functional_id if target is None else target
-                if not self._send(req_id, addr.extended, obd.request_frame(mode, pid, extra=extra)):
+                if self.on_uds:
+                    body = obd.onuds.request(mode, pid, extra)
+                    if body is None:
+                        return out          # nothing to ask on a J1979-2 vehicle (freeze frame)
+                    frame = obd.request_frame(body[0], None, extra=body[1:])
+                else:
+                    frame = obd.request_frame(mode, pid, extra=extra)
+                if not self._send(req_id, addr.extended, frame):
                     return out
                 last = time.time()          # when the last answer frame arrived
                 deadline = last + timeout
@@ -123,7 +131,8 @@ class ObdClient:
                     reasm.needs_flow_control.clear()
                     if done is None:
                         continue
-                    resp = obd.decode(done[1])
+                    msg = obd.onuds.response(mode, pid, done[1]) if self.on_uds else done[1]
+                    resp = obd.decode(msg)
                     if resp is None or resp.mode != mode:
                         continue
                     if resp.pending:                    # the real answer follows
@@ -149,17 +158,22 @@ class ObdClient:
         return self.addressing or obd.ELEVEN_BIT
 
     def detect_addressing(self) -> obd.Addressing | None:
-        """Try 11-bit, then 29-bit, with the 'supported PIDs' request every OBD-II ECU answers.
-        An OBD adapter (``can.elm327``) that has already found the vehicle's protocol says which."""
+        """Try 11-bit, then 29-bit, with the 'supported PIDs' request every OBD-II ECU answers; then
+        the same in its OBD-on-UDS form (SAE J1979-2: ``22 F4 00``), for the vehicles that no longer
+        answer the classic one. An OBD adapter (``can.elm327``) that has already found the
+        vehicle's protocol says which width."""
         order = (obd.ELEVEN_BIT, obd.TWENTY_NINE_BIT)
         backend = getattr(self.session, "backend", None)
         if getattr(backend, "answers_only", False) and getattr(backend, "protocol", ""):
             order = (obd.TWENTY_NINE_BIT,) if backend.extended else (obd.ELEVEN_BIT,)
-        for addr in order:
-            if self._transact(addr, None, 0x01, 0x00, b"", self.timeout, False):
-                self.addressing = addr
-                self.read_ecu_names()
-                return addr
+        for on_uds in (False, True):        # classic OBD-II first, then OBD on UDS (SAE J1979-2)
+            self.on_uds = on_uds
+            for addr in order:
+                if self._transact(addr, None, 0x01, 0x00, b"", self.timeout, False):
+                    self.addressing = addr
+                    self.read_ecu_names()
+                    return addr
+        self.on_uds = False
         return None
 
     def read_ecu_names(self) -> dict[int, str]:

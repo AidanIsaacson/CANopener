@@ -396,6 +396,52 @@ def test_obd_tab_reads_simulator(app, tmp_path, monkeypatch):
     w.close()
 
 
+def test_vehicle_scan_page(app, monkeypatch, tmp_path):
+    """The Vehicle Scan page: every module with its codes, a code's help and snapshot, clearing one
+    module (declined = nothing sent) and saving the report."""
+    from canopener.core import config, connection
+    from canopener.gui.main_window import MainWindow
+
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    w = MainWindow()
+    w.show()
+    w.source.setCurrentIndex(w.source.findData(connection.OBD_SIM))
+    w.connect()
+    pump(app, 0.3)
+    car = w.obd.car
+    assert car.scan_btn.isEnabled() and not car.clear_all_btn.isEnabled()
+    car.start(False)
+    assert _wait(app, lambda: not w.obd._jobs and car.report is not None, 30)
+    titles = [car.modules.item(r, 0).text() for r in range(car.modules.rowCount())]
+    assert titles[:2] == ["Engine", "Transmission"] and "ABS / stability control" in titles
+    assert car.steps.count() > 5 and "VIN" in car.summary.text()
+    car._select(car.modules, titles.index("ABS / stability control"))
+    assert car.codes.item(0, 0).text() == "C0035-13" and car.codes.item(0, 1).text() == "Active"
+    assert "Wheel Speed Sensor" in car.help.toPlainText() and "Common causes" in car.help.toPlainText()
+    assert car.snapshot_btn.isEnabled()
+    car.read_snapshot()
+    assert _wait(app, lambda: not w.obd._jobs and "Vehicle speed: 48 km/h" in car.help.toPlainText())
+
+    answers = [qt.QtWidgets.QMessageBox.StandardButton.No]
+    monkeypatch.setattr(qt.QtWidgets.QMessageBox, "warning", lambda *a, **k: answers[0])
+    car._select(car.modules, titles.index("Airbags (SRS)"))
+    car.clear_module()
+    pump(app, 0.3)
+    assert w.ctx.connection.simulator.module("SRS").dtcs
+    answers[0] = qt.QtWidgets.QMessageBox.StandardButton.Yes
+    car.clear_module()
+    assert _wait(app, lambda: not w.obd._jobs and not w.ctx.connection.simulator.module("SRS").dtcs)
+    pump(app, 0.2)
+    srs = titles.index("Airbags (SRS)")
+    assert car.modules.item(srs, 3).text() == "0" and "no codes now" in car.steps.item(car.steps.count() - 1).text()
+
+    car.save()
+    saved = list((tmp_path / "car").iterdir())
+    assert len(saved) == 1 and "Vehicle speed: 48 km/h" in saved[0].read_text()
+    w.disconnect()
+    w.close()
+
+
 def test_log_tool_records_obd(app, tmp_path):
     """Recording on a car: the OBD-II tab polls for the capture's whole length, markers show on
     its chart, the capture keeps an OBD-II report, and opening its log brings the values back."""
@@ -962,8 +1008,8 @@ def test_obd2_is_its_own_profile(app, tmp_path):
     w.profile.setCurrentIndex(w.profile.findData("obd2"))
     assert shown() == {"OBD-II (Auto)"} and not tabs.tabBar().isVisible()
     pages = [w.obd.pages.tabText(i) for i in range(w.obd.pages.count())]
-    assert pages == ["Trouble Codes", "Live Data", "Freeze Frame", "Readiness", "On-Board Tests", "Test Results",
-                     "Vehicle Info", "Bus Monitor"]
+    assert pages == ["Vehicle Scan", "Trouble Codes", "Live Data", "Freeze Frame", "Readiness", "On-Board Tests",
+                     "Test Results", "Vehicle Info", "Bus Monitor"]
     assert tabs.currentWidget() is w.obd and not w.lamps.isVisible()
     w.show_tab(w.monitor)                                 # View > Bus Monitor still gets there
     assert w.obd.pages.currentWidget() is w.monitor

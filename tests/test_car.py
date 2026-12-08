@@ -1,0 +1,339 @@
+"""The car side: code book, VIN decode, module addressing, KWP2000 on CAN, OBD on UDS, the
+tool-watch decoder, and the car scan against the simulated car (directly and through the
+simulated Bluetooth OBD adapter)."""
+
+import pytest
+
+from canopener import uds
+from canopener.core import carscan, connection, vehicles
+from canopener.core.obd import ObdClient
+from canopener.core.uds import UdsClient, probe, probe_many
+from canopener.obd import codebook, onuds, vin
+from canopener.sim.obd import SimModule
+from canopener.uds import kwp, target
+from canopener.uds.target import Target
+from canopener.uds.watch import ToolWatch
+
+HONDA_VIN = "1HGCM82633A004352"     # the simulators' VIN (a valid Honda VIN, check digit 3)
+
+
+# --- code book (OBDex) -------------------------------------------------------------------------
+def test_code_book_titles_and_help():
+    assert codebook.title("P0420") == "Catalyst System Efficiency Below Threshold Bank 1"
+    assert codebook.title("p0420 ") == codebook.title("P0420")
+    assert codebook.title("P1ZZZ") == ""
+    h = codebook.help_for("P0420")
+    assert h is not None and h.description and h.causes and h.symptoms
+    assert all(likely in ("likely", "possible", "less likely") for _cause, likely in h.causes)
+    assert "Catalyst" in "\n".join(h.lines())
+    assert "mil" in codebook.flags("P0420")
+    assert codebook.help_for("P1ZZZ") is None
+    assert "CC0" in codebook.SOURCE
+
+
+# --- VIN (NHTSA vPIC) --------------------------------------------------------------------------
+def test_vin_decode():
+    v = vin.decode(HONDA_VIN)
+    assert v.valid and v.check_ok and v.make == "Honda" and v.year == 2003
+    assert v.country == "United States" and v.wmi == "1HG"
+    assert "2003 Honda" in v.summary()
+    bad = vin.decode(HONDA_VIN[:8] + "9" + HONDA_VIN[9:])
+    assert bad.valid and not bad.check_ok
+    assert any("check digit" in n.lower() for n in bad.notes())
+    assert not vin.decode("not a vin").valid
+    assert vin.clean(" 1hgcm82633a004352\n") == HONDA_VIN
+
+
+def test_vin_model_year_cycle():
+    # position 10 'E' is 1984 or 2014; a letter at position 7 (North American VINs) means 2010 on
+    assert sorted(vin.model_years("JF1GPAA6XE8000000"))[:2] == [1984, 2014]
+    assert vin.model_year("1F1GPAAH0E8000000") == 2014
+    assert vin.model_year("1F1GPA6H0E8000000") == 1984
+    assert vin.check_digit(HONDA_VIN) == "3"
+
+
+# --- addressing --------------------------------------------------------------------------------
+def test_target_parse_and_labels():
+    t = target.parse("7B0")
+    assert (t.request_id, t.response_id, t.extended) == (0x7B0, 0x7B8, False) and t.label() == "7B0"
+    assert target.parse("241:641").response_id == 0x641
+    f = target.parse("18DA28F1")
+    assert f.extended and f.response_id == 0x18DAF128 and f.label() == "18DA28F1"
+    assert target.fixed29(0x28) == f
+    e = target.parse("750.0F")
+    assert e.address == 0x0F and e.room == 6 and e.label() == "750.0F"
+    assert Target(0x7E0, 0x7E8).room == 7
+    with pytest.raises(ValueError):
+        target.parse("zz")
+
+
+# --- KWP2000 -----------------------------------------------------------------------------------
+def test_kwp_codes_and_names():
+    assert kwp.read_dtcs_by_status() == bytes([0x18, 0x02, 0xFF, 0x00])
+    codes = kwp.parse_dtcs(bytes([0x58, 0x02, 0x92, 0x34, 0x60, 0x01, 0x33, 0x20]))
+    assert [(c, kwp.state(s)) for c, s, _w in codes] == [("B1234", "Active"), ("P0133", "Stored")]
+    assert kwp.status_words(0xE0)[-1] == "warning light on"
+    assert kwp.option_name(0x8A) == "System supplier (KWP 0x8A)"
+    assert kwp.option_name(0x45) == "Identification 0x45"
+    with pytest.raises(ValueError):
+        kwp.parse_dtcs(bytes([0x7F, 0x18, 0x11]))
+
+
+# --- UDS code words, snapshots -----------------------------------------------------------------
+def test_uds_code_words_and_snapshot_lines():
+    assert uds.describe_code("C0035-13") == "Right Front Wheel Speed Sensor Supply: open circuit"
+    assert uds.state(0x09) == "Active" and uds.state(0x08) == "Stored" and uds.state(0x04) == "Pending"
+    snap = {"records": [{"record": 1, "values": [(0xF40D, b"\x30"), (0xF442, b"\x30\xd4"), (0x1234, b"\x01")],
+                         "rest": b""}]}
+    lines = uds.snapshot_lines(snap, {0x1234: {"name": "Pump", "mul": 2, "unit": "bar"}})
+    assert lines == ["Snapshot record 1:", "  Vehicle speed: 48 km/h", "  Control module voltage: 12.5 V",
+                     "  Pump: 2 bar"]
+    assert uds.snapshot_lines({"records": []}) == ["No snapshot stored for this code."]
+
+
+# --- OBD on UDS (SAE J1979-2) ------------------------------------------------------------------
+def test_obd_on_uds_translation():
+    assert onuds.request(0x01, 0x0C) == bytes([0x22, 0xF4, 0x0C])
+    assert onuds.request(0x09, 0x02) == bytes([0x22, 0xF8, 0x02])
+    assert onuds.request(0x03, None) == bytes([0x19, 0x42, 0x33, 0x08, 0xFF])
+    assert onuds.request(0x04, None) == bytes([0x14, 0xFF, 0xFF, 0x33])
+    assert onuds.request(0x02, 0x0C) is None                   # freeze frames have no translation
+    assert onuds.response(0x01, 0x0C, bytes([0x62, 0xF4, 0x0C, 0x1A, 0xF8])) == bytes([0x41, 0x0C, 0x1A, 0xF8])
+    assert onuds.response(0x09, 0x02, bytes([0x62, 0xF8, 0x02]) + b"VIN") == bytes([0x49, 0x02, 0x01]) + b"VIN"
+    wwh = bytes([0x59, 0x42, 0x33, 0xFF, 0xFF, 0x04, 0x20, 0x04, 0x20, 0x00, 0x08])
+    assert onuds.parse_codes(wwh) == [("P0420-00", 0x08)]
+    assert onuds.response(0x03, None, wwh) == bytes([0x43, 0x01, 0x04, 0x20])
+    assert onuds.response(0x01, 0x0C, bytes([0x7F, 0x22, 0x31])) == bytes([0x7F, 0x01, 0x31])
+
+
+# --- watching a scan tool ----------------------------------------------------------------------
+def test_tool_watch_pairs_and_marks():
+    w = ToolWatch()
+    w.feed(0x7B0, bytes([0x02, 0x10, 0x03, 0, 0, 0, 0, 0]), t=1.0)
+    w.feed(0x7B8, bytes([0x06, 0x50, 0x03, 0x00, 0x32, 0x01, 0xF4, 0]), t=1.05)
+    w.feed(0x7B0, bytes([0x04, 0x14, 0xFF, 0xFF, 0xFF, 0, 0, 0]), t=2.0)
+    w.feed(0x7B8, bytes([0x03, 0x7F, 0x14, 0x78, 0, 0, 0, 0]), t=2.05)
+    w.feed(0x7B8, bytes([0x01, 0x54, 0, 0, 0, 0, 0, 0]), t=2.5)
+    assert w.pairs == {0x7B8: 0x7B0}
+    assert len(w.exchanges) == 2
+    clear = w.exchanges[1]
+    assert clear.changes and clear.ok and clear.pending == 1
+    lines = w.lines()
+    assert len(lines) == 2 and " ! " in lines[1] and "lear" in lines[1]
+
+
+# --- vehicle library (opendbc) -----------------------------------------------------------------
+def test_vehicle_library():
+    makers = vehicles.load()
+    honda = vehicles.for_make("Honda", makers)
+    assert honda is not None and "opendbc" in honda.source
+    kinds = {h.kind for h in honda.hints}
+    assert {"abs", "airbag"} <= kinds
+    assert all(not h.sure for h in honda.hints)            # addresses seen on some models: a guess
+    assert vehicles.for_make("Lexus / Toyota", makers) is not None
+    assert vehicles.for_make("Nobody Motors", makers) is None
+
+
+# --- the car scan against the simulator --------------------------------------------------------
+@pytest.fixture
+def car():
+    conn = connection.open_connection(connection.OBD_SIM)
+    yield conn
+    conn.close()
+
+
+def _by_name(report, name):
+    return next(m for m in report.modules if m.name == name)
+
+
+def test_quick_scan_finds_and_names_modules(car):
+    steps = []
+    sc = carscan.CarScan(car.session, on_step=steps.append)
+    rep = sc.run()
+    assert rep.vin == HONDA_VIN and rep.maker.startswith("Honda") and rep.obd.startswith("classic")
+    assert {m.where() for m in rep.modules} == {"7E0", "7E1", "18DA28F1", "18DA53F1", "18DA30F1"}
+    vsa = _by_name(rep, "VSA")
+    assert vsa.kind == "abs" and vsa.kind_sure and vsa.protocol == "uds"
+    assert {(c.code, c.state) for c in vsa.codes} == {("C0035-13", "Active"), ("C0040-00", "Stored")}
+    srs = _by_name(rep, "SRS")
+    assert [c.code for c in srs.codes] == ["B0001-13"] and srs.title() == "Airbags (SRS)"
+    assert _by_name(rep, "EPS").codes == []
+    engine = next(m for m in rep.modules if m.where() == "7E0")
+    assert {"P0420", "P0133"} <= {c.code for c in engine.codes}
+    assert any(c.state == "Permanent" for c in engine.codes)
+    assert rep.gaps and "quick scan" in rep.gaps[0]
+    assert steps and all(s.line() for s in steps)
+    text = "\n".join(rep.lines())
+    assert "C0035-13" in text and "Every step" in text
+
+
+def test_full_scan_finds_kwp_body_module(car):
+    rep = carscan.CarScan(car.session, full=True).run()
+    body = next(m for m in rep.modules if m.where() == "740")
+    assert body.protocol == "kwp" and body.found_by == "sweep" and body.name == "BODY CONTROL"
+    assert body.kind == "body" and body.kind_sure
+    assert [(c.code, c.state) for c in body.codes] == [("B1234", "Active")]
+    assert rep.asked > 400 and len(rep.modules) == 6
+
+
+def test_snapshot_clear_and_reread(car):
+    sc = carscan.CarScan(car.session)
+    rep = sc.run()
+    snap = sc.read_snapshot(_by_name(rep, "VSA"), "C0035-13")
+    assert "  Vehicle speed: 48 km/h" in snap["lines"]
+    srs = _by_name(rep, "SRS")
+    assert sc.clear(srs) == (True, "cleared")
+    sc.reread(srs)
+    assert srs.codes == [] and car.simulator.module("SRS").dtcs == []
+    results = sc.clear_all()
+    assert all(ok for ok, _msg in results.values())
+    assert car.simulator.cleared and car.simulator.module("VSA").dtcs == []
+
+
+def test_scan_reads_only(car):
+    """A scan sends reads and TesterPresent only: nothing that changes a module."""
+    sent = []
+    car.session.add_listener(lambda fr: fr.tx and sent.append(bytes(fr.data)))
+    real_send = car.session.backend.send
+
+    def spy(frame):
+        sent.append(bytes(frame.data))
+        return real_send(frame)
+
+    car.session.backend.send = spy
+    carscan.CarScan(car.session, full=True).run()
+    services = set()
+    for data in sent:
+        if data[0] >> 4 == 0:
+            services.add(data[1])
+        elif data[0] >> 4 == 1:
+            services.add(data[2])
+    assert services and not services & {0x14, 0x04, 0x11, 0x2E, 0x2F, 0x31, 0x27, 0x10}
+    assert car.simulator.module("SRS").dtcs and not car.simulator.cleared
+
+
+def test_probe_many_matches_one_by_one(car):
+    targets = [target.fixed29(a) for a in (0x28, 0x29, 0x53)] + [Target(0x740, 0x748), Target(0x741, 0x749)]
+    got = probe_many(car.session, targets)
+    assert set(got) == {0, 2, 3}
+    assert got[0] == bytes([0x7E, 0x00])
+    assert probe(car.session, targets[3]) == bytes([0x7E, 0x00])
+    assert probe(car.session, targets[4], 0.1) == b""
+
+
+def test_kwp_module_refuses_uds_reads(car):
+    c = UdsClient(car.session, target=Target(0x740, 0x748), timeout=0.5)
+    try:
+        with pytest.raises(uds.UdsError):
+            c.read_dtcs()
+        assert [code for code, _s, _w in c.kwp_read_dtcs()] == ["B1234"]
+    finally:
+        c.close()
+
+
+def test_obd_on_uds_car():
+    conn = connection.open_connection(connection.OBD_SIM, "uds")
+    try:
+        rep = carscan.CarScan(conn.session).run()
+        assert "J1979-2" in rep.obd and rep.vin == HONDA_VIN
+        engine = next(m for m in rep.modules if m.where() == "7E0")
+        assert {"P0420", "P0133", "P0171"} <= {c.code for c in engine.codes}
+    finally:
+        conn.close()
+
+
+# --- through the simulated Bluetooth OBD adapter -----------------------------------------------
+def test_scan_through_obd_adapter_switches_width():
+    conn = connection.open_connection(connection.ELM_SIM, "sim")
+    try:
+        rep = carscan.CarScan(conn.session).run()
+        assert {"18DA28F1", "18DA53F1", "7E0"} <= {m.where() for m in rep.modules}
+        assert [c.code for c in _by_name(rep, "SRS").codes] == ["B0001-13"]
+        # and back on 11-bit for OBD-II afterwards
+        client = ObdClient(conn.session)
+        assert client.read_vin() == HONDA_VIN
+        assert conn.session.backend.home_protocol == "6"
+    finally:
+        conn.close()
+
+
+def test_obd_adapter_finds_obd_on_uds_car():
+    conn = connection.open_connection(connection.ELM_SIM, "sim:uds")
+    try:
+        rep = carscan.CarScan(conn.session).run()
+        assert "J1979-2" in rep.obd and rep.vin == HONDA_VIN
+    finally:
+        conn.close()
+
+
+def test_obd_adapter_flow_control_for_own_answer_id():
+    """A GM-style module answering 0x400 above its request ID: a long answer needs the adapter's
+    flow control sent to the request ID (ATFCSH), not to the answer ID - 8."""
+    conn = connection.open_connection(connection.ELM_SIM, "sim")
+    try:
+        conn.simulator.car.modules.append(SimModule(
+            "GM", "uds", 0x241, 0x641, False, dtcs=[], ident={0xF187: b"12345678-LONG-PART-NUMBER"}))
+        c = UdsClient(conn.session, target=Target(0x241, 0x641), timeout=1.0)
+        try:
+            assert c.read_data_by_identifier(0xF187) == b"12345678-LONG-PART-NUMBER"
+        finally:
+            c.close()
+        assert any(cmd.replace(" ", "").upper() == "ATFCSH241" for cmd in conn.simulator.adapter.commands)
+    finally:
+        conn.close()
+
+
+# --- OBDb signalsets (extended live data) -------------------------------------------------------
+# A made-up signalset in OBDb's format, for the simulator's made-up wheel-speed identifier 0x4001.
+MADE_UP_SIGNALSET = {
+    "commands": [
+        {"hdr": "18DA28F1", "rax": "18DAF128", "cmd": {"22": "4001"}, "freq": 1,
+         "signals": [{"id": "SIM_WS_FL", "path": "Wheels", "name": "Front left wheel speed",
+                      "fmt": {"len": 8, "unit": "kilometersPerHour", "max": 255}},
+                     {"id": "SIM_WS_RR", "path": "Wheels", "name": "Rear right wheel speed",
+                      "fmt": {"bix": 24, "len": 8, "unit": "kilometersPerHour", "max": 255}}]},
+        {"hdr": "7E0", "dbg": True, "cmd": {"22": "4002"}, "signals": [{"id": "SIM_DBG", "fmt": {"len": 8}}]},
+        {"hdr": "7E0", "cmd": {"2E": "4002"}, "signals": [{"id": "SIM_WRITE", "fmt": {"len": 8}}]},
+    ]}
+
+
+def test_obdb_signalset_import_pick_and_read(car, tmp_path, monkeypatch):
+    import json
+
+    from canopener.core import config, obdb
+    from canopener.core.live import ObdLiveData
+    from canopener.core.obd_stream import ObdStreamer
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
+    src = tmp_path / "Honda-Simcar.json"
+    src.write_text(json.dumps(MADE_UP_SIGNALSET))
+    dest, s = obdb.import_file(str(src))
+    assert obdb.installed() == ["Honda-Simcar"] and s.count() == 2 and s.count(debug=True) == 3
+    assert all(c.request[0] != 0x2E for c in s.commands)            # writes are never taken in
+    with pytest.raises(ValueError):
+        obdb.import_file(str(src), "../evil")
+
+    sc = carscan.CarScan(car.session)
+    rep = sc.run()
+    assert rep.extended == "Honda-Simcar" and "only Honda" in rep.extended_why
+    got = obdb.read_once(car.session, sc.obdb_commands)
+    values = {sdef.id: (v, sdef.unit) for _c, vals in got for sdef, v in vals}
+    assert values == {"SIM_WS_FL": (48.0, "km/h"), "SIM_WS_RR": (48.0, "km/h")}
+    assert carscan.CarScan(car.session).use_extended("-") == ""
+
+    # streamed: the answers land in the Live model, decoded passively
+    live = ObdLiveData()
+    live.use_obdb(obdb.Decoder(sc.obdb_commands))
+    st = ObdStreamer(ObdClient(car.session))
+    st.extra = sc.obdb_commands
+    st.start([])
+    try:
+        import time
+        end = time.time() + 5
+        while time.time() < end and not live.order:
+            live.sample(car.session)
+            time.sleep(0.1)
+    finally:
+        st.stop()
+    rows = [live.rows[k] for k in live.order]
+    assert {r.sig.name for r in rows} == {"Front left wheel speed", "Rear right wheel speed"}
+    assert live.ids(rows[0]) == ("OBDb", "18DAF128") and rows[0].value == 48.0

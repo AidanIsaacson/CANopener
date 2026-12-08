@@ -76,18 +76,20 @@ def request_frame(service: int, pid: int | None = None, *, extra: bytes = b"") -
     return bytes([len(body)]) + body + b"\x55" * (7 - len(body))
 
 
-def segment(payload: bytes, pad: int = 0x55) -> list[bytes]:
-    """Split a message into ISO-TP frames: one Single Frame if it fits in 7 bytes, else a First
-    Frame followed by Consecutive Frames (the sender waits for flow control after the first)."""
-    if len(payload) <= 7:
-        return [bytes([len(payload)]) + payload + bytes([pad]) * (7 - len(payload))]
+def segment(payload: bytes, pad: int = 0x55, room: int = 7) -> list[bytes]:
+    """Split a message into ISO-TP frames: one Single Frame if it fits in ``room`` bytes (7), else
+    a First Frame followed by Consecutive Frames (the sender waits for flow control after the
+    first). ``room=6`` is for extended addressing, where the address byte comes first in every
+    frame (the caller puts it there)."""
+    if len(payload) <= room:
+        return [bytes([len(payload)]) + payload + bytes([pad]) * (room - len(payload))]
     if len(payload) > 0xFFF:
         raise ValueError("ISO-TP message too long (max 4095 bytes)")
-    frames = [bytes([0x10 | (len(payload) >> 8), len(payload) & 0xFF]) + payload[:6]]
-    rest, seq = payload[6:], 1
+    frames = [bytes([0x10 | (len(payload) >> 8), len(payload) & 0xFF]) + payload[:room - 1]]
+    rest, seq = payload[room - 1:], 1
     while rest:
-        chunk, rest = rest[:7], rest[7:]
-        frames.append(bytes([0x20 | (seq & 0x0F)]) + chunk + bytes([pad]) * (7 - len(chunk)))
+        chunk, rest = rest[:room], rest[room:]
+        frames.append(bytes([0x20 | (seq & 0x0F)]) + chunk + bytes([pad]) * (room - len(chunk)))
         seq += 1
     return frames
 

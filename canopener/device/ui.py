@@ -880,6 +880,28 @@ def _controls_line(ui, r, c):
     g.circle(10.5, 18.5, 1.6, fill=True)
 
 
+def _car_line(ui, r, c):
+    """A car from the side: the Car tile."""
+    g = _Grid(ui, r, c)
+    g.stroke([(2, 16), (2, 12.5), (5.5, 11.5), (8.5, 6.5), (15.5, 6.5), (19, 11.5), (22, 12.5), (22, 16)])
+    g.stroke([(9.5, 16), (14.5, 16)])
+    g.stroke([(5.5, 11.5), (19, 11.5)])
+    g.circle(7, 16.5, 2.4)
+    g.circle(17, 16.5, 2.4)
+
+
+def _modules_line(ui, r, c):
+    """Boxes joined by a line: the modules a car scan finds."""
+    g = _Grid(ui, r, c)
+    g.stroke([(12, 4), (12, 20)])
+    for x0, y0 in ((3, 3), (14, 3), (3, 14), (14, 14)):
+        g.rect(x0, y0, x0 + 7, y0 + 7, 1.4)
+    g.stroke([(10, 6.5), (14, 6.5)])
+    g.stroke([(10, 17.5), (14, 17.5)])
+
+
+icon_car = _icon(_car_line, _car_line)
+icon_modules = _icon(_modules_line, _modules_line)
 icon_builder = _icon(_builder_line, _builder_line)
 icon_controls = _icon(_controls_line, _controls_line)
 icon_can = _icon(_can, _can_line)
@@ -896,4 +918,4 @@ icon_games = _icon(_games, _games_line)
 
 ICONS = {"can": icon_can, "meter": icon_meter, "settings": icon_settings, "log": icon_log,
          "codes": icon_codes, "live": icon_live, "connect": icon_connect, "bus": icon_bus,
-         "back": icon_back, "home": icon_home, "games": icon_games}
+         "back": icon_back, "home": icon_home, "games": icon_games, "car": icon_car, "modules": icon_modules}

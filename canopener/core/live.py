@@ -224,6 +224,61 @@ class ObdSignal:
         return True
 
 
+@dataclass(eq=False)
+class ObdbSignal:
+    """One value from an installed OBDb signalset (``core.obdb``), shaped like ``ObdSignal``."""
+
+    sdef: object            # core.obdb.SignalDef
+    labels: list
+    pid = None
+    spn = None
+    pgn = None
+
+    @property
+    def key(self) -> str:
+        return f"OBDB:{self.sdef.id}"
+
+    @property
+    def name(self) -> str:
+        return self.sdef.name
+
+    @property
+    def unit(self) -> str:
+        return self.sdef.unit
+
+    @property
+    def group(self) -> str:
+        return f"OBDb: {self.sdef.path}" if self.sdef.path else "OBDb"
+
+    @property
+    def low(self):
+        return self.sdef.lo
+
+    @property
+    def high(self):
+        return self.sdef.hi
+
+    @property
+    def decimals(self) -> int:
+        return _DECIMALS.get(self.unit, 1)
+
+    @property
+    def enum(self) -> bool:
+        return bool(self.labels)
+
+    def text(self, value) -> str | None:
+        if value is None or not self.labels:
+            return None
+        i = int(value)
+        return self.labels[i] if 0 <= i < len(self.labels) else None
+
+    def out_of_range(self, value) -> bool:
+        return False
+
+    def accepts(self, sa: int) -> bool:
+        return True
+
+
 class ObdLiveData(LiveData):
     """OBD-II PIDs as live rows, keyed (signal key, module response ID). Decoded passively from the
     frames on the bus, so it shows whatever is polled (by this app or another scan tool), and a
@@ -238,12 +293,32 @@ class ObdLiveData(LiveData):
         self._sigs: dict[tuple[int, str], ObdSignal] = {}
         self._session = None
         self._seq = 0
+        self.obdb = None                # core.obdb.Decoder: an installed signalset's values, when one is in use
+        self._obdb_sigs: dict[str, ObdbSignal] = {}
 
     def clear(self):
         super().clear()
         self.sniffer = obd.ObdSniffer()
         self._sigs.clear()
+        self._obdb_sigs.clear()
         self._session, self._seq = None, 0
+
+    def use_obdb(self, decoder):
+        """Decode an OBDb signalset's answers too (``core.obdb.Decoder``), or stop (None)."""
+        self.obdb = decoder
+
+    def _obdb_feed(self, fr):
+        for ecu, sdef, value in self.obdb.feed(fr.can_id, fr.extended, bytes(fr.data), fr.timestamp):
+            sig = self._obdb_sigs.get(sdef.id)
+            if sig is None:
+                sig = self._obdb_sigs[sdef.id] = ObdbSignal(sdef, [])
+            if isinstance(value, str):
+                if value not in sig.labels:
+                    sig.labels.append(value)
+                value = float(sig.labels.index(value))
+            row = self._row(sig, ecu, value)
+            if row is not None:
+                row._update(fr.timestamp, value)
 
     def _signal(self, pid: int, name: str, unit: str) -> ObdSignal:
         sig = self._sigs.get((pid, name))
@@ -256,6 +331,8 @@ class ObdLiveData(LiveData):
         for fr in frames:
             if fr.error:
                 continue
+            if self.obdb is not None:
+                self._obdb_feed(fr)
             for ecu, r in self.sniffer.feed(fr.can_id, fr.extended, bytes(fr.data), fr.timestamp):
                 if r.mode != obd.MODE_CURRENT_DATA or not r.ok or r.pid in NOT_LIVE_PIDS:
                     continue
@@ -291,6 +368,8 @@ class ObdLiveData(LiveData):
         return self.sniffer.label(ecu)
 
     def ids(self, row: LiveRow) -> tuple[str, str]:
+        if row.sig.pid is None:         # an OBDb value: its module's answer ID
+            return "OBDb", f"{row.sa:X}"
         return f"{row.sig.pid:02X}", ""
 
     def matches(self, key, query: str = "", group: str | None = None, only_selected: bool = False) -> bool:
@@ -300,18 +379,20 @@ class ObdLiveData(LiveData):
         if group is not None and r.sig.group != group:
             return False
         q = query.strip().lower()
-        return not q or q in f"{r.sig.name} {r.sig.pid:02x} {self.source_label(r.sa)} {r.sig.group}".lower()
+        pid = f"{r.sig.pid:02x}" if r.sig.pid is not None else "obdb"
+        return not q or q in f"{r.sig.name} {pid} {self.source_label(r.sa)} {r.sig.group}".lower()
 
     def find_pids(self, pids) -> list[tuple]:
         """Rows for these PIDs (a trouble code's sensors), in the order given."""
         return [k for pid in pids for k in self.order if self.rows[k].sig.pid == pid]
 
     def polled(self) -> list[tuple[int, int]]:
-        """(module, PID) of every row, in list order, once each: what to poll."""
+        """(module, PID) of every row, in list order, once each: what to poll (an OBDb value's
+        commands are polled on their own: ``ObdStreamer.extra``)."""
         out = []
         for k in self.order:
             r = self.rows[k]
-            if (r.sa, r.sig.pid) not in out:
+            if r.sig.pid is not None and (r.sa, r.sig.pid) not in out:
                 out.append((r.sa, r.sig.pid))
         return out
 

@@ -34,6 +34,7 @@ from .obd import ObdSimulator
 # vehicle -> the protocol number (ATDPN) it answers on
 VEHICLES = {"11": "6", "29": "7", "pwm": "1", "vpw": "2", "iso9141": "3", "kwp-slow": "4", "kwp": "5",
             "j1939": "A", "thin-kline": "3"}
+PARTNER = {"6": "7", "7": "6", "8": "9", "9": "8"}   # the other CAN width at the same speed
 THIN = "thin-kline"                 # sim.thin_kline: generic OBD-II is a shell, the rest hides behind KWP2000
 NONCAN_HEADERS = {"1": (0x41, 0x6B), "2": (0x48, 0x6B), "3": (0x48, 0x6B)}     # KWP: format byte, F1
 NONCAN_ADDRESSES = {"ECM": 0x10, "TCM": 0x18}
@@ -60,6 +61,10 @@ class ElmSimulator:
             raise ValueError(f"unknown simulated vehicle {self.vehicle!r}: {', '.join(VEHICLES)}")
         self.vehicle_extended = self.vehicle == "29"
         self.car = car                      # answers non-CAN requests directly
+        # a CAN car with modules on the other ID width (Honda-style 29-bit chassis modules)
+        # answers on the partner protocol too, as a real one does
+        self.car_partner = car is not None and self.vehicle in ("11", "29") and \
+            any(m.extended != self.vehicle_extended for m in car.modules)
         self.thin = None
         if self.vehicle == THIN:
             from .thin_kline import ThinKline
@@ -78,6 +83,8 @@ class ElmSimulator:
         self.header = None                  # (can_id, extended) from ATSH / ATCP
         self.priority = 0x18
         self.cra = ""
+        self.fc_header = None               # ATFCSH (can_id), used when ATFCSM1
+        self.fc_mode = 0
         self.caf = True                     # CAN automatic formatting (ATCAF)
         self.woke = False                   # a K-line car's computer has been woken (BUS INIT)
         self.kwp_session = False
@@ -203,6 +210,14 @@ class ElmSimulator:
         if a == "AR":
             self.cra = ""
             return ["OK"]
+        if a.startswith("FCSH") and len(a) in (7, 10, 12):
+            self.fc_header = int(a[4:], 16)
+            return ["OK"]
+        if a.startswith("FCSD") and 6 <= len(a) <= 20:
+            return ["OK"]
+        if a in ("FCSM0", "FCSM1", "FCSM2"):
+            self.fc_mode = int(a[4])
+            return ["OK"]
         if self.thin is not None and a in ("FI", "SI"):
             return self.thin.wake(self.protocol, self.kline_header, a == "FI")
         if self.thin is not None and a == "KW":
@@ -248,9 +263,11 @@ class ElmSimulator:
             out.append("SEARCHING...")
             if vp == "A":                           # the automatic search never tries J1939
                 return out + ["UNABLE TO CONNECT"]
+            if self.car is not None and self.car.on_uds and payload[0] < 0x10:
+                return out + ["UNABLE TO CONNECT"]  # J1979-2: the classic search request goes unanswered
             self.found = vp
         proto = self.found if self.protocol == "0" else self.protocol
-        if proto != vp:
+        if proto != vp and not (self.car_partner and PARTNER.get(vp) == proto):
             return out + (["UNABLE TO CONNECT"] if self.protocol == "0" else ["NO DATA"])
         if self.thin is not None and proto == "3":
             return out + self.thin.request(proto, self.kline_header, payload)
@@ -417,7 +434,10 @@ class ElmSimulator:
             if pci == 1:                            # first frame: our flow control, then the rest
                 total = ((data[0] & 0x0F) << 8) | data[1]
                 expecting[fr.can_id] = -(-(total - 6) // 7)
-                fc_id = (fr.can_id - 8) if not extended else (0x18DA00F1 | ((fr.can_id & 0xFF) << 8))
+                if self.fc_mode == 1 and self.fc_header is not None:
+                    fc_id = self.fc_header
+                else:
+                    fc_id = (fr.can_id - 8) if not extended else (0x18DA00F1 | ((fr.can_id & 0xFF) << 8))
                 self.backend.send(CanFrame(fc_id, obd.flow_control_frame(), extended=extended,
                                            timestamp=time.time()))
             elif pci == 2 and expecting.get(fr.can_id):
@@ -458,7 +478,8 @@ class SimulatedCar:
     ``ObdSimulator``: its codes, clear state ...) or ``"j1939"`` (``machine`` is the
     ``MachineSimulator``)."""
 
-    def __init__(self, seed=None, addressing: str = "11", vehicle: str | None = None):
+    def __init__(self, seed=None, addressing: str = "11", vehicle: str | None = None,
+                 obd_on_uds: bool = False):
         vehicle = vehicle or addressing
         bus = VirtualBus()
         self.vehicle = vehicle
@@ -469,7 +490,7 @@ class SimulatedCar:
             self.car = None
         else:
             self.car = ObdSimulator(VirtualBackend(bus, "obd-ecu"), seed=seed,
-                                    addressing="29" if vehicle == "29" else "11")
+                                    addressing="29" if vehicle == "29" else "11", obd_on_uds=obd_on_uds)
         self.adapter = ElmSimulator(VirtualBackend(bus, "elm"), vehicle=vehicle, car=self.car)
 
     def start(self):

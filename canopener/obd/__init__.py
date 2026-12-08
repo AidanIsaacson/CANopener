@@ -7,6 +7,7 @@ Mode 09 vehicle info. Building requests for the commands (Mode 04 clear, Mode 08
 Like ``j1939/`` this package imports nothing from ``core/``, ``gui/`` or ``sim/``.
 """
 
+from . import codebook, onuds, vin
 from .decode import (
     CONTROL_TESTS,
     MODE_CLEAR_DTCS,
@@ -21,7 +22,7 @@ from .decode import (
     ObdResponse,
     decode,
 )
-from .dtc import GENERIC_DTC, decode_dtc, decode_dtc_list, describe_dtc, dtc_subsystem, encode_dtc, is_generic
+from .dtc import decode_dtc, decode_dtc_list, describe_dtc, dtc_subsystem, encode_dtc, is_generic
 from .dtc_pids import pids_for_dtc
 from .isotp import (
     ELEVEN_BIT,
@@ -48,7 +49,7 @@ __all__ = [
     "Addressing", "ELEVEN_BIT", "TWENTY_NINE_BIT",
     "FUNCTIONAL_REQUEST_ID", "RESPONSE_IDS", "RESPONSE_OFFSET", "decode", "ObdResponse", "PIDS", "Pid",
     "SUPPORT_PIDS", "pid_name", "supported_pids", "decode_dtc", "encode_dtc", "decode_dtc_list",
-    "describe_dtc", "dtc_subsystem", "is_generic", "GENERIC_DTC",
+    "describe_dtc", "dtc_subsystem", "is_generic", "codebook", "onuds", "vin",
     "decode_monitor_status", "MonitorStatus", "Monitor", "decode_results", "TestResult", "MIDS",
     "CONTROL_TESTS", "MODE_CURRENT_DATA", "MODE_FREEZE_FRAME", "MODE_STORED_DTCS", "MODE_CLEAR_DTCS",
     "MODE_TEST_RESULTS", "MODE_PENDING_DTCS", "MODE_CONTROL", "MODE_VEHICLE_INFO", "MODE_PERMANENT_DTCS",

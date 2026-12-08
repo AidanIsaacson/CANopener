@@ -201,14 +201,59 @@ becomes one row of pages:
 
 | Page | What you get |
 |---|---|
-| **Trouble Codes** | **Check codes** reads every module (engine, transmission ...): stored, pending and permanent codes, with descriptions, and the check-engine light. **Clear codes** asks first and tells you what else it resets. Pick a sensor code and press **Show in Live Data** to watch that sensor, or **Show freeze frame**. |
-| **Live Data** | Every value the car offers, streaming, with min / max and charts. |
+| **Vehicle Scan** | **Scan vehicle** finds every module it can reach (engine, transmission, ABS, airbags, steering, body ...), says what each one is and reads its codes, in words. **Full scan** asks every diagnostic address too, for modules no list knows about. Pick a module, then a code, to see what it means, its likely causes and what you may notice; **Read snapshot** shows what was happening when it was set. **Clear this module's codes** and **Clear all codes** ask first. **Save report** writes it all as text. |
+| **Trouble Codes** | **Check codes** reads the emissions modules (engine, transmission ...): stored, pending and permanent codes, with descriptions and what each means, and the check-engine light. **Clear codes** asks first and tells you what else it resets. Pick a sensor code and press **Show in Live Data** to watch that sensor, or **Show freeze frame**. |
+| **Live Data** | Every value the car offers, streaming, with min / max and charts, plus the maker's own values when an [OBDb signalset](#extended-live-data-obdb) is installed for the car. |
 | **Freeze Frame** | The values saved when the code was set. |
 | **Readiness** | Inspection monitors: complete, incomplete or not supported, and a READY / NOT READY verdict. |
 | **On-Board Tests** | Ask the car to run a test, e.g. the EVAP leak test. |
 | **Test Results** | Each monitor's last test value against its limits. Spots a part that passes, but only just. |
 | **Vehicle Info** | VIN, calibration IDs, module names. |
 | **Bus Monitor** | Raw frames, as on the J1939 side. |
+
+On the handheld, cars have their own **Car** tile: **Connect**, **Scan**, **Codes**, **Live** and
+**Log** pages. **Scan** works as above; select a module to see its codes, select a code to read
+what it means. **More... → Every step the scan took** lists what it asked and what answered.
+
+### The vehicle scan
+
+What it does, in order (every step is listed on the page, and in the saved report):
+
+1. Asks the emissions modules the standard OBD-II way. Cars from about 2027 that speak OBD on UDS
+   (SAE J1979-2) are found too.
+2. Reads the VIN and works out the make, year and country from it (NHTSA's maker list, built in).
+3. Asks "are you there" at the addresses the vehicle library lists for that make (where other
+   modules were seen on that make's cars; a guess until the module answers), and at the standard
+   engine and transmission addresses. **Full scan** asks every other address too: a few seconds on
+   a CAN adapter, a few minutes through a Bluetooth adapter.
+4. Asks each module that answered what it is (its own name, part and software numbers) and reads
+   its codes, in UDS or KWP2000, whichever it speaks.
+
+A module's name in *italics* (or with a **?** on the handheld and in the report) is a best guess:
+where it sits, or what its codes are about, and the reason is shown beside it. A module that names
+itself isn't a guess.
+
+Code descriptions, causes and symptoms come from the [obdex](https://github.com/foerbsnavi/obdex)
+code book (generic codes, public domain). A maker's own code (P1xxx and the like) is shown as such:
+its meaning is in the maker's service information.
+
+Clearing a module's codes erases its stored codes and their snapshots; a fault that's still there
+sets its code again. Airbag modules, and some ABS modules, keep a code until the repair is checked.
+
+### Extended live data (OBDb)
+
+[OBDb](https://github.com/OBDb) lists, per make and model, the maker-specific values a car's
+modules give (tyre pressures, transmission temperature, battery state ...). Its data has its own
+licence (CC BY-SA 4.0), so it isn't built in: download a model's file and install it once.
+
+1. On github.com/OBDb, open your model (e.g. **Subaru-Impreza**), then `signalsets/v3/default.json`,
+   and save it (**Raw**, then save the page).
+2. `canopener-cli car obdb import default.json Subaru-Impreza`
+
+After the next vehicle scan, the signalset installed for the car's make is used (**Extended live
+data** at the top of **Vehicle Scan** says which, and why; pick another there, or **Off**). Its
+values show in **Live Data** (grouped as *OBDb*) and **Stream** asks for them too. Values OBDb is
+still checking are left out.
 
 ## Machine profiles
 
@@ -589,10 +634,11 @@ browser or with `canopener-cli team-admin`) is in the upload server's
 
 ## What it sends
 
-* **Reading** sends only standard requests (J1939, OBD-II, UDS and CANopen SDO reads). Tick
+* **Reading** sends only standard requests (J1939, OBD-II, UDS, KWP2000 and CANopen SDO reads).
+  A vehicle scan also sends UDS "tester present" (are you there) to each address it tries. Tick
   **Listen-only** to send nothing at all. (Not on a CANable with slcan firmware, which can't do
   listen-only: see [Other adapters](#other-adapters).)
-* **Commands that change a vehicle** (clear codes, start an on-board test, reset a module, a
+* **Commands that change a vehicle** (clear codes, a module's or all of them, start an on-board test, reset a module, a
   CANopen start / stop / reset) say what they change and wait for a **Yes**. Nothing is sent in
   listen-only.
 * **Diagnostics → Transmit a frame** sends a frame you compose: off by default, it shows the exact
@@ -637,8 +683,15 @@ canopener-cli obd --elm --all                       # car, through the picked Bl
 canopener-cli obd --elm --bench 10                  # how fast it answers on this vehicle
 canopener-cli bluetooth probe --protocols           # what the adapter can do
 canopener-cli scan --elm --listen-only              # a J1939 truck through the adapter
+canopener-cli car --iface can0                      # car: every module, what it is, its codes (also --elm)
+canopener-cli car --iface can0 --full --snapshots --save   # every address, snapshots, saved as text
+canopener-cli car --iface can0 --clear 18DA28F1     # clear one module's codes (or 'all'; asks first)
+canopener-cli car code P0420 C0035-13               # what a code means (no car needed)
+canopener-cli car vin JF1GPAA6XE8000000             # decode a VIN (no car needed)
+canopener-cli car obdb import default.json Subaru-Impreza   # extended live data for a model (OBDb)
+canopener-cli car --iface can0 --extended --watch 30   # read those values after the scan
 canopener-cli uds --iface can0 --find               # which modules answer (also with --elm)
-canopener-cli uds --iface can0 --info --supported   # a module's VIN, part / serial numbers, every code it can set
+canopener-cli uds --iface can0 --module 18DA28F1 --info --supported   # one module's IDs, every code it can set
 canopener-cli canopen --iface can0 --info --errors  # CANopen: nodes, state, errors, identity
 canopener-cli canopen --iface can0 --pdo-map        # CANopen: what each node packs into its messages
 canopener-cli --profile ID modules --iface can0 --watch   # which modules are missing or drop out (listens only)
@@ -663,6 +716,9 @@ canopener-cli --help                                # everything else
 |---|---|
 | `~/canopener/logs/` | Captures from the Log tool, one folder each |
 | `~/canopener/reports/` | Saved reports (plus the raw log alongside) |
+| `~/canopener/car/` | Saved vehicle scans, as text |
+| `~/.config/canopener/obdb/*.json` | OBDb signalsets you installed, for extended live data |
+| `~/.config/canopener/vehicles/*.json` | Your own additions to the vehicle library (module addresses, maker codes) |
 | `~/.config/canopener/settings.json` | Settings both screens share (connection, units, profile, sound); the desktop app keeps the rest in `~/.config/CANopener/` |
 | `~/.config/canopener/profiles/*.json` | Your machine profiles and labels |
 | `~/.config/canopener/profile_list.json` | Which profiles the picker shows, and their order |

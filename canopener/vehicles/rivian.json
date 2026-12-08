@@ -1,0 +1,30 @@
+{
+ "make": "Rivian",
+ "makes": [
+  "Rivian"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "733",
+   "rx": "73B",
+   "kind": "steering",
+   "models": [
+    "R1"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), rivian/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "733",
+   "rx": "773",
+   "kind": "steering",
+   "models": [
+    "R1"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), rivian/fingerprints.py",
+   "sure": false
+  }
+ ]
+}

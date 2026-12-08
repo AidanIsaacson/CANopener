@@ -1,0 +1,116 @@
+{
+ "make": "Ford",
+ "makes": [
+  "Ford",
+  "Lincoln",
+  "Mercury"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "706",
+   "rx": "70E",
+   "kind": "camera",
+   "models": [
+    "Bronco Sport MK1",
+    "Escape MK4",
+    "Escape MK4 5",
+    "Expedition MK4",
+    "Explorer MK6",
+    "F 150 Lightning MK1",
+    "F 150 Mk14",
+    "Focus MK4",
+    "Maverick MK1",
+    "Mustang Mach E MK1",
+    "Ranger MK2"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "730",
+   "rx": "738",
+   "kind": "steering",
+   "models": [
+    "Bronco Sport MK1",
+    "Escape MK4",
+    "Escape MK4 5",
+    "Expedition MK4",
+    "Explorer MK6",
+    "F 150 Lightning MK1",
+    "F 150 Mk14",
+    "Focus MK4",
+    "Maverick MK1",
+    "Mustang Mach E MK1",
+    "Ranger MK2"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "732",
+   "rx": "73A",
+   "kind": "shifter",
+   "name": "Gear Shift Module",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/values.py (extra_ecus)",
+   "sure": false
+  },
+  {
+   "tx": "760",
+   "rx": "768",
+   "kind": "abs",
+   "models": [
+    "Bronco Sport MK1",
+    "Escape MK4",
+    "Escape MK4 5",
+    "Expedition MK4",
+    "Explorer MK6",
+    "F 150 Lightning MK1",
+    "F 150 Mk14",
+    "Focus MK4",
+    "Maverick MK1",
+    "Mustang Mach E MK1",
+    "Ranger MK2"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "764",
+   "rx": "76C",
+   "kind": "radar",
+   "models": [
+    "Bronco Sport MK1",
+    "Escape MK4",
+    "Escape MK4 5",
+    "Expedition MK4",
+    "Explorer MK6",
+    "F 150 Lightning MK1",
+    "F 150 Mk14",
+    "Focus MK4",
+    "Maverick MK1",
+    "Mustang Mach E MK1",
+    "Ranger MK2"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7D0",
+   "rx": "7D8",
+   "kind": "",
+   "name": "Accessory Protocol Interface Module",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/values.py (extra_ecus)",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "7E8",
+   "kind": "engine",
+   "name": "Powertrain Control Module",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/values.py (extra_ecus)",
+   "sure": false
+  }
+ ]
+}

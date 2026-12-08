@@ -1,0 +1,372 @@
+{
+ "make": "Chrysler",
+ "makes": [
+  "Chrysler",
+  "Dodge",
+  "Jeep",
+  "Ram",
+  "Fiat"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "742",
+   "rx": "4C2",
+   "kind": "cluster",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "742",
+   "rx": "74A",
+   "kind": "cluster",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "744",
+   "rx": "4C4",
+   "kind": "airbag",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "744",
+   "rx": "74C",
+   "kind": "airbag",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "747",
+   "rx": "4C7",
+   "kind": "abs",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "747",
+   "rx": "74F",
+   "kind": "abs",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "753",
+   "rx": "4D3",
+   "kind": "radar",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "753",
+   "rx": "75B",
+   "kind": "radar",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "75A",
+   "rx": "4DA",
+   "kind": "steering",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "75A",
+   "rx": "762",
+   "kind": "steering",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "761",
+   "rx": "4E1",
+   "kind": "steering",
+   "models": [
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "761",
+   "rx": "769",
+   "kind": "steering",
+   "models": [
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "560",
+   "kind": "engine",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "7E8",
+   "kind": "engine",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen",
+    "Ram Hd 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E1",
+   "rx": "561",
+   "kind": "transmission",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E1",
+   "rx": "7E9",
+   "kind": "transmission",
+   "models": [
+    "Dodge Durango",
+    "Jeep Grand Cherokee",
+    "Jeep Grand Cherokee 2019",
+    "Pacifica 2018",
+    "Pacifica 2020",
+    "Ram 1500 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E2",
+   "rx": "562",
+   "kind": "hybrid",
+   "models": [
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E2",
+   "rx": "7EA",
+   "kind": "hybrid",
+   "models": [
+    "Pacifica 2018 Hybrid",
+    "Pacifica 2019 Hybrid"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E4",
+   "rx": "564",
+   "kind": "abs",
+   "name": "alt address for abs on hybrids",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/values.py (extra_ecus)",
+   "sure": false
+  },
+  {
+   "tx": "7E4",
+   "rx": "7EC",
+   "kind": "abs",
+   "name": "alt address for abs on hybrids",
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/values.py (extra_ecus)",
+   "sure": false
+  },
+  {
+   "tx": "18DA10F1",
+   "rx": "18DAF110",
+   "kind": "engine",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DA18F1",
+   "rx": "18DAF118",
+   "kind": "transmission",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DA28F1",
+   "rx": "18DAF128",
+   "kind": "abs",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DA30F1",
+   "rx": "18DAF130",
+   "kind": "steering",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DA60F1",
+   "rx": "18DAF160",
+   "kind": "cluster",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DAC0F1",
+   "rx": "18DAF1C0",
+   "kind": "airbag",
+   "models": [
+    "Jeep Cherokee 5TH Gen"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), chrysler/fingerprints.py",
+   "sure": false
+  }
+ ]
+}

@@ -433,6 +433,14 @@ def is_physical(can_id: int, extended: bool) -> bool:
     return can_id != 0x7DF
 
 
+def default_flow_control(answer_id: int, extended: bool) -> int:
+    """Where an ELM327 sends flow control for an answer on its own: ID - 8 for 11-bit, the
+    physical request ID (18DAxxF1) for 29-bit."""
+    if extended:
+        return 0x18DA00F1 | ((answer_id & 0xFF) << 8) if (answer_id & 0xFFFF00) == 0xDAF100 else answer_id
+    return (answer_id - 8) & 0x7FF
+
+
 # ----------------------------------------------------------------------
 # the backend
 # ----------------------------------------------------------------------
@@ -474,6 +482,9 @@ class ElmBackend(CanBackend):
         self.fast_single = True     # append the 'expect one answer' digit to single-PID requests
         self._header: tuple | None = None   # (can_id, extended) currently set with ATSH
         self._filter: str | None = None     # ATCRA argument currently set ("" = automatic)
+        self._answers: dict[tuple, int] = {}    # (request id, extended) -> the ID its answer comes on
+        self._fc: int | None = None         # the flow-control header set with ATFCSH (None: automatic)
+        self.home_protocol = ""             # the protocol the vehicle answered OBD-II on (before any switch)
         self._search_failed = 0.0           # when the last protocol search found no vehicle
         self.noncan = False                 # J1850 / ISO 9141 / KWP: answers go through obd.noncan
         self.j1939 = False                  # protocol A: listening (ATMA) with requests in between
@@ -550,7 +561,7 @@ class ElmBackend(CanBackend):
         if self.bus is not None:
             self._apply_bus(self.bus)
         self._at(f"ATSP{self.protocol_choice}")
-        self._header, self._filter = None, None
+        self._header, self._filter, self._fc = None, None, None
         if self.protocol_choice == J1939_PROTOCOL:
             self._init_j1939()
         elif self.protocol_choice == "0":
@@ -679,13 +690,30 @@ class ElmBackend(CanBackend):
         request (a read). The answers are delivered like any other."""
         lines = self.command("0100", SEARCH_TIMEOUT)
         self._learn_protocol()
+        if not self.protocol and self.protocol_choice == "0":
+            lines = self._search_on_uds() or lines
         if self.protocol:
             self._deliver(lines, bytes([0x01, 0x00]))
             self._search_failed = 0.0
+            self.home_protocol = self.protocol
         else:
             self.last_message = classify(lines) or "no answer"
             self._search_failed = time.time()
         self._header, self._filter = None, None
+
+    def _search_on_uds(self) -> list[str]:
+        """A vehicle on OBD on UDS (SAE J1979-2) ignores the classic request the automatic search
+        sends: ask its UDS form (22 F4 00, a read) on each CAN protocol in turn. Unchecked on a
+        real J1979-2 vehicle (docs/BLUETOOTH-OBD.md, "Gaps to fill")."""
+        for num in ("6", "7", "8", "9"):
+            self._at(f"ATSP{num}")
+            lines = self.command("22F400", REQUEST_TIMEOUT)
+            if any(parse_frame_line(line, CAN_PROTOCOLS[num][0]) for line in lines):
+                self.protocol = num
+                self.extended, self.bitrate = CAN_PROTOCOLS[num]
+                return lines
+        self._at("ATSP0")
+        return []
 
     def _learn_protocol(self):
         dpn = "".join(self.command("ATDPN", AT_TIMEOUT)).strip().upper()
@@ -808,21 +836,59 @@ class ElmBackend(CanBackend):
             raise ElmError(f"The adapter doesn't understand {cmd}: not ELM327-compatible enough.")
 
     # --- header / filter ---
+    def expect_response(self, target):
+        """A module that answers on an ID of its own (``uds.target.Target``): the receive filter
+        lets that ID through when requests go to it. Extended addressing isn't supported here."""
+        if getattr(target, "address", None) is not None:
+            raise ElmError("This module uses extended addressing, which CANopener doesn't do through a "
+                           "Bluetooth OBD adapter yet: use a CAN adapter.")
+        self._answers[(target.request_id, target.extended)] = target.response_id
+
+    def _switch_width(self, extended: bool):
+        """Some cars keep modules on 29-bit IDs beside 11-bit OBD-II (Honda's chassis modules, say):
+        an adapter speaks one width at a time, so it moves to the other CAN protocol at the same
+        speed, and back when an 11-bit request comes again."""
+        partner = {"6": "7", "7": "6", "8": "9", "9": "8"}.get(self.protocol)
+        if partner is None or CAN_PROTOCOLS[partner][0] != extended:
+            raise ElmError(f"This vehicle uses {'29' if self.extended else '11'}-bit CAN IDs.")
+        self.home_protocol = self.home_protocol or self.protocol
+        self._at(f"ATSP{partner}")
+        self.protocol = partner
+        self.extended, self.bitrate = CAN_PROTOCOLS[partner]
+        self._header, self._filter = None, None
+
     def _set_header(self, can_id: int, extended: bool):
         if self._header == (can_id, extended):
             return
+        answer = self._answers.get((can_id, extended))
         if extended:
             self._at(f"ATCP{(can_id >> 24) & 0x1F:02X}")
             self._at(f"ATSH{can_id & 0xFFFFFF:06X}")
             want = f"18DAF1{(can_id >> 8) & 0xFF:02X}" if is_physical(can_id, True) else ""
+            if answer is not None and answer != int(want or "0", 16):
+                want = f"{answer:08X}"
         else:
             self._at(f"ATSH{can_id & 0x7FF:03X}")
             # Answers to the standard OBD IDs pass the adapter's automatic filter; another module
-            # (UDS to 0x726, say) answers on its request ID + 8, which has to be let through.
+            # (UDS to 0x726, say) answers on its request ID + 8, or on an ID of its own, which has
+            # to be let through.
             want = "" if can_id == 0x7DF or 0x7E0 <= can_id <= 0x7E7 else f"{(can_id + 8) & 0x7FF:03X}"
+            if answer is not None and not (want == "" and answer == can_id + 8):
+                want = f"{answer & 0x7FF:03X}"
         if want != self._filter:
             self._at(f"ATCRA{want}" if want else "ATAR")    # AR: back to the automatic filter
             self._filter = want
+        # The adapter sends its flow control to the answer's ID - 8 (11-bit) or to 18DAxxF1
+        # (29-bit). A module answering elsewhere (GM's 0x241 -> 0x641, say) needs it set.
+        fc = can_id if answer is not None and default_flow_control(answer, extended) != can_id else None
+        if fc != self._fc:
+            if fc is None:
+                self._at("ATFCSM0")
+            else:
+                self._at(f"ATFCSH{fc:08X}" if extended else f"ATFCSH{fc:03X}")
+                self._at("ATFCSD300000")
+                self._at("ATFCSM1")
+            self._fc = fc
         self._header = (can_id, extended)
 
     # --- the backend interface ---
@@ -854,7 +920,7 @@ class ElmBackend(CanBackend):
             if self.noncan:
                 return self._send_noncan(frame, payload)
             if frame.extended != self.extended:
-                raise ElmError(f"This vehicle uses {'29' if self.extended else '11'}-bit CAN IDs.")
+                self._switch_width(frame.extended)
             self._set_header(frame.can_id, frame.extended)
             cmd = payload.hex().upper()
             single = (self.fast_single and payload[0] == 0x01 and len(payload) == 2

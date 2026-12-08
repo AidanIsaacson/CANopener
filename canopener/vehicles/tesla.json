@@ -1,0 +1,22 @@
+{
+ "make": "Tesla",
+ "makes": [
+  "Tesla"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "730",
+   "rx": "738",
+   "kind": "steering",
+   "models": [
+    "Model 3",
+    "Model X",
+    "Model Y"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), tesla/fingerprints.py",
+   "sure": false
+  }
+ ]
+}

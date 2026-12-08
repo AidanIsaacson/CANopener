@@ -332,13 +332,19 @@ def cmd_uds(a) -> int:
             return 0
         finally:
             conn.close()
-    req_id = int(a.module, 16)
-    client = UdsClient(conn.session, request_id=req_id)
+    from .uds import target as udstarget
+    try:
+        tgt = udstarget.parse(a.module)
+    except ValueError as e:
+        print(f"--module: {e}", file=sys.stderr)
+        conn.close()
+        return 2
+    client = UdsClient(conn.session, target=tgt)
     try:
         if not client.available:
             print("UDS needs to send requests, so it can't run in listen-only mode.", file=sys.stderr)
             return 2
-        print(f"Module 0x{req_id:X} (responses on 0x{client.response_id:X}):")
+        print(f"Module {tgt.label()} (answers on {tgt.response_id:X}):")
         try:
             dtcs = client.read_dtcs()
             if dtcs:
@@ -377,6 +383,189 @@ def cmd_uds(a) -> int:
         client.close()
         conn.close()
     return 0
+
+
+def _car_lookup(a) -> int:
+    """car code P0420 ... / car vin VIN: offline, nothing sent."""
+    from .obd import codebook
+    from .obd import vin as vinlib
+    if a.what == "vin":
+        if not a.items:
+            print("car vin needs a VIN", file=sys.stderr)
+            return 2
+        for text in a.items:
+            v = vinlib.decode(text)
+            print(f"{v.vin}: {v.summary() or 'nothing known'}")
+            if v.manufacturer:
+                print(f"  made by {v.manufacturer}" + (f", plant code {v.plant}" if v.plant else ""))
+            for n in v.notes():
+                print(f"  note: {n}")
+        print(f"(maker codes from {vinlib.SOURCE})", file=sys.stderr)
+        return 0
+    if not a.items:
+        print("car code needs one or more codes, e.g. car code P0420 C0035-13", file=sys.stderr)
+        return 2
+    from . import uds as udslib
+    from .obd import dtc
+    for code in a.items:
+        code = code.strip().upper()
+        h = codebook.help_for(code.split("-")[0])
+        title = udslib.describe_code(code) if "-" in code else dtc.describe_dtc(code)
+        print(f"{code}: {title}")
+        if h is None:
+            print("  No description in the code book: a maker's own code, or not a standard one."
+                  " The maker's service information has it.")
+        else:
+            import shutil
+            for line in h.lines(max(40, shutil.get_terminal_size((100, 24)).columns - 4))[1:]:
+                print(f"  {line}" if line else "")
+        print()
+    print(f"(code descriptions from {codebook.SOURCE})", file=sys.stderr)
+    return 0
+
+
+def _car_obdb(a) -> int:
+    """car obdb import FILE [NAME] / car obdb list: OBDb signalsets for extended live data."""
+    from .core import obdb
+    sub = a.items[0] if a.items else "list"
+    if sub == "import":
+        if len(a.items) < 2:
+            print("car obdb import needs the signalset file (signalsets/v3/default.json from an OBDb "
+                  "repository, e.g. github.com/OBDb/Subaru-Impreza)", file=sys.stderr)
+            return 2
+        try:
+            dest, s = obdb.import_file(a.items[1], a.items[2] if len(a.items) > 2 else "")
+        except (OSError, ValueError) as e:
+            print(f"Couldn't import it: {e}", file=sys.stderr)
+            return 1
+        print(f"Installed {s.name}: {len(s.commands)} commands, {s.count()} values ({s.count(debug=True)} "
+              f"with the ones OBDb is still checking): {dest}")
+        print(f"Data from {obdb.CREDIT}: keep its licence and credit if you pass it on.")
+        return 0
+    if sub == "list":
+        names = obdb.installed()
+        for n in names:
+            try:
+                s = obdb.load(obdb.path_of(n))
+                print(f"  {n}: {s.count()} values")
+            except (OSError, ValueError) as e:
+                print(f"  {n}: can't be read ({e})")
+        if not names:
+            print("No OBDb signalset installed. Download a model's signalsets/v3/default.json from "
+                  "github.com/OBDb, then: canopener-cli car obdb import FILE Make-Model")
+        return 0
+    print("car obdb: import FILE [Make-Model] | list", file=sys.stderr)
+    return 2
+
+
+def _car_extended(a, conn, sc) -> int:
+    """After a scan: read the extended values once (or for --watch seconds)."""
+    from .core import obdb
+    cmds = sc.obdb_commands
+    if not cmds:
+        print(f"\nExtended live data: none ({sc.report.extended_why})", file=sys.stderr)
+        return 1
+    end = time.time() + (a.watch or 0)
+    while True:
+        got = obdb.read_once(conn.session, cmds, timeout=0.6 if sc.slow else 0.3)
+        print(f"\n-- Extended live data: {sc.report.extended} (from {obdb.CREDIT}) --")
+        answered = 0
+        for c, values in got:
+            if values:
+                answered += 1
+            for sdef, v in values:
+                if v is None:
+                    continue
+                shown = (f"{v:g}" if isinstance(v, float) else str(v)) + (f" {sdef.unit}" if sdef.unit else "")
+                where = f"{sdef.path}: " if sdef.path else ""
+                print(f"  {where}{sdef.name}: {shown}   [{c.target.label()} {c.request.hex().upper()}]")
+        print(f"  ({answered} of {len(got)} requests answered)")
+        if time.time() >= end:
+            return 0
+        time.sleep(0.5)
+
+
+def cmd_car(a) -> int:
+    """The car scan: every module, what it is, its codes; --clear asks first."""
+    from . import uds as udslib
+    from .core import carscan
+    if a.what in ("code", "vin"):
+        return _car_lookup(a)
+    if a.what == "obdb":
+        return _car_obdb(a)
+    if a.sim == "uds":
+        a.iface = "uds"                     # the simulator's OBD-on-UDS car
+    a.sim = a.sim is not None
+    conn = _open_obd(a)
+    if conn is None:
+        return 2
+    try:
+        if conn.session.listen_only:
+            print("A car scan has to ask the modules, so it can't run in listen-only mode.", file=sys.stderr)
+            return 2
+        print(f"{conn.describe()}: scanning ({'full: every address' if a.full else 'quick'}). "
+              "Reads only; nothing is changed.", file=sys.stderr, flush=True)
+        time.sleep(0.3)
+
+        def show(step):
+            if not a.quiet:
+                print("  " + step.line(), file=sys.stderr, flush=True)
+
+        sc = carscan.CarScan(conn.session, full=a.full, on_step=show, extended_choice=a.obdb or "")
+        try:
+            report = sc.run()
+        except KeyboardInterrupt:
+            sc.stop()
+            print("Stopped.", file=sys.stderr)
+            return 1
+        print()
+        print("\n".join(report.lines()))
+        if a.snapshots:
+            for m in report.modules:
+                for code in m.codes or []:
+                    if "-" not in code.code or m.protocol != "uds":
+                        continue
+                    try:
+                        snap = sc.read_snapshot(m, code.code)
+                    except udslib.UdsError as e:
+                        print(f"\n{m.title()} {code.code}: no snapshot ({e})")
+                        continue
+                    print(f"\n{m.title()} {code.code}:")
+                    print("\n".join("  " + line for line in snap["lines"]))
+        if a.extended or a.watch:
+            _car_extended(a, conn, sc)
+        if a.save:
+            print(f"\nSaved: {carscan.save_report(report)}", file=sys.stderr)
+        if a.clear:
+            if a.clear.lower() == "all":
+                warning = carscan.CLEAR_ALL_WARNING
+                targets = None
+            else:
+                targets = [m for m in report.modules if m.where().upper() == a.clear.upper()]
+                if not targets:
+                    print(f"--clear: no module found at {a.clear} (the scan's addresses: "
+                          f"{', '.join(m.where() for m in report.modules)})", file=sys.stderr)
+                    return 1
+                warning = carscan.CLEAR_WARNING.format(what=f"{targets[0].title()} ({targets[0].where()})")
+            if not _confirm(warning, a.yes):
+                return 1
+            if targets is None:
+                results = sc.clear_all()
+            else:
+                results = {}
+                for m in targets:
+                    results[m.where()] = sc.clear(m)
+                    sc.reread(m)
+            for where, (ok, msg) in results.items():
+                print(f"{where}: {'cleared' if ok else 'NOT cleared'}" + ("" if msg == "cleared" else f" ({msg})"))
+            for m in report.modules:
+                if targets is None or m in targets:
+                    left = m.active_codes()
+                    print(f"  {m.title()}: " + (", ".join(c.code for c in left) + " still there" if left
+                                                else "no codes now"))
+        return 0
+    finally:
+        conn.close()
 
 
 def _save_imported(importers, doc: dict, notes: list[str], file_name: str | None, force: bool) -> int:
@@ -1666,11 +1855,38 @@ def main(argv=None) -> int:
     o.add_argument("--yes", action="store_true", help="don't ask before --clear / --evap-test")
     o.set_defaults(fn=cmd_obd)
 
+    ca = sub.add_parser("car", help="car scan tool: every module (engine, ABS, airbags, body ...), what it is "
+                                    "and its codes; 'car code P0420' explains a code, 'car vin VIN' decodes one")
+    ca.add_argument("what", nargs="?", choices=["scan", "code", "vin", "obdb"], default="scan",
+                    help="scan (default) the car; code: explain codes; vin: decode a VIN (both offline); obdb: "
+                    "import / list OBDb signalsets for extended live data")
+    ca.add_argument("items", nargs="*", help="the codes or VINs for 'code' / 'vin'; 'obdb import FILE [Make-Model]'")
+    ca.add_argument("--iface", default="can0", help=IFACE_HELP)
+    ca.add_argument("--bitrate", type=int, default=500000, help=BITRATE_HELP)
+    ca.add_argument("--sim", nargs="?", const="", choices=["", "uds"],
+                    help="use the built-in car simulator ('--sim uds': one on OBD on UDS, SAE J1979-2)")
+    ca.add_argument("--full", action="store_true",
+                    help="ask every address, not just the OBD-II modules and the vehicle library's (seconds on a "
+                    "CAN interface, a few minutes through a Bluetooth adapter)")
+    ca.add_argument("--snapshots", action="store_true", help="also read each code's snapshot (what was happening)")
+    ca.add_argument("--save", action="store_true", help="save the report as text (data folder, car/)")
+    ca.add_argument("--clear", metavar="MODULE", help="after the scan, clear one module's codes (its address, "
+                    "e.g. 18DA28F1) or 'all' (asks first)")
+    ca.add_argument("--extended", action="store_true",
+                    help="after the scan, read the extended live values of the OBDb signalset installed for this make")
+    ca.add_argument("--watch", type=float, metavar="SECONDS", help="with --extended: keep reading this long")
+    ca.add_argument("--obdb", metavar="NAME", help="the OBDb signalset to use ('-' none; default: by the car's make)")
+    ca.add_argument("--yes", action="store_true", help="don't ask before --clear")
+    ca.add_argument("--quiet", action="store_true", help="don't print each step while scanning")
+    _elm_args(ca)
+    ca.set_defaults(fn=cmd_car)
+
     ud = sub.add_parser("uds", help="read a module via UDS (ISO 14229): DTCs with status, a data identifier")
     ud.add_argument("--iface", default="can0", help=IFACE_HELP)
     ud.add_argument("--bitrate", type=int, default=500000, help=BITRATE_HELP)
     ud.add_argument("--sim", action="store_true", help="read the built-in simulator instead")
-    ud.add_argument("--module", default="7E0", help="module request CAN ID in hex (default 7E0)")
+    ud.add_argument("--module", default="7E0", help="the module's address: a request ID in hex (7E0, answers on +8), "
+                    "REQ:ANSWER (241:641), a 29-bit one (18DA28F1) or extended addressing (750.0F)")
     ud.add_argument("--did", help="also read this data identifier (hex, e.g. F190)")
     ud.add_argument("--info", action="store_true",
                     help="also read the standard identification: VIN, part / serial numbers, software versions")

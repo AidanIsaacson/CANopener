@@ -67,3 +67,169 @@ def parse_dtc_by_status_mask(payload: bytes) -> list[tuple[str, int, list[str]]]
 def read_dtcs(response: bytes) -> list[tuple[str, int, list[str]]]:
     """From a full 0x19 response (starting 0x59): the list of (code, status, flags)."""
     return parse_dtc_by_status_mask(parse_response(0x19, response))
+
+
+# --- plain words ---------------------------------------------------------------------------
+
+def describe_code(code: str) -> str:
+    """'C0035-13' -> 'Right Front Wheel Speed Sensor Supply: open circuit'. The code's own text
+    from the code book (generic codes) or its subsystem (a maker's own), then the failure type."""
+    from ..obd.dtc import describe_dtc
+    base, _, ftb = code.partition("-")
+    text = describe_dtc(base)
+    kind = failure_type(int(ftb, 16)) if ftb else ""
+    return f"{text}: {kind}" if kind and kind != "no sub-type" else text
+
+
+def state(status: int) -> str:
+    """One word for a code's state, from its status byte: 'Active' (failing now), 'Stored'
+    (confirmed), 'Pending' (failed, not confirmed yet), 'History' (failed since the codes were
+    last cleared, passing now) or '' (none of those)."""
+    if status & 0x01:
+        return "Active"
+    if status & 0x08:
+        return "Stored"
+    if status & 0x04:
+        return "Pending"
+    if status & 0x20:
+        return "History"
+    return ""
+
+
+STATUS_WORDS = [(0x01, "failing now"), (0x08, "stored"), (0x04, "pending"), (0x80, "warning light on"),
+                (0x02, "failed this drive"), (0x20, "failed since codes were cleared"),
+                (0x10, "self-test not run since codes were cleared"), (0x40, "self-test not run this drive")]
+
+
+def status_words(status: int) -> list[str]:
+    return [w for bit, w in STATUS_WORDS if status & bit]
+
+
+# --- snapshot (freeze frame) records: ReadDTCInformation 0x03 / 0x04 ------------------------
+
+def read_snapshot_ids() -> bytes:
+    """Which codes have a snapshot record (0x19 0x03)."""
+    return bytes([0x19, 0x03])
+
+
+def read_snapshot(code: str, record: int = 0xFF) -> bytes:
+    """The snapshot record(s) of one code (0x19 0x04 <code, 3 bytes> <record>; 0xFF = all)."""
+    from ..obd.dtc import encode_dtc
+    base, _, ftb = code.partition("-")
+    return bytes([0x19, 0x04]) + encode_dtc(base) + bytes([int(ftb or "0", 16), record & 0xFF])
+
+
+def parse_snapshot_ids(response: bytes) -> list[tuple[str, int]]:
+    """``59 03 [code(3) record]...`` -> [(code, record number)]."""
+    body = parse_response(0x19, response)[1:]
+    return [(decode_uds_dtc(*body[i:i + 3]), body[i + 3]) for i in range(0, len(body) - 3, 4)]
+
+
+def did_length(did: int) -> int | None:
+    """How many data bytes a data identifier carries, where the standard fixes it: the OBD-II
+    PIDs as UDS identifiers (0xF4xx, J1979-2) take their PID's length."""
+    if 0xF400 <= did <= 0xF4FF:
+        from ..obd.pids import PIDS
+        p = PIDS.get(did & 0xFF)
+        return p.nbytes if p else None
+    return None
+
+
+def parse_snapshot(response: bytes, lengths: dict[int, int] | None = None) -> dict:
+    """``59 04 <code(3)> <status> [record count [DID data]...]...`` -> {"code", "status", "records":
+    [{"record", "values": [(did, data)], "rest": bytes}]}. A data identifier's length must be
+    known to find the next one (``did_length``, or ``lengths`` from a vehicle library): the first
+    unknown one ends that record, and what's left of it is kept raw in ``rest``."""
+    body = parse_response(0x19, response)
+    out = {"code": decode_uds_dtc(*body[1:4]) if len(body) >= 4 else "", "status": body[4] if len(body) > 4 else 0,
+           "records": []}
+    i = 5
+    while i + 1 < len(body):
+        rec, n = body[i], body[i + 1]
+        i += 2
+        values, rest = [], b""
+        for _ in range(n):
+            if i + 2 > len(body):
+                break
+            did = (body[i] << 8) | body[i + 1]
+            size = (lengths or {}).get(did) or did_length(did)
+            if size is None:
+                rest = bytes(body[i:])
+                i = len(body)
+                break
+            values.append((did, bytes(body[i + 2:i + 2 + size])))
+            i += 2 + size
+        out["records"].append({"record": rec, "values": values, "rest": rest})
+        if rest:
+            break
+    return out
+
+
+def _number(v: float) -> str:
+    return f"{v:g}" if abs(v) >= 0.01 or v == 0 else f"{v:.4g}"
+
+
+def did_values(did: int, data: bytes, known: dict | None = None) -> list[str]:
+    """One data identifier's value in words: an OBD-II PID as 0xF4xx through its standard
+    decoding, a standard identification DID as text, one from a vehicle library's ``dids``
+    ({did: {"name", "len", "mul", "div", "add", "unit"}}) by its scaling, else the bytes in hex."""
+    from .services import DID_NAMES
+    if 0xF400 <= did <= 0xF4FF:
+        from ..obd.pids import PIDS
+        p = PIDS.get(did & 0xFF)
+        if p is not None:
+            try:
+                return [f"{n}: {v if isinstance(v, str) else _number(v)}{(' ' + u) if u else ''}"
+                        for n, v, u in p.values(data)]
+            except ValueError:
+                pass
+    spec = (known or {}).get(did)
+    if spec:
+        name = spec.get("name") or f"0x{did:04X}"
+        if data and any(k in spec for k in ("mul", "div", "add")):
+            raw = int.from_bytes(data, "big", signed=bool(spec.get("signed")))
+            v = raw * float(spec.get("mul", 1)) / float(spec.get("div", 1) or 1) + float(spec.get("add", 0))
+            unit = spec.get("unit", "")
+            return [f"{name}: {_number(v)}{(' ' + unit) if unit else ''}"]
+        return [f"{name}: {data.hex(' ').upper()}"]
+    name = DID_NAMES.get(did, f"0x{did:04X}")
+    text = data.strip(b"\x00\xff ")
+    if text and all(0x20 <= b < 0x7F for b in text):
+        return [f"{name}: {text.decode('ascii')}"]
+    return [f"{name}: {data.hex(' ').upper() or '(empty)'}"]
+
+
+def snapshot_lines(snap: dict, known: dict | None = None) -> list[str]:
+    """A ``parse_snapshot`` result in words, one line per value."""
+    out = []
+    for rec in snap.get("records", []):
+        out.append(f"Snapshot record {rec['record']}:")
+        for did, data in rec["values"]:
+            out += ["  " + line for line in did_values(did, data, known)]
+        if rec.get("rest"):
+            out.append(f"  not decoded (an identifier of unknown length): {rec['rest'].hex(' ').upper()}")
+    return out or ["No snapshot stored for this code."]
+
+
+# --- WWH-OBD / OBD on UDS (SAE J1979-2): ReadDTCInformation 0x42 ------------------------------
+
+EMISSIONS_GROUP = 0x33      # the functional group of the emissions-related system
+
+
+def read_wwh_obd_dtcs(status_mask: int = 0x08, severity_mask: int = 0xFF) -> bytes:
+    """``19 42 33 <status mask> <severity mask>``: the emissions codes of a J1979-2 vehicle (status
+    0x08 = confirmed, 0x04 = pending)."""
+    return bytes([0x19, 0x42, EMISSIONS_GROUP, status_mask & 0xFF, severity_mask & 0xFF])
+
+
+def parse_wwh_obd_dtcs(response: bytes) -> list[tuple[str, int, int]]:
+    """``59 42 33 <status avail> <severity avail> <format> [severity code(3) status]...`` ->
+    [(code, status, severity)]. Layout by ISO 14229-1; unconfirmed (?) until a J1979-2 capture."""
+    body = parse_response(0x19, response)
+    recs = body[5:]
+    out = []
+    for i in range(0, len(recs) - 4, 5):
+        sev, b0, b1, b2, st = recs[i:i + 5]
+        if (b0, b1, b2) != (0, 0, 0):
+            out.append((decode_uds_dtc(b0, b1, b2), st, sev))
+    return out

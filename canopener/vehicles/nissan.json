@@ -1,0 +1,142 @@
+{
+ "make": "Nissan",
+ "makes": [
+  "Nissan",
+  "Infiniti"
+ ],
+ "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+ "note": "Module addresses openpilot's contributors saw answering on real cars: hints the car scan tries first, each confirmed on the car itself. Answer IDs other than request + 8 come from opendbc's answer offsets for this maker.",
+ "modules": [
+  {
+   "tx": "707",
+   "rx": "70F",
+   "kind": "camera",
+   "models": [
+    "Altima",
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "707",
+   "rx": "727",
+   "kind": "camera",
+   "models": [
+    "Altima",
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "740",
+   "rx": "748",
+   "kind": "abs",
+   "models": [
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "740",
+   "rx": "760",
+   "kind": "abs",
+   "models": [
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "742",
+   "rx": "74A",
+   "kind": "steering",
+   "models": [
+    "Altima",
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "742",
+   "rx": "762",
+   "kind": "steering",
+   "models": [
+    "Altima",
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "743",
+   "rx": "74B",
+   "kind": "cluster",
+   "models": [
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "743",
+   "rx": "763",
+   "kind": "cluster",
+   "models": [
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "000",
+   "kind": "engine",
+   "models": [
+    "Altima",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "7E0",
+   "rx": "7E8",
+   "kind": "engine",
+   "models": [
+    "Altima",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  },
+  {
+   "tx": "18DAD0F1",
+   "rx": "18DAF1D0",
+   "kind": "gateway",
+   "models": [
+    "Altima",
+    "Leaf",
+    "Leaf Ic",
+    "Xtrail"
+   ],
+   "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), nissan/fingerprints.py",
+   "sure": false
+  }
+ ]
+}
