@@ -152,12 +152,16 @@ renaming a heading means fixing its links.
     file per maker, its `"source"` naming the public manual or our capture behind every fact.
     Dealer-tool files (e.g. Curtis CIT `.cdev`) never; those devices go in
     `~/.config/canopener/devices/` or the private plugin. Auto (`core/auto.py`) uses it.
-  * Generic OBD-II code text is `obd/dtc_codes.py`, generated from python-OBD: regenerate it,
-    don't hand-edit it. The sim profile is explicitly marked as simulated.
+  * Generic OBD-II code text is the obdex code book (`obd/data/`, CC0): regenerate it with
+    `scripts/gen_obdex.py`, don't hand-edit it; likewise the VIN makers (`scripts/gen_wmi.py`,
+    NHTSA vPIC). Car module addresses live in the vehicle library, `canopener/vehicles/*.json`
+    (`scripts/gen_vehicles.py` drafts them from opendbc; hand-added entries name their source and
+    stay `"sure": false` until a capture confirms them). OBDb signal sets are CC BY-SA: imported
+    by the user, never in this repo. The sim profile is explicitly marked as simulated.
 * **License: GPL-2.0-or-later.** Anything copied in must be GPL-2.0-compatible; keep attribution
   (README "License" and the copied file's header).
-* The simulators' fault codes (J1939 `sim/machine.py`, CANopen `sim/canopen.py`) are asserted by
-  tests. Change both together.
+* The simulators' fault codes (J1939 `sim/machine.py`, CANopen `sim/canopen.py`, the car's modules
+  `sim/obd.py`) are asserted by tests. Change both together.
 * Protocols are per profile (`j1939`, `canopen`, `j1939+canopen`, `obd2`; generic profile for each in
   `profiles.GENERIC`). CANopen and J1939 share tabs but each shows only when the profile says so:
   check `profiles.speaks_j1939()` / `speaks_canopen()`, never "is it on the bus". Row sources are

@@ -435,6 +435,24 @@ def test_vehicle_scan_page(app, monkeypatch, tmp_path):
     srs = titles.index("Airbags (SRS)")
     assert car.modules.item(srs, 3).text() == "0" and "no codes now" in car.steps.item(car.steps.count() - 1).text()
 
+    # Install... copies a downloaded OBDb signalset in; picking it gives Live Data its values.
+    import json
+
+    made_up = {"commands": [{"hdr": "18DA28F1", "rax": "18DAF128", "cmd": {"22": "4001"}, "signals": [
+        {"id": "SIM_WS_FL", "name": "Front left wheel speed", "fmt": {"len": 8, "unit": "kilometersPerHour"}},
+        {"id": "SIM_WS_RR", "name": "Rear right wheel speed", "fmt": {"bix": 24, "len": 8}}]}]}   # made up
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path / "cfg"))
+    src = tmp_path / "default.json"
+    src.write_text(json.dumps(made_up))
+    car.install_obdb(path=str(src), name="../bad")
+    assert "Not installed" in car.extended_note.text()
+    car.install_obdb(path=str(src), name="Honda-Simcar")
+    assert "Installed Honda-Simcar: 2 values" in car.extended_note.text() and "CC BY-SA" in car.extended_note.text()
+    car.extended.setCurrentIndex(car.extended.findData("Honda-Simcar"))
+    car._extended_picked()
+    assert car.report.extended == "Honda-Simcar" and len(car.obdb_commands) == 1
+    assert w.obd.model.obdb is not None
+
     car.save()
     saved = list((tmp_path / "car").iterdir())
     assert len(saved) == 1 and "Vehicle speed: 48 km/h" in saved[0].read_text()

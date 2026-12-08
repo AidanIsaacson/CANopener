@@ -1562,7 +1562,9 @@ class MainWindow(QtWidgets.QMainWindow):
             "<p><b>Reads are free; commands ask first.</b> Reading sends standard requests (J1939, OBD-II, "
             "UDS) and transport-protocol flow control. Clearing codes, on-board tests and module resets "
             "each ask before sending. Tick Listen-only to send nothing.</p>"
-            "<p>GPL-2.0-or-later. Generic OBD-II code descriptions from python-OBD.</p>"
+            "<p>GPL-2.0-or-later. Car code book from obdex (CC0), VIN makers from NHTSA vPIC, car module "
+            "addresses from opendbc (MIT, comma.ai), Mode 06 scaling from python-OBD. Extended live data "
+            "you import from OBDb is CC BY-SA 4.0.</p>"
             f"<p>This computer: <b>{install.serial()}</b> (Help &gt; Team access)<br>Qt binding: {QT_API}</p>"
             + self._plugins_html())
 

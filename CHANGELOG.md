@@ -3,6 +3,37 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+- **Cars: the whole car, not just the engine.** A new **Vehicle Scan** page on the desktop, a
+  **Car** tile on the handheld and `canopener-cli car`: **Scan vehicle** finds every module the car
+  answers from (engine, transmission, ABS, airbags, steering, body ...), each says what it is (its
+  own name, part and software numbers), and its codes come up in words. Speaks UDS and KWP2000,
+  11- and 29-bit, and finds cars on OBD on UDS (SAE J1979-2). **Full scan** asks every diagnostic
+  address: a few seconds on a CAN adapter (the questions go out together). Every address asked
+  and every answer is listed; a module name that's a guess says so, and why
+  ([USAGE.md](docs/USAGE.md#the-vehicle-scan)).
+- **Code help like a good consumer scan tool's:** every generic code (9,500+) with what it means,
+  its usual causes (most likely first) and what you may notice, from the open
+  [obdex](https://github.com/foerbsnavi/obdex) code book (public domain; replaces the short
+  python-OBD descriptions). **Read snapshot** shows what was happening when a module's code was
+  set. Each module's codes can be cleared on their own, after asking.
+- **The VIN, decoded with no internet:** make, year, country and maker from NHTSA's vPIC list,
+  built in. The make picks where to look first: the new vehicle library (`canopener/vehicles/`)
+  lists where each maker's modules were seen answering, drafted from comma.ai's opendbc (MIT) and
+  marked unconfirmed until a capture of ours confirms it.
+- **Extended live data from OBDb:** install a model's signalset from OBDb (CC BY-SA, so not built
+  in: **Install...** on Vehicle Scan, or `canopener-cli car obdb import FILE`) and **Live Data** adds the maker's own values (tyre
+  pressures, transmission temperature ...); **Stream** asks for them too.
+- **What a scan tool asked, in words:** a capture's `summary.txt` lists every diagnostic request
+  and answer (CANopener's, or a dealer-level tool you recorded at work), with anything that changes
+  the car marked **!**.
+- **Bluetooth OBD adapters** switch between 11- and 29-bit IDs for the vehicle scan, and set the
+  flow-control header for modules that answer on their own ID (GM style). Not yet checked on a
+  real adapter ([BLUETOOTH-OBD.md](docs/BLUETOOTH-OBD.md#gaps-to-fill)).
+- The car simulator gained ABS, airbag, steering and a KWP2000 body module with codes and a
+  snapshot, and an OBD-on-UDS mode (`car --sim uds`, Bluetooth `sim:uds`).
+
 ## 0.6.0 (2026-12-08)
 
 - **Handheld: Auto works out the machine by itself.** The big button on **CAN > Connect** is now

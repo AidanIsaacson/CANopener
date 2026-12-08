@@ -26,8 +26,10 @@ for Qt. The GUI works with PySide6 (installed by `pip install -e ".[gui]"`) or t
 **The simulators.** *Simulator* is a Deutz-style engine ECU (SA 00) and a machine controller
 (SA 27): it warms up, revs, throws an intermittent low-oil-pressure code at idle, and answers
 requests exactly like a real ECU (single frame, BAM and RTS/CTS transport). *OBD-II simulator
-(car)* is a two-module car (engine + transmission) answering every OBD-II mode, on 11- or 29-bit
-IDs. *Bluetooth OBD simulator (car)* is that car (or an older J1850 / K-line one, or the J1939
+(car)* is an engine and transmission answering every OBD-II mode, on 11- or 29-bit IDs, plus ABS,
+airbag and steering modules (UDS, with codes and a snapshot) and a body module that speaks
+KWP2000, for the vehicle scan; `canopener-cli car --sim uds` (the connection's channel `uds`;
+Bluetooth: `sim:uds`) makes it a car that speaks OBD on UDS (SAE J1979-2). *Bluetooth OBD simulator (car)* is that car (or an older J1850 / K-line one, or the J1939
 machine) behind a simulated ELM327 adapter that speaks the adapter's real text protocol
 ([BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#testing-it-yourself)). *Simulate the selected profile*
 broadcasts a profile's signals (below).
@@ -143,6 +145,33 @@ not yet confirmed with `?`.
 `canopener-cli canopen --pdo-map --save-profile` are the front ends. They write to the user's
 profiles folder, never into the repository.
 
+## The vehicle library and car data
+
+The car scan's built-in knowledge is data files, each with its source:
+
+* **`canopener/vehicles/<maker>.json`**: where a maker's diagnostic modules listen. User additions
+  (or a plugin's) go in `~/.config/canopener/vehicles/` and win for the same address.
+
+  ```json
+  {"make": "Subaru", "makes": ["Subaru"], "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai)",
+   "note": "...",
+   "modules": [{"tx": "7B0", "rx": "7B8", "kind": "abs", "models": ["Impreza"],
+                "source": "opendbc ..., subaru/fingerprints.py", "sure": false}],
+   "codes": {"C1234": "our own words, from a public source"},
+   "dids": {"F40C": {"name": "Engine speed", "len": 2}}}
+  ```
+
+  `tx` / `rx` are the request and answer IDs in hex (29-bit: `"18DA28F1"`), `ext` / `rx_ext` an extended
+  address byte, `protocol` `"kwp"` for a KWP2000 module, `kind` one of `core.carscan.KINDS`.
+  `"sure": false` until a capture of ours confirms the address; `scripts/gen_vehicles.py` drafts the
+  entries from opendbc and keeps hand-added ones. A maker's own `codes` and `dids` follow the rules
+  in CLAUDE.md ("Codes and names").
+* **`canopener/obd/data/`**: the obdex code book (`scripts/gen_obdex.py`, needs PyYAML at build
+  time only) and the VIN maker table (`scripts/gen_wmi.py`, from NHTSA vPIC's download). Generated:
+  rerun the script, don't hand-edit.
+* **OBDb signalsets** are never in the repo (CC BY-SA): `canopener-cli car obdb import FILE MAKE-MODEL`
+  copies one into `~/.config/canopener/obdb/`.
+
 **Keep OEM data private.** Profiles generated from dealer-tool data, paid or licensed manuals or
 anything under NDA belong in `~/.config/canopener/profiles/` or a private plugin, never in this
 public repository, however they're reworded (a test fails if dealer-tool files appear here).
@@ -240,7 +269,9 @@ computer: team access refuses to install over a copy that came from GitHub.
 canopener/
   j1939/     protocol library: IDs, DTCs/DMx, transport protocol, signals, address names
   obd/       OBD-II (J1979) protocol: ISO-TP, PIDs, DTCs, readiness, Mode 06, passive decoder
-  uds/       UDS (ISO 14229) protocol: services, NRCs, DTC status, request builders
+  uds/       UDS (ISO 14229) and KWP2000 on CAN: services, NRCs, DTC status, snapshots, addressing,
+             a passive decoder of any scan tool's requests (watch.py)
+  vehicles/  the vehicle library: where each maker's car modules listen (opendbc-derived hints)
   canopen/   CANopen (CiA 301) protocol: COB-IDs, NMT, EMCY, SDO, standard objects, passive sniffer
   can/       bus backends (SocketCAN, python-can (optional), virtual, log replay, ELM327 Bluetooth OBD
              adapters + their probe) and candump log files
@@ -264,7 +295,8 @@ tests/       pytest suite, including headless GUI tests
 docs/        user guides (FEATURES, INSTALL, USAGE, install/), the handheld (DEVICE, DESIGN,
              ELECTRONICS) and the software (DEVELOPING, ARCHITECTURE); index in docs/README.md
 scripts/     readme_screenshots.py + device_screenshots.py (retake docs/images), db9_cables_diagram.py
-             (the DB9 cable diagram), sync-from-main.sh (Pi branches)
+             (the DB9 cable diagram), sync-from-main.sh (Pi branches), gen_obdex.py / gen_wmi.py /
+             gen_vehicles.py (the car data)
 ```
 
 ## Files the app writes

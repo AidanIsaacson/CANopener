@@ -102,9 +102,20 @@ on the code.
 GPL-2.0-or-later (see [LICENSE](LICENSE)): you may use, modify and redistribute CANopener, and
 anything you distribute that includes it must be offered under the same license, with source.
 
-The generic OBD-II trouble-code descriptions in `canopener/obd/dtc_codes.py` and the Mode 06
-unit/scaling table come from [python-OBD](https://github.com/brendan-w/python-OBD) (GPL-2.0-or-later,
-© Donour Sizemore, Secons Ltd., Peter J. Creath, Brendan Whitfield).
+Data from other projects, with thanks:
+
+* The car trouble-code book (`canopener/obd/data/obdex*.json.gz`): [obdex](https://github.com/foerbsnavi/obdex)
+  (CC0-1.0).
+* The VIN maker table (`canopener/obd/data/wmi.json.gz`): NHTSA's
+  [vPIC](https://vpic.nhtsa.dot.gov) database (US-government open data).
+* The car module addresses in `canopener/vehicles/` marked `"source": "opendbc ..."`:
+  [opendbc](https://github.com/commaai/opendbc) (MIT, © comma.ai).
+* The Mode 06 unit/scaling table, and a cross-check of the standard PIDs:
+  [python-OBD](https://github.com/brendan-w/python-OBD) (GPL-2.0-or-later, © Donour Sizemore,
+  Secons Ltd., Peter J. Creath, Brendan Whitfield).
+
+Not included: [OBDb](https://github.com/OBDb) signal sets (CC BY-SA 4.0) for extended live data
+are imported by the user from their own download, and credited on screen when used.
 
 Installed alongside, not part of CANopener: [python-can](https://github.com/hardbyte/python-can)
 (LGPL-3.0) for adapters beyond SocketCAN, and Pygame for the handheld UI.

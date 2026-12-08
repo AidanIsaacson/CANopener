@@ -9,6 +9,7 @@ What CANopener does and why it's built the way it is. How to use each part is in
 * [Naming what CANopener doesn't know](#naming-what-canopener-doesnt-know)
 * [It opens in about a second](#it-opens-in-about-a-second)
 * [Your team's plugin, on the computers you choose](#your-teams-plugin-on-the-computers-you-choose)
+* [The whole car, not just the engine](#the-whole-car-not-just-the-engine)
 * [What it reads](#what-it-reads)
 * [Where it's heading: the handheld](#where-its-heading-the-handheld)
 
@@ -147,6 +148,35 @@ asking first, and withdrawing a computer's access removes the plugin from it the
 starts online. How: [Team access](USAGE.md#team-access); the server side is in its
 [README](../deploy/upload-server/README.md#team-access).
 
+## The whole car, not just the engine
+
+A generic code reader only talks to the engine and transmission. **Scan vehicle** asks the whole
+car: ABS, airbags, steering, body and anything else that answers. ***Each module says what it is***
+(its own name, part and software numbers), and its codes come up in words, with ***what the code
+means, its usual causes (most likely first) and what you may notice***, the way a good consumer
+scan tool's code help reads. **Read snapshot** shows what was happening when a code was set, and
+each module's codes can be cleared on their own, after asking.
+
+It reads the VIN and names the make, year and country with no internet, then tries the addresses
+where that make's modules were seen first. **Full scan** asks every diagnostic address, for modules
+no list knows about: a few seconds on a CAN adapter. Cars from about 2027 that speak OBD on UDS are
+found too.
+
+As everywhere in CANopener, nothing is a black box: every address it asked and every answer is on
+the page and in the saved report, and a module name that's a guess (from where it sits, or from
+what its codes are about) is marked as one, with the reason. Install a model's
+[OBDb](https://github.com/OBDb) file and **Live Data** adds the maker's own values (tyre
+pressures, transmission temperature ...). And if you own a dealer-level scan tool, record a
+session with it: the capture report decodes what the tool asked each module and what came back.
+
+![Vehicle Scan on the desktop: the modules found on a simulated car, the ABS module selected with its wheel speed sensor code, what it means, its likely causes and the snapshot from when it was set](images/vehicle-scan.png)
+
+<img src="images/device-car-scan.png" alt="The handheld's Car tile: the modules found, each with how many codes it holds" width="400">
+
+*The same scan on the desktop and on the handheld's **Car** tile.*
+
+How: [The vehicle scan](USAGE.md#the-vehicle-scan).
+
 ## What it reads
 
 **Equipment and trucks (J1939):** active, stored and pending / emissions codes with descriptions,
@@ -164,10 +194,12 @@ history and starts / stops / resets nodes (after asking).
 **Cars and light trucks (OBD-II):** codes from every module (stored, pending, permanent) and the
 check-engine light; every live value the car offers; freeze frame; inspection readiness with a
 READY / NOT READY verdict; on-board tests such as the EVAP leak test; each monitor's last test
-result against its limits; VIN and calibration IDs. Clears codes (after asking).
+result against its limits; VIN (decoded to make, year and country) and calibration IDs. Clears
+codes (after asking).
 
-**Other modules (UDS):** ABS, transmission, body: reads their codes, and can clear them or reset
-the module (after asking).
+**Every other module (UDS and KWP2000):** ABS, airbags, steering, body ...: finds them, names
+them, reads their codes with descriptions, causes and symptoms, and the snapshot stored with each,
+and can clear them or reset the module (after asking) ([above](#the-whole-car-not-just-the-engine)).
 
 **Or with a Bluetooth OBD dongle:** a cheap ELM327-style adapter (vLinker, OBDLink ...) in the
 car's OBD port does the OBD-II and UDS reads with no wires to the laptop or the handheld, on

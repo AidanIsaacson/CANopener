@@ -137,7 +137,8 @@ front-end), and the simulator answers DM11 / DM3 like a real ECU.
 `obd/` is the protocol: ISO-TP (11- and 29-bit `Addressing`, segmenting and reassembly), every
 public Mode 01/02 PID (`pids.py`, with multi-value and text PIDs, and Live Data groups), readiness
 monitor decode (`readiness.py`), Mode 06 test results with the unit/scaling table (`monitors.py`),
-Mode 09 info, DTC text (`dtc.py` + the generated `dtc_codes.py`) and code -> sensor PID links
+Mode 09 info, DTC text (`dtc.py` over the obdex code book, `codebook.py`), VIN decode (`vin.py`,
+NHTSA's maker table), OBD on UDS (`onuds.py`, SAE J1979-2) and code -> sensor PID links
 (`dtc_pids.py`, the OBD-II counterpart of a J1939 code's SPN).
 
 `obd/sniffer.py` decodes OBD-II *passively* from frames, the way `Session.feed` does J1939: it
@@ -147,8 +148,43 @@ freeze frame, info, test results and an event timeline. That one decode path ser
 decoded log file, and the capture report. Polling only puts requests on the bus; whatever answers
 (to this app or another scan tool) is decoded the same way. `core/obd.py`'s `ObdClient` sends
 functional requests and keeps every ECU's answer (keyed by response ID), detects the addressing,
-and polls live data with physical requests. `sim/obd.py` is a two-module car (ECM + TCM) that
-answers all of it, on 11- or 29-bit IDs.
+and polls live data with physical requests. `sim/obd.py` is a car (ECM + TCM, plus ABS, airbag,
+steering and a KWP2000 body module) that answers all of it, on 11- or 29-bit IDs, or on OBD on
+UDS (`obd-sim` channel `uds`, Bluetooth `sim:uds`).
+
+### The whole-car scan
+
+`core/carscan.py`'s `CarScan.run()` (a worker thread; both front-ends and `canopener-cli car`)
+asks the emissions modules the standard way (classic J1979, else J1979-2), decodes the VIN
+offline, then asks "are you there" (UDS TesterPresent) at the addresses the **vehicle library**
+lists for the make (`core/vehicles.py`, `canopener/vehicles/*.json`: drafted from opendbc by
+`scripts/gen_vehicles.py`, every entry with its source and `"sure"`) plus the standard engine and
+transmission addresses; `full` asks every 11-bit and 29-bit normal-fixed address too. On a CAN
+adapter the probes go out as a burst (`core.uds.probe_many`, a few ms apart; the backend hears
+every answer), re-asking one by one only where two targets share an answer ID; on an ELM adapter
+they go one at a time. Each module that answers is asked what it is (UDS F18x/F19x, KWP2000
+ReadEcuIdentification) and for its codes (UDS 19 02, else KWP2000 18), and its kind is named:
+sure only when the module said it, otherwise a guess with the reason (`Module.kind_why`). Every
+step is a `Step` the screens list as it happens; `CarReport.lines()` is the saved report
+(`~/canopener/car/`). `read_snapshot` (UDS 19 04), `clear` (UDS 14 FF FF FF, KWP2000 14 FF 00) and
+`clear_all` run only when a front-end has confirmed.
+
+The protocol pieces are in `uds/` (no `core/` imports): `target.py` (`Target`: request / answer
+IDs, 11-bit, 29-bit normal-fixed 18DA, extended address), `kwp.py` (KWP2000 on CAN: services,
+ECU identification options), `dtc.py` (UDS DTC status words, snapshot records and their DIDs in
+words) and `watch.py` (`ToolWatch`: a passive decoder of any tester's requests and answers, which
+the capture report uses to say what a recorded scan tool asked). `obd/codebook.py` serves the obdex
+titles (loaded on first use) and the full help (loaded only when asked).
+
+**Extended live data** (`core/obdb.py`): OBDb signalsets the user imports
+(`~/.config/canopener/obdb/`, never shipped: CC BY-SA). `pick()` chooses one for the scanned make
+(or the user's `car.extended` choice); its commands (reads only: 0x22, 0x21, 0x01, 0x09) are
+polled by `core/obd_stream.py` and decoded passively by `obdb.Decoder`, feeding
+`ObdLiveData.use_obdb` rows keyed `OBDB:<id>`.
+
+The ELM backend switches between 11- and 29-bit IDs by moving to the partner protocol (ATSP 6<->7,
+8<->9), and where a module answers on an ID other than request + 8 (GM's 0x241 -> 0x641, say) it
+sets the flow-control header (ATFCSH / ATFCSD / ATFCSM1) so multi-frame answers still arrive.
 
 ### Bluetooth OBD adapters (ELM327)
 
@@ -476,8 +512,13 @@ in order within each group. Other docs refer to these by name.
 * **Handheld text entry.** The handheld picks machine details from the bus or the recent list but
   can't type them (or the concern / question): an on-screen keyboard would cover those, the upload
   server's address and token, and naming timestamps.
-* **Cars on their own tile.** OBD-II and the other automotive diagnostics move out of the CAN
-  flow into their own tile on the handheld's home screen.
+* **Cars.** *Done:* the Car tile on the handheld, the desktop's Vehicle Scan page and
+  `canopener-cli car` (the whole-car scan above). Still to do: check the scan on real cars (a
+  2016 Duramax, a 2014 Impreza; the 1999 Sienna only has the K-line path), and the ELM width
+  switch and flow-control header on a real adapter; confirm vehicle-library addresses from our
+  captures (`"sure": true`); a maker's own codes and DIDs from public sources; picking an OBDb
+  signalset on the handheld (today: the desktop combo or `car --extended`); each OBDb command's
+  own polling rate (`freq`) in Stream; KWP2000 snapshots; UDS on the K-line for non-CAN cars.
 * **Shared settings.** *Partly done:* `core/settings.py` (`~/.config/canopener/settings.json`)
   holds what both UIs share and the handheld uses it. The desktop GUI still keeps interface,
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once

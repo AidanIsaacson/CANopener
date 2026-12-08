@@ -255,6 +255,9 @@ class ScanPage(Screen):
             lines += r.vin_info.notes()
         lines += [f"OBD-II: {r.obd or 'no answer'}", f"Vehicle library: {r.maker or 'none for this make'}",
                   f"Addresses asked: {r.asked}" + (" (full scan)" if r.full else "")]
+        if r.extended or r.extended_why:
+            lines.append(f"Extended live data: {r.extended or 'none'}"
+                         + (f" ({r.extended_why})" if r.extended_why else ""))
         lines += [f"Not done: {g}" for g in r.gaps]
         self.app.push(InfoDialog(self.app, "The vehicle", lines))
 

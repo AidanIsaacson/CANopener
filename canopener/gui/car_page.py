@@ -5,6 +5,7 @@ thread; each step it takes is listed as it happens, and the report can be saved 
 """
 
 import html
+import os
 
 from .. import obd, uds
 from ..core import carscan, obdb
@@ -102,9 +103,14 @@ class CarPage(QtWidgets.QWidget):
         xrow.addWidget(QtWidgets.QLabel("Extended live data:"))
         self.extended = QtWidgets.QComboBox()
         self.extended.setToolTip("Maker-specific live values from an OBDb signalset you installed "
-                                 "(canopener-cli car obdb import FILE): picked by the car's make, or by you")
+                                 "(Install...): picked by the car's make, or by you")
         self.extended.activated.connect(self._extended_picked)
         xrow.addWidget(self.extended)
+        self.install_btn = QtWidgets.QPushButton("Install...")
+        self.install_btn.setToolTip("Install a model's signalset downloaded from OBDb (github.com/OBDb: the "
+                                    "model, then signalsets/v3/default.json)")
+        self.install_btn.clicked.connect(self.install_obdb)
+        xrow.addWidget(self.install_btn)
         self.extended_note = QtWidgets.QLabel("")
         self.extended_note.setWordWrap(True)
         xrow.addWidget(self.extended_note, 1)
@@ -187,7 +193,32 @@ class CarPage(QtWidgets.QWidget):
         i = self.extended.findData(cur)
         self.extended.setCurrentIndex(max(0, i))
         if self.extended.count() == 2:
-            self.extended_note.setText("No OBDb signalset installed: canopener-cli car obdb import FILE adds one.")
+            self.extended_note.setText("No OBDb signalset installed: Install... adds one.")
+
+    def install_obdb(self, _checked=False, path: str = "", name: str | None = None):
+        """Copy a downloaded OBDb signalset in (``path`` / ``name`` given: no dialogs, for tests)."""
+        if not path:
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self, "Install an OBDb signalset", os.path.expanduser("~"), "OBDb signalset (*.json)")
+            if not path:
+                return
+        if name is None:
+            guess = os.path.splitext(os.path.basename(path))[0]
+            if guess in ("default", "v3"):
+                guess = ""
+            name, ok = QtWidgets.QInputDialog.getText(
+                self, "Install an OBDb signalset", "Make and model, as OBDb names it (e.g. Subaru-Impreza):",
+                text=guess)
+            if not ok:
+                return
+        try:
+            dest, sigs = obdb.import_file(path, name.strip())
+        except (OSError, ValueError) as e:
+            self.extended_note.setText(f"Not installed: {e}")
+            return
+        self._fill_extended()
+        self.extended_note.setText(f"Installed {sigs.name}: {sigs.count()} values, in {dest}. From {obdb.CREDIT}: "
+                                   "keep its licence and credit if you pass it on.")
 
     def _extended_picked(self, _i=None):
         if self.scan is not None:

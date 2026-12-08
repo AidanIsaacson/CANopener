@@ -240,7 +240,7 @@ def tap(app, pos):
 def test_home_tiles_keys_and_soft_keys(app_for):
     app = app_for()
     titles = [m.title for m in __import__("canopener.device.modes", fromlist=["modes"]).modes()]
-    assert titles[:5] == ["CAN", "Meter", "Data log", "System", "Profile builder"]
+    assert titles[:6] == ["CAN", "Car", "Meter", "Data log", "System", "Profile builder"]
     assert [k.label for k in app.softkey_slots()[:4]] == ["Connect", "Codes", "Live data", "Start log"]
     press(app, pygame.K_F3)                               # soft key 3 = straight to CAN > Live
     assert app.top.title == "CAN · Live"
@@ -248,7 +248,7 @@ def test_home_tiles_keys_and_soft_keys(app_for):
     assert len(app.stack) == 1
     app.step([pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1)])     # encoder / wheel moves the focus
     press(app, pygame.K_RETURN)
-    assert app.top.title == "Meter"
+    assert app.top.title == "Car · Connect"            # the second tile
     press(app, pygame.K_HOME)
     assert len(app.stack) == 1
 

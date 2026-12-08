@@ -30,6 +30,9 @@ vehicle. Fix the code (and the simulator, so the tests keep it fixed) when it's 
 | 12 | **Pairing through `bluetoothctl`** on a real Pi 5 and laptop (the PIN prompt, a dual-mode adapter listed twice) | Pair / Manage Adapters → Scan → Pair. | not checked |
 | 13 | **The vLinker MC+'s own commands** (Ford MS-CAN switching, the STN commands its manual mentions) | Private plugin: its `docs/ford-ms-can.md`, "Gaps to fill". | not started |
 | 14 | **Multi-PID requests** (up to 6 values per request on CAN) would roughly quadruple live data over an adapter, and help wired too | Needs `obd.decode` and the passive decoder to take multi-PID answers. Decide after gap 2's numbers. | not done |
+| 15 | **Switching between 11- and 29-bit** for the vehicle scan: the backend moves to the partner protocol (`ATSP` 6<->7, 8<->9) when a module needs the other ID width, and back | A vehicle scan through the adapter on a car with 29-bit modules (GM, or the Duramax's), with `CANOPENER_ELM_TRACE` set: the trace should show the `ATSP` switch and answers on both widths. | not checked |
+| 16 | **Flow control for modules that answer on their own ID** (not request + 8, e.g. GM's 0x241 -> 0x641): the backend sets `ATFCSH` / `ATFCSD300000` / `ATFCSM1` so multi-frame answers (module names, code lists) arrive | A vehicle scan on the Duramax; compare each module's name and codes with a wired scan. If the adapter refuses `ATFCSH` (older clones), note which. | not checked |
+| 17 | **OBD on UDS (SAE J1979-2)** through the adapter: the automatic search connects when the car doesn't answer `0100` | Needs a 2027-or-later car. | not checked |
 
 ## Thin K-line computers: the deep probe
 

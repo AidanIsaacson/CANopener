@@ -248,7 +248,9 @@ licence (CC BY-SA 4.0), so it isn't built in: download a model's file and instal
 
 1. On github.com/OBDb, open your model (e.g. **Subaru-Impreza**), then `signalsets/v3/default.json`,
    and save it (**Raw**, then save the page).
-2. `canopener-cli car obdb import default.json Subaru-Impreza`
+2. On **Vehicle Scan**, press **Install...** beside **Extended live data**, pick the file and give
+   the make and model as OBDb names it (*Subaru-Impreza*). Or:
+   `canopener-cli car obdb import default.json Subaru-Impreza`
 
 After the next vehicle scan, the signalset installed for the car's make is used (**Extended live
 data** at the top of **Vehicle Scan** says which, and why; pick another there, or **Off**). Its
@@ -507,7 +509,7 @@ a box). Remap them under **Log → Keyboard shortcuts…**.
 
 | File | What's in it |
 |---|---|
-| `summary.txt` | Your notes and timestamps, and one timeline of codes appearing and clearing, warning lamps, and modules dropping off the bus, each with the phase it happened in. **The file to send someone.** |
+| `summary.txt` | Your notes and timestamps, and one timeline of codes appearing and clearing, warning lamps, and modules dropping off the bus, each with the phase it happened in. On a car, also every diagnostic question a scan tool asked (CANopener or one you recorded at work) and each answer, in words, with anything that changes the car marked **!**. **The file to send someone.** |
 | `README.md` | What the folder is: the machine, the concern, what to look at, how it was connected, the timestamps, what the machine said about itself, and the traffic nothing decoded. Kept up to date as you edit. |
 | `live_data.csv` | Every live value twice a second, with your timestamps in a column. Opens in a spreadsheet. |
 | `traffic.csv` | Every message seen (PGN and sender, or 11-bit ID): how many, how often, and whether CANopener decoded it. |

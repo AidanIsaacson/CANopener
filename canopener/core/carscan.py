@@ -503,7 +503,8 @@ class CarScan:
 
     # 4. each module
     def _examine(self, m: Module):
-        self.step(ASK, f"Reading {m.title()} at {m.where()}")
+        what = m.title() if m.name or m.kind else "the module"
+        self.step(ASK, f"Reading {what} at {m.where()}")
         client = self._client(m.target)
         try:
             if self.read_codes:
