@@ -62,6 +62,7 @@ def from_identity(device_type: int | None, maker: str = "", device_name: str = "
     return None
 
 
+HOUSEKEEPING = {0xEE00, 0xEA00, 0xE800, 0xEB00, 0xEC00}     # address claim, request, ack, transport: every module
 TELEMATIC_WORDS = ("communications unit", "gateway", "navigation", "telematic", "cellular", "satellite")
 
 
@@ -74,10 +75,12 @@ def from_j1939(sa: int, label: str = "", function: str = "", pgns=()) -> Kind | 
     if hit:
         return Kind("Telematics unit", f"its {'function' if hit in function.lower() else 'address'} says "
                                        f"'{(function if hit in function.lower() else label).strip()}'")
-    pgns = set(pgns)
-    if pgns and sa >= 0x80 and all(p == 0xEF00 or p >= 0xFF00 or (p & 0xFF00) == 0xEF00 for p in pgns):
+    pgns = set(pgns) - HOUSEKEEPING
+    own = {p for p in pgns if p >= 0xFF00 or (p & 0xFF00) == 0xEF00}
+    if pgns and sa >= 0x80 and len(pgns) <= 6 and len(own) * 2 >= len(pgns):
         return Kind("Add-on module (telematics or access control)",
-                    f"it sends only the maker's own messages ({len(pgns)} kind(s)), from address {sa:02X}")
+                    f"from address {sa:02X}, above the usual control modules, it sends mostly the maker's own "
+                    f"messages ({len(own)} of {len(pgns)} kinds)")
     return None
 
 

@@ -38,9 +38,21 @@ from dataclasses import dataclass, field
 from .. import canopen as co
 from ..canopen import cob, emcy, objects, pdo
 from ..j1939.addresses import sa_name
-from ..j1939.constants import PGN_ADDRESS_CLAIM, PGN_COMPONENT_ID, PGN_SOFTWARE_ID
+from ..j1939.constants import (
+    INFO_PGNS,
+    PGN_ADDRESS_CLAIM,
+    PGN_COMPONENT_ID,
+    PGN_ECU_ID,
+    PGN_ENGINE_HOURS,
+    PGN_PROPA,
+    PGN_SOFTWARE_ID,
+    PGN_VIN,
+)
+from ..j1939.info import decode_ascii_fields
+from ..j1939.info import describe as info_describe
 from . import autoconnect, classify, devices, profiles
 from .canopen import CanopenClient, SdoAbort, SdoError
+from .identity import traffic as identity_traffic
 
 ASK_ANYWAY_WARNING = ("Nothing on this bus sends a CANopen heartbeat, so Auto didn't ask it anything: its IDs "
                       "only look like CANopen, and a machine that isn't CANopen never expects the question.\n\n"
@@ -107,6 +119,8 @@ class Module:
 
     @property
     def identified(self) -> bool:
+        if self.kind == "j1939":
+            return any(k in ("Make", "Model", "Part number") for k, _ in self.identity)
         return self.device is not None or bool(self.device_name) or self.vendor is not None
 
 
@@ -135,6 +149,7 @@ class Machine:
     finished: float = 0.0
     stopped: bool = False
     gaps: list = field(default_factory=list)         # what it couldn't find out, in words
+    vin: str = ""
 
     def module(self, kind: str, address: int) -> Module | None:
         return next((m for m in self.modules if m.kind == kind and m.address == address), None)
@@ -186,6 +201,8 @@ class Machine:
         out = [f"CANopener Auto, {when}", "", self.summary()]
         if self.bitrate:
             out.append(f"Bitrate: {self.bitrate // 1000}k" + (" (listen-only)" if self.listen_only else ""))
+        if self.vin:
+            out.append(f"VIN / serial: {self.vin}")
         for m in self.modules:
             out += ["", m.title, f"  how: {m.how}"]
             if m.state:
@@ -550,41 +567,115 @@ class AutoScan:
         s, m = self.session, self.machine
         if not s.has_j1939 or m.protocol not in (profiles.J1939, profiles.J1939_CANOPEN):
             return
+        with s.lock:
+            talking = {sa for sa, e in s.ecus.items() if e.frames}       # before we ask anything
         if not s.listen_only:
-            self.step(ASK, "Asking every J1939 module for its address claim, component ID and software ID",
-                      "standard J1939 Requests")
-            for pgn in (PGN_ADDRESS_CLAIM, PGN_COMPONENT_ID, PGN_SOFTWARE_ID):
+            want = [PGN_ADDRESS_CLAIM] + list(INFO_PGNS)
+            self.step(ASK, "Asking every J1939 module who it is",
+                      "standard Requests: address claim, component ID, software ID, ECU ID, VIN, engine hours")
+            for pgn in want:
                 s.request(pgn)
-                self._wait(0.1)
+                self._wait(0.15)
             self._wait(J1939_LISTEN)
+            # a module that ignored the global question may answer one put to it alone
+            quiet = [sa for sa in sorted(self._j1939_sas()) if not self._has_id(sa)][:16]
+            if quiet:
+                self.step(ASK, f"Asking {len(quiet)} module(s) directly for their IDs",
+                          ", ".join(sa_name(sa, with_hex=True) for sa in quiet))
+                for sa in quiet:
+                    for pgn in (PGN_COMPONENT_ID, PGN_SOFTWARE_ID, PGN_ECU_ID):
+                        s.request(pgn, sa)
+                        self._wait(0.06)
+                self._wait(J1939_LISTEN)
         else:
             m.gaps.append("listen-only: J1939 modules weren't asked for their IDs")
         lamps = s.current_lamps()
         with s.lock:
             ecus = [e for e in s.ecus.values() if e.sa < 0xF8 and e.sa != s.tool_sa]
-            answered = {sa for (pgn, sa) in s.latest if pgn in (PGN_COMPONENT_ID, PGN_SOFTWARE_ID, PGN_ADDRESS_CLAIM)}
-            comp = {sa: d for (pgn, sa), (_t, d) in s.latest.items() if pgn == PGN_COMPONENT_ID}
+            latest = dict(s.latest)
+            nacked = {a.sa for a in s.acks if a.control == 1}       # 1 = NACK: "I don't do that"
+        rows = {}
+        for r in identity_traffic(s):
+            if r.kind == "j1939" and r.sa is not None:
+                rows.setdefault(r.sa, []).append(r)
         for e in sorted(ecus, key=lambda e: e.sa):
-            mod = Module("j1939", e.sa, name=sa_name(e.sa, with_hex=False), how=f"heard ({e.frames:,} frames)",
-                         answered=e.sa in answered)
+            mod = Module("j1939", e.sa, name=sa_name(e.sa, with_hex=False), answered=self._has_id(e.sa))
+            mod.how = (f"heard ({e.frames:,} frames)" if e.sa in talking
+                       else "answered when asked (sends nothing by itself)")
+            if e.sa not in talking:
+                self.step(FOUND, f"{sa_name(e.sa, with_hex=True)} answered but sends nothing by itself",
+                          "a module that only talks when asked: listening alone would have missed it")
             if e.name is not None:
                 mod.identity.append(("Address claim", e.name.summary()))
+            ids = self._ids_of(e.sa, latest)
+            mod.identity += ids
+            make = next((v for k, v in ids if k == "Make"), "")
+            if make and make.lower() not in mod.name.lower():
+                mod.name = f"{mod.name} ({make})"
+            mine = rows.get(e.sa, [])
+            std = sum(1 for r in mine if r.decoded)
+            own = sum(1 for r in mine if not r.decoded and (r.key >= 0xFF00 or r.key == PGN_PROPA))
+            other = len(mine) - std - own
+            if mine:
+                mod.notes.append(f"sends {std} message(s) Live data reads, {own} of the maker's own"
+                                 + (f", {other} standard ones not decoded here" if other else ""))
             with s.lock:
                 sent = {pgn for (sa, pgn) in s.stats if sa == e.sa}
             mod.what = classify.from_j1939(e.sa, mod.name, e.name.function_text if e.name is not None else "", sent)
             if mod.what is not None:
                 self.step(GUESS, f"Address {e.sa:02X}: {mod.what.text}", mod.what.why)
-            if e.sa in comp:
-                text = bytes(comp[e.sa]).decode("ascii", "replace").replace("*", " / ").strip(" /\x00")
-                if text:
-                    mod.identity.append(("Component ID", text))
+            if e.sa in nacked:
+                mod.notes.append("said it doesn't support some of the questions (NACK)")
             if lamps.get(e.sa) is not None:
                 with s.lock:
                     mod.codes = sum(1 for (_pgn, sa, _spn, _fmi) in s.dtc_hist if sa == e.sa)
             m.modules.append(mod)
         if ecus:
-            self.step(FOUND, f"J1939: {len(ecus)} module(s)", ", ".join(sa_name(e.sa, with_hex=True) for e in ecus[:6])
-                      + (" ..." if len(ecus) > 6 else ""))
+            named = sum(1 for e in ecus if self._has_id(e.sa))
+            self.step(FOUND, f"J1939: {len(ecus)} module(s), {named} gave their IDs",
+                      ", ".join(sa_name(e.sa, with_hex=True) for e in ecus[:6]) + (" ..." if len(ecus) > 6 else ""))
+        vin = next((decode_ascii_fields(d)[0] for (pgn, _sa), (_t, d) in latest.items()
+                    if pgn == PGN_VIN and decode_ascii_fields(d)), "")
+        if vin:
+            self.step(FOUND, f"VIN / serial: {vin}")
+            m.vin = vin
+
+    def _j1939_sas(self) -> set[int]:
+        with self.session.lock:
+            return {sa for sa in self.session.ecus if sa < 0xF8 and sa != self.session.tool_sa}
+
+    def _has_id(self, sa: int) -> bool:
+        with self.session.lock:
+            return any((pgn, sa) in self.session.latest for pgn in (PGN_COMPONENT_ID, PGN_SOFTWARE_ID, PGN_ECU_ID))
+
+    @staticmethod
+    def _ids_of(sa: int, latest: dict) -> list[tuple[str, str]]:
+        """A module's own IDs in words: component ID (make, model, serial, unit), software versions,
+        ECU ID (part number, serial, location, type, maker), engine hours."""
+        out = []
+        comp = latest.get((PGN_COMPONENT_ID, sa))
+        if comp:
+            parts = decode_ascii_fields(comp[1])
+            for label, v in zip(("Make", "Model", "Serial", "Unit number"), parts):
+                if v:
+                    out.append((label, v))
+        sw = latest.get((PGN_SOFTWARE_ID, sa))
+        if sw:
+            parts = decode_ascii_fields(sw[1], skip_first=True)
+            if parts:
+                out.append(("Software", " / ".join(parts)))
+        ecu = latest.get((PGN_ECU_ID, sa))
+        if ecu:
+            parts = decode_ascii_fields(ecu[1])
+            for label, v in zip(("Part number", "ECU serial", "Location", "ECU type", "ECU maker"), parts):
+                if v:
+                    out.append((label, v))
+        hours = latest.get((PGN_ENGINE_HOURS, sa))
+        if hours:
+            text = info_describe(PGN_ENGINE_HOURS, hours[1])
+            if text:
+                out.append(("Engine hours", text))
+        return out
 
     # --- who sends what ------------------------------------------------------------------------
     def _ids(self):

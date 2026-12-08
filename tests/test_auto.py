@@ -82,8 +82,11 @@ def test_j1939_sim_lists_modules_and_asks_the_standard_ids(sim_session):
     time.sleep(1.0)
     m, _ = _run(session)
     assert m.protocol == profiles.J1939
-    assert any(x.kind == "j1939" and x.address == 0x00 for x in m.modules)
-    assert not any(x.kind == "canopen" for x in m.modules)
+    engine = m.module("j1939", 0x00)
+    assert engine is not None and not any(x.kind == "canopen" for x in m.modules)
+    ids = dict(engine.identity)
+    assert ids["Make"] == "DEUTZ" and ids["Model"] and "Software" in ids     # component ID + software ID
+    assert engine.name.endswith("(DEUTZ)") and engine.identified and engine.notes
 
 
 def _frames(t0=1000.0, secs=3.0):

@@ -127,3 +127,8 @@ def test_ask_anyway_asks_only_the_implied_nodes_and_keeps_the_ones_that_answer()
     assert asked == {5, 6}                                   # just the nodes the IDs point to
     assert [x.address for x in m.modules if x.kind == "canopen"] == [5]
     assert m.module("canopen", 5).device_name == "DRIVE-X" and not m.not_asked
+
+
+def test_an_add_on_that_claims_an_address_is_still_an_add_on():
+    k = classify.from_j1939(0xDC, "SA DC", "47", {0xEE00, 0xFFAA, 0xFFAB})
+    assert k is not None and k.kind.startswith("Add-on module")

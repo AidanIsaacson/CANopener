@@ -24,6 +24,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   handles, displays, batteries and chargers from a node's device type or name; telematics and add-on
   boxes on J1939; copied or rebadged controllers that answer like a known one. **Ask anyway** (after
   a yes) asks a bus with no heartbeats. A bus full of error frames is said.
+- **Auto on J1939 (engines, IC trucks):** asks for every module's address claim, component ID,
+  software ID, ECU ID, VIN and engine hours, then asks quiet modules directly; names engines by maker
+  (*Engine #1 (DEUTZ)*), lists modules that only answer when asked (listening alone misses them), and
+  says what each sends (values Live data reads, the maker's own messages). A module at an unusual
+  address sending mostly the maker's own messages is guessed as an add-on (telematics, access control).
 - **Text signals: `"charset": "hex-digits"`** for segment displays sent the digits 0-F as the byte
   values 0-15 (a Curtis 3140), so a display's digits read as on the machine.
 
