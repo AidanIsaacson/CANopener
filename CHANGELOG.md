@@ -19,6 +19,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
   1234-38, 1220E and the 3140 display; Zapi's 2uC / ACE3 alarm list. From the makers' manuals and our
   own captures. A known display's messages are decoded from its manual: the stacker's 3140 reads
   *076* and *km 09*, as on the truck.
+- **Desktop: Auto too.** The Connection panel's big button is **Auto**; after connecting, its steps
+  fill the **Auto** box as they happen, and the result stays there with **Details** (copyable),
+  **Run again** / **Run Auto** and **Ask anyway**. It uses the nodes' PDO layout as the profile in
+  place of a generic one ([USAGE.md](docs/USAGE.md#connecting)).
 - **Auto guesses what nothing names, and says it's a guess:** a lithium BMS from its data (on the
   Chinese AC truck: 16 cell voltages, the pack voltage and temperatures, found with nothing sent);
   handles, displays, batteries and chargers from a node's device type or name; telematics and add-on

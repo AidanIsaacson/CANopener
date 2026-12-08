@@ -1737,7 +1737,7 @@ def test_log_tool_auto_timestamps_from_the_bus(app, tmp_path, monkeypatch):
 
 
 def test_auto_connect_button_listens_first_unless_set_by_hand(app, tmp_path, monkeypatch):
-    """Connection panel: one big Auto-Connect; the settings sit under Manual settings, and with
+    """Connection panel: one big Auto; the settings sit under Manual settings, and with
     anything set there the button connects with it (and says so)."""
     from canopener.core import connection
     from canopener.gui.connection_panel import AUTO_BITRATE
@@ -1750,7 +1750,7 @@ def test_auto_connect_button_listens_first_unless_set_by_hand(app, tmp_path, mon
     p = w.conn_panel
     p.back_to_auto()
     assert p.bitrate.currentData() == AUTO_BITRATE and p.manual_settings() == []
-    assert p.auto_btn.text() == "Auto-Connect" and p._manual_box.isHidden() and p.back_auto_btn.isHidden()
+    assert p.auto_btn.text() == "Auto" and p._manual_box.isHidden() and p.back_auto_btn.isHidden()
     started, connected = [], []
     monkeypatch.setattr(p, "start_finder", lambda *a: started.append(1) or True)
     monkeypatch.setattr(w, "connect", lambda *a: connected.append(1))
@@ -1768,4 +1768,41 @@ def test_auto_connect_button_listens_first_unless_set_by_hand(app, tmp_path, mon
     assert p.manual_settings() == [] and not p.listen_only.isChecked()
     p.source.setCurrentIndex(p.source.findData(connection.REPLAY))
     assert p.manual_settings() == ["Replay log file"]
+    w.close()
+
+
+def test_auto_panel_runs_auto_shows_every_step_and_uses_the_pdo_layout(app, monkeypatch):
+    """Desktop Connection panel: the big button says Auto; after connecting, Run Auto (the same run
+    Auto starts by itself after an automatic connect) lists every step, keeps the summary, saves the
+    report and uses the nodes' PDO layout as the profile in place of a generic one."""
+    from canopener.core import connection, profiles
+    from canopener.gui.main_window import MainWindow
+    w = MainWindow()
+    w.show()
+    panel = w.conn_panel
+    panel.back_to_auto()
+    assert panel.auto_btn.text() == "Auto"
+    w.profile.setCurrentIndex(w.profile.findData("generic"))
+    w.source.setCurrentIndex(w.source.findData(connection.CANOPEN_SIM))
+    w.connect()
+    pump(app, 1.6)
+    ap = panel.auto
+    assert ap.again_btn.isVisibleTo(panel) and ap.again_btn.text() == "Run Auto"
+    ap.run_again()
+    assert ap.running and ap.stop_btn.isVisibleTo(panel)
+    end = time.time() + 60
+    while time.time() < end and ap.machine is None:
+        app.processEvents()
+        time.sleep(0.02)
+    pump(app, 0.3)
+    m = ap.machine
+    assert m is not None and len([x for x in m.modules if x.kind == "canopen"]) == 3
+    assert ap.steps.count() >= 5 and "identified" in ap.summary.text()
+    assert ap.report_path and open(ap.report_path).read().startswith("CANopener Auto")
+    # the simulator's own profile was picked for it, so Auto keeps it and says where its layout is
+    lines = [ap.steps.item(i).text() for i in range(ap.steps.count())]
+    assert profiles.active().id == "sim-canopen" and any("Kept" in x and "Details" in x for x in lines)
+    w.disconnect()
+    pump(app, 0.2)
+    assert ap.machine is m and not ap.again_btn.isVisibleTo(panel)  # what it found stays on screen
     w.close()

@@ -438,10 +438,11 @@ in order within each group. Other docs refer to these by name.
 
 ### The core: a scan tool that works machines out itself
 
-* **Discovery on connect.** *Partly done:* Auto (`core/auto.py`) on the handheld's Connect page does
-  the reads below and uses the PDO maps for Live data. Still to do: the desktop app, decoding EMCY
-  with the device library, polling documented values during a capture, and asking anyway (after
-  a yes) on 11-bit traffic with no heartbeat. The plan it started from:
+* **Discovery on connect.** *Mostly done:* Auto (`core/auto.py`) on the handheld's Connect page and
+  the desktop's Connection panel (`gui/auto_panel.py`) does the reads below, decodes codes with the
+  device library, guesses what nothing names (`core/classify.py`) and uses the PDO maps for Live data.
+  Still to do: polling documented values during a capture, and checking Auto on real machines
+  (replays of our captures can't answer PDO-map reads). The plan it started from:
   CANopen nodes describe themselves, and the app can already ask them,
   but only from the CLI (`canopener-cli canopen --pdo-map`, `CanopenClient.read_tpdos`,
   `core/importers.py`). Auto-Connect, the desktop app and the handheld should do it on every

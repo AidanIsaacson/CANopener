@@ -61,7 +61,7 @@ class ConnectionPanel(QtWidgets.QDockWidget):
         lay = QtWidgets.QVBoxLayout(w)
         lay.setContentsMargins(8, 6, 8, 6)
 
-        self.auto_btn = QtWidgets.QPushButton("Auto-Connect")
+        self.auto_btn = QtWidgets.QPushButton("Auto")
         self.auto_btn.setMinimumHeight(56)
         self.auto_btn.clicked.connect(self.auto_requested.emit)
         lay.addWidget(self.auto_btn)
@@ -100,6 +100,9 @@ class ConnectionPanel(QtWidgets.QDockWidget):
         self.link_sound.setChecked(self.settings.value("sound/link_cues", "true") in (True, "true"))
         self.link_sound.toggled.connect(lambda on: self.settings.setValue("sound/link_cues", on))
         lay.addWidget(link_sound)
+        from .auto_panel import AutoPanel
+        self.auto = AutoPanel()
+        lay.addWidget(self.auto, 1)
 
         box = QtWidgets.QGroupBox("Connection")
         form = QtWidgets.QFormLayout(box)
@@ -248,9 +251,10 @@ class ConnectionPanel(QtWidgets.QDockWidget):
             text, kind = "Connect", "accent"
             hint = f"Set by hand: {', '.join(manual)} (Manual settings). 'Back to Auto-Connect' undoes it."
         else:
-            text, kind = "Auto-Connect", "ok"
-            hint = ("Listens first (listen-only, never sends) until it hears steady traffic, connects at that "
-                    "bitrate, then offers the known profile that fits and the values other profiles know.")
+            text, kind = "Auto", "ok"
+            hint = ("Finds the bitrate by listening (listen-only), connects, then works the machine out: the "
+                    "protocol, every module, what each is, its PDO maps and stored errors. Reads only; every "
+                    "step shows below.")
         self.auto_btn.setText(text)
         self.auto_btn.setStyleSheet(BIG + themes.fill_style(kind))
         self.auto_hint.setText(hint)

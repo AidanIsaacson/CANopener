@@ -253,6 +253,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self.connect_btn.clicked.connect(self.toggle_connect)
         p.finder_starting.connect(lambda: self.disconnect(quiet=False))     # the finder takes the interface over
         p.auto_requested.connect(self.auto_connect)
+        p.auto.finished.connect(self._auto_finished)
+        p.auto.connection = lambda: (self.ctx.session if self.ctx.connection is not None else None,
+                                     int(self.bitrate.currentData() or 0))
         self._auto_pending = False
         self._auto_watch = None
         p.bt_manage_btn.clicked.connect(self.manage_bluetooth)
@@ -981,6 +984,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.connect()
             if auto and self.ctx.connection is not None:
                 self._watch_for_suggestions()
+                self._start_auto()
 
     # --- Auto-Connect (core.autoconnect) ---
     def auto_connect(self):
@@ -996,6 +1000,37 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.conn_panel.start_finder():
             self._auto_pending = True
 
+    def _start_auto(self):
+        """Auto (core.auto) on the open connection, once a couple of seconds of traffic are in (it
+        waits for them itself). Its steps fill the Connection panel's Auto box."""
+        session = self.ctx.session
+        if session is None or profiles.protocol() == profiles.OBD2:
+            return
+        bitrate = self.bitrate.currentData() if hasattr(self, "bitrate") else 0
+        self.conn_panel.auto.start(session, int(bitrate or 0))
+
+    def _auto_finished(self, machine):
+        """Use the nodes' own PDO layout as the profile when the one in use is a generic one (a
+        profile picked for this machine is kept: the layout is in the report)."""
+        from ..core import observed
+        if self.ctx.session is None:
+            return
+        doc = machine.profile_doc()
+        active = profiles.active()
+        if doc is None:
+            return
+        if active is not None and active.id not in profiles.GENERIC.values():
+            self.conn_panel.auto.note(f"Kept {active.name} (picked for this machine); the PDO layout is in Details")
+            return
+        try:
+            path = observed.save_profile(doc)
+        except (OSError, profiles.ProfileError) as e:
+            self.conn_panel.auto.note(f"The PDO layout couldn't be saved as a profile: {e}")
+            return
+        self._auto_applied = True
+        self._load_profiles(preferred=os.path.splitext(os.path.basename(path))[0])
+        self.conn_panel.auto.note(f"Using the nodes' own layout: {doc['name']}")
+
     def _watch_for_suggestions(self, seconds: float = 6.0):
         from ..core.fieldwatch import FieldWatch
         session = self.ctx.session
@@ -1006,6 +1041,15 @@ class MainWindow(QtWidgets.QMainWindow):
     def _offer_suggestions(self):
         from ..core import autoconnect, observed
         if self._auto_watch is None:
+            return
+        if self.conn_panel.auto.running:          # Auto first: it may give the machine its own layout
+            QtCore.QTimer.singleShot(1000, self._offer_suggestions)
+            return
+        if getattr(self, "_auto_applied", False):
+            self._auto_applied = False
+            session = self._auto_watch[1]
+            session.remove_listener(self._auto_watch[0].feed)
+            self._auto_watch = None
             return
         watch, session = self._auto_watch
         self._auto_watch = None
@@ -1206,6 +1250,7 @@ class MainWindow(QtWidgets.QMainWindow):
                                      + (f", {b.protocol_name}" if b.protocol_name else ""), 8000)
 
     def disconnect(self, quiet: bool = True):
+        self.conn_panel.auto.forget()           # (what it found stays on screen)
         conn = self.ctx.connection
         iface = str(getattr(conn.session.backend, "channel", "") or "") \
             if conn is not None and conn.kind == connection.SOCKETCAN else ""
@@ -1372,6 +1417,7 @@ class MainWindow(QtWidgets.QMainWindow):
         offline = session is not None and session.offline
         self.connect_btn.setText("Disconnect" if (live or offline) else "Connect")
         self.conn_panel.set_connected(bool(live or offline))
+        self.conn_panel.auto.refresh()
         self._bus_session, self._bus_level, self._bus_was_ok = session, link.OFF, False
         self._module_alerts, self._module_t = roster.Alerts(), 0.0
         for w in (self.source, self.iface, self.rescan_btn, self.bitrate, self.conn_panel.bt_adapter,

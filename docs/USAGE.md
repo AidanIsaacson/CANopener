@@ -24,13 +24,18 @@ Installing: [INSTALL.md](INSTALL.md).
    (a Yale reach truck, for one) also connecting the adapter's CAN GND makes the bus throw errors,
    and the machine may log them as communication faults. Add CAN GND only if the bus is
    unreliable without it.
-2. Open **🔌 Connection** (top left, or **F3**) and press **Auto-Connect** (on the handheld:
-   **CAN > Connect > Connect**, which also says what kind of machine it is and reads the codes:
-   [DEVICE.md](DEVICE.md#connecting)). It listens first, listen-only, so it never disturbs the bus,
-   until it hears steady traffic; that gives the bitrate (and, on a handheld with two ports, the
-   busier bus). It connects at that, and a few seconds later offers the known profile that fits
-   the bus and the values other profiles know for what's still undecoded ([how that
-   works](#working-out-a-machine-from-what-its-bus-does)).
+2. Open **🔌 Connection** (top left, or **F3**) and press **Auto** (on the handheld: **CAN >
+   Connect > Auto**: [DEVICE.md](DEVICE.md#connecting)). It listens first, listen-only, so it never
+   disturbs the bus, until it hears steady traffic; that gives the bitrate (and, on a handheld with
+   two ports, the busier bus). It connects at that, then works the machine out by itself, every step
+   listed in the **Auto** box under the lamps as it happens: the protocol, every module, what each
+   one is (asked over CANopen or J1939, and matched against the device library), what each sends and
+   receives (its PDO maps), stored errors, and best guesses (marked **?**) for what nothing names.
+   The box keeps the result: **Details** shows it module by module with every step (and **Copy**),
+   the same report is saved in `~/canopener/auto/`, and **Run again** repeats it (after a manual
+   **Connect** it reads **Run Auto**). The nodes' PDO layout becomes the profile when the one in use
+   is a generic one; a profile picked for this machine is kept. Otherwise, a few seconds in, the
+   known profile that fits the bus is offered ([how that works](#working-out-a-machine-from-what-its-bus-does)).
 3. Only when that can't do it, open **Manual settings** (handheld: **Connection settings**): the source (Bluetooth OBD, a simulator,
    a log to replay), the interface, the bitrate (**250k** for most equipment and trucks, **500k**
    for cars and some newer machines, **125k** or **250k** for many CANopen controllers), and
@@ -594,7 +599,7 @@ browser or with `canopener-cli team-admin`) is in the upload server's
   bytes and asks before every send.
 * **A Bluetooth OBD adapter** sends the standard "which values do you support" request when it
   connects, to find the vehicle's protocol, and only ever asks; it can't be listen-only.
-* **Auto** (the handheld's **CAN > Connect**) sends standard reads only: on a CANopen machine an
+* **Auto** (**🔌 Connection**, and the handheld's **CAN > Connect**) sends standard reads only: on a CANopen machine an
   SDO read of every node number, then each node's identity, PDO maps and error history; on a
   J1939 machine the Requests for address claim, component ID and software ID. Nothing on a
   machine with no CANopen heartbeat, and nothing in listen-only.
