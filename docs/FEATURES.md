@@ -3,6 +3,7 @@
 What CANopener does and why it's built the way it is. How to use each part is in
 [USAGE.md](USAGE.md); installing is in [INSTALL.md](INSTALL.md).
 
+* [Plug in, and it works the machine out](#plug-in-and-it-works-the-machine-out)
 * [It tells you when your probes land](#it-tells-you-when-your-probes-land)
 * [From a code straight to its sensor](#from-a-code-straight-to-its-sensor)
 * [Data logs built for the fault that only happens sometimes](#data-logs-built-for-the-fault-that-only-happens-sometimes)
@@ -12,6 +13,25 @@ What CANopener does and why it's built the way it is. How to use each part is in
 * [The whole car, not just the engine](#the-whole-car-not-just-the-engine)
 * [What it reads](#what-it-reads)
 * [Where it's heading: the handheld](#where-its-heading-the-handheld)
+
+## Plug in, and it works the machine out
+
+Press **Auto** and CANopener finds the bus speed by listening, works out what the machine speaks
+(J1939, CANopen, OBD-II), then asks the modules themselves what they are. A CANopen truck's nodes
+say who they are and what they send, byte by byte (their PDO maps), so their values come up in
+**Live Data** with names and units, with no profile written for that truck first. A J1939 machine's
+modules give their address claim, component ID and software ID; engines are named by maker. A
+controller CANopener knows from its maker's published manual (Curtis, Zapi so far) gets its plain
+name and its codes in words.
+
+Nothing is hidden: every step shows as it happens and stays there, **Details** lists what each
+module said, and the report is saved. What nothing names is shown as a best guess, marked **?**.
+Auto only reads. How: [Connecting](USAGE.md#connecting), and on the handheld
+[Connecting](DEVICE.md#connecting).
+
+![Desktop: Auto on a CANopen truck, every node identified in the Connection panel's Auto box, and Live Data laid out from the nodes' own PDO maps](images/auto-canopen.png)
+
+<img src="images/device-auto.png" alt="The handheld after Auto on a CANopen truck: 3/3 nodes identified, 15 values mapped, complete, with Details and Again" width="640">
 
 ## It tells you when your probes land
 

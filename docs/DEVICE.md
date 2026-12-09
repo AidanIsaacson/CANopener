@@ -10,7 +10,7 @@ the CLI, so a fix in the scan, capture or decode code reaches all three.
 > login). **Not yet run on a DSI panel or with the real controls.** The pieces that only real
 > hardware can prove are listed in [Not tested yet](#not-tested-yet).
 
-![Home in the Element Zero theme: CAN, Meter, Data log and System tiles; quick-action soft keys along the top, status strip along the bottom](images/device-home.png)
+![Home in the Element Zero theme: CAN, Car, Meter, Data log, System, Profile builder and Control mapping tiles; quick-action soft keys along the top, status strip along the bottom](images/device-home.png)
 
 **On the Pi:** start with [Handheld, first steps](install/handheld-stage0.md) (Pi 5 + Touch
 Display 2 + USB CANable, then the first buttons and the encoder), then
@@ -152,7 +152,9 @@ been set by hand in **Connection settings**):
    identity says nothing but that answers like a known one (a copy or a rebadged controller), whose
    codes are then read the same way. A bus full of error frames is said, with what usually causes it.
 
-![CAN > Connect after connecting: J1939 machine, 2 modules; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
+![What Auto found on a CANopen truck, node by node: how it was found, its state, kind, device type, name and versions](images/device-auto-details.png)
+
+![CAN > Connect after Auto: J1939 machine, 2 modules, Auto 2/2 identified; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
 
 ## Themes
 

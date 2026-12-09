@@ -70,10 +70,13 @@ def no_toast():
         run(0.2)
 
 
-ctx.connect("sim")
-ctx.wait_idle()
+s.set("can.source", "sim")
 app.open_mode("can")
-run(3)                                      # it works out what the machine is, then reads the codes
+page("Connect")
+ctx.auto_connect()                          # the big Auto button: it works out the machine, reads the codes
+end = time.time() + 60
+while time.time() < end and ctx.auto_result is None:
+    run(0.1)
 ctx.wait_idle(15)
 run(0.5)
 ctx.suggestion = None                       # (the profile it would offer: the lamps show instead)
@@ -124,6 +127,26 @@ no_toast()
 app.open_mode("settings")
 run(0.3)
 save("system.png")
+
+ctx.disconnect()                            # Auto on a CANopen truck: each node found and identified
+ctx.wait_idle()
+from canopener.core.connection import CANOPEN_SIM  # noqa: E402
+
+ctx.apply_profile("generic-canopen")
+ctx.settings.set("can.source", CANOPEN_SIM)
+app.open_mode("can")
+page("Connect")
+ctx.auto_connect()
+end = time.time() + 60
+while time.time() < end and ctx.auto_result is None:
+    run(0.1)
+run(1)
+no_toast()
+save("auto.png")
+app.top.page.auto_details()                 # what Auto found, node by node
+run(0.3)
+save("auto-details.png")
+app.pop()
 
 ctx.disconnect()                            # the Car tile: a whole-car scan of the simulated car
 ctx.wait_idle()

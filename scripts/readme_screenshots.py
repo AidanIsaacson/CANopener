@@ -125,6 +125,7 @@ w.disconnect()
 w.close()
 
 # 3. Signal finder: locked on, with its history (the attempts are shown as they'd appear).
+real_status = link.adapter_status, link.bus_status
 w = window()
 w.log_panel.hide()
 link.adapter_status = lambda *a, **k: link.Status(link.OK, "Adapter can0", "can0 is present (up).")
@@ -153,6 +154,37 @@ p.setFloating(True)
 p.resize(390, 720)
 pump(1.5)                                        # the adapter lamp is re-checked once a second
 save(p, "signal-finder.png")
+p.setFloating(False)
+w.close()
+link.adapter_status, link.bus_status = real_status
+
+# 3b. Auto on a CANopen truck: every node found and identified, its PDO layout used for Live data.
+w = window()
+w.log_panel.hide()
+w.profile.setCurrentIndex(w.profile.findData("generic"))
+w.source.setCurrentIndex(w.source.findData(connection.CANOPEN_SIM))
+w.connect()
+pump(1.6)
+ap = w.conn_panel.auto
+ap.run_again()
+wait(lambda: ap.machine is not None, 60)
+w.tabs.setCurrentWidget(w.live)
+w.resize(1240, 640)
+w.resizeDocks([w.conn_panel], [330], QtCore.Qt.Orientation.Horizontal)
+w.live.only_checked.setChecked(False)           # every value the PDO maps describe
+for name in ("Motor speed", "Pump speed"):
+    key = next((k for k in w.live.order if w.live.rows[k].sig.name == name), None)
+    if key:
+        w.live.model.select(key)
+w.live._rebuild_table()
+w.live._sync_chart()
+w.live.findChild(QtWidgets.QSplitter).setSizes([300, 200])
+pump(12)                                         # let the PDO values come in and the chart fill
+w.live.refresh(force=True)
+fit_columns(w.live.table)
+pump(0.5)
+save(w, "auto-canopen.png", area(w, w.conn_panel, w.tabs))
+w.disconnect()
 w.close()
 
 # 4/5. OBD-II: the whole-car scan, trouble codes, then a code's sensors in Live Data.
