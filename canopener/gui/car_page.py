@@ -117,8 +117,9 @@ class CarPage(QtWidgets.QWidget):
         xrow.addWidget(self.install_btn)
         self.extended_note = QtWidgets.QLabel("")
         self.extended_note.setWordWrap(True)
-        xrow.addWidget(self.extended_note, 1)
+        xrow.addStretch(1)
         lay.addLayout(xrow)
+        lay.addWidget(self.extended_note)       # its own line, so the row stays narrow
         self._fill_extended()
         self.summary = QtWidgets.QLabel("Press Scan vehicle: it finds the modules and reads their codes. "
                                         "Nothing is changed.")
