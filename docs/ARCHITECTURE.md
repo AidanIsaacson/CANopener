@@ -139,7 +139,7 @@ public Mode 01/02 PID (`pids.py`, with multi-value and text PIDs, and Live Data 
 monitor decode (`readiness.py`), Mode 06 test results with the unit/scaling table (`monitors.py`),
 Mode 09 info, DTC text (`dtc.py` over the obdex code book, `codebook.py`), VIN decode (`vin.py`,
 NHTSA's maker table), OBD on UDS (`onuds.py`, SAE J1979-2) and code -> sensor PID links
-(`dtc_pids.py`, the OBD-II counterpart of a J1939 code's SPN).
+(`dtc_pids.py`, the OBD-II counterpart of `core/code_live.py`'s J1939 and CANopen groups).
 
 `obd/sniffer.py` decodes OBD-II *passively* from frames, the way `Session.feed` does J1939: it
 follows any tester's requests and the ECUs' answers and keeps the latest values, codes, readiness,
@@ -406,7 +406,7 @@ lists) are only screens over it.
 | Logic analyzer (logic Pico, stock sigrok-pico) | `core/logic.py` (sigrok-cli command, channel names, SYNC edges from `.sr`) |
 | Pico / ESP32 firmware | `firmware/` (meter Pico in MicroPython, ESP32 bridge in Arduino); all speak the meter line protocol |
 | Header chrome, soft keys, encoder / d-pad navigation | `device/app.py` + `device/input.py`; wiring in `deploy/raspberry-pi/config-controls.txt` |
-| Fault code → live PID (use-case step 2) | `Signal.spn` links; GUI "Show in Live Data" button |
+| Fault code → live values (use-case step 2) | `core/code_live.py` (J1939 SPN groups, CANopen by EMCY class, profile / device `"watch"`), `obd/dtc_pids.py` for cars; "Show in Live Data" / handheld *Live data* |
 | CAN status pill / "is the adapter hearing the machine" | `core/link.py`: `adapter_status`, `bus_status` (GUI: Adapter / Bus lamps) |
 | Placing probes: wait for good traffic, chime, lock bitrate | `core/link.SignalFinder` (listen-only, never stops on errors) + `core/sound.py` (speaker WAV, or piezo via sysfs PWM / kernel beeper). GUI: `gui/connection_panel.py`; CLI: `canopener-cli find` |
 | Subsystem fault management ("CAN interface" state) | `Session.health` (link error, tx error, error frames incl. bus-off / no-ACK), plus `interfaces.usb_adapters()` / `no_adapter_hint()`, which say *why* there's no interface (adapter missing, slcan not attached, DFU mode, no driver) |

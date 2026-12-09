@@ -16,7 +16,8 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
         {"id": "curtis-1220e", "name": "Curtis 1220E steering controller",
          "match": {"name": ["1220"], "product": ["0x0000..."]},      # any one is enough
          "objects": {"0x352F:0": {"name": "Motor speed", "unit": "rpm", "scale": 1}},
-         "faults": {"0xFF12": {"name": "...", "does": "...", "clears": "..."},   # by EMCY error code,
+         "faults": {"0xFF12": {"name": "...", "does": "...", "clears": "...",   # by EMCY error code,
+                               "watch": ["Motor temperature"]},     # live values to show with it
                     "12": {...}},                                              # or 0xFF + these hex digits
          "receives": {"1": [{"name": "Display text", "start": 2, "length": 3, "type": "text"}]},
          "sends": {"1": [...]},          # what's in its PDOs by number, as profile signals without an ID
@@ -217,13 +218,24 @@ def library(reload: bool = False) -> Library:
     return _library
 
 
+# node ID -> the Device its error codes are described by (assign / assign_all keep it in step).
+_assigned: dict[int, Device] = {}
+
+
+def assigned(node: int) -> Device | None:
+    """The device a node was matched to (by Auto or a profile's "devices"), or None."""
+    return _assigned.get(node)
+
+
 def assign(node: int, device: Device | None):
     """From now on, ``node``'s error codes are described by ``device`` (None: the CiA 301 class)."""
     from .. import canopen
     if device is None:
         canopen.NODE_FAULTS.pop(node, None)
+        _assigned.pop(node, None)
     else:
         canopen.NODE_FAULTS[node] = device.fault_text
+        _assigned[node] = device
 
 
 def assign_all(by_node: dict):
@@ -231,7 +243,9 @@ def assign_all(by_node: dict):
     from .. import canopen
     lib = library() if by_node else None
     canopen.NODE_FAULTS.clear()
+    _assigned.clear()
     for node, device_id in (by_node or {}).items():
         d = lib.get(str(device_id)) if lib is not None else None
         if d is not None:
             canopen.NODE_FAULTS[node] = d.fault_text
+            _assigned[node] = d

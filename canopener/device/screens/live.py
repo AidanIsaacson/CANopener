@@ -246,16 +246,29 @@ class LivePage(Screen):
     def on_enter(self):
         ctx = self.ctx
         ctx.live_opened()                  # a car only sends values when asked: ask while the page is open
-        if ctx.focus_spn is not None:
-            key = ctx.j1939_live.find_spn(ctx.focus_spn)
-            if key is not None:
-                ctx.j1939_live.select(key, True)
-                self.big = True
-                self.grid.focus = len(self.picked()) - 1
-                ctx.toast("Showing the parameter behind the code")
-            else:
-                ctx.toast("That parameter isn't on the bus (yet)")
-            ctx.focus_spn = None
+        if ctx.focus_code is not None:
+            self._take_code_focus()
+
+    def _take_code_focus(self):
+        """A fault code's values (``core.code_live``): picked and shown big, the code's own
+        value focused; a toast says how many and how many aren't on the bus."""
+        from ...core import code_live, profiles
+        ctx = self.ctx
+        model = ctx.j1939_live
+        rel = code_live.resolve(model, ctx.focus_code, profiles.active())
+        ctx.focus_code = None
+        if not rel.keys:
+            ctx.toast("None of this code's values are on the bus (yet)")
+            return
+        for k in rel.keys:
+            model.select(k, True)
+        self.big = True
+        picked = self.picked()
+        self.grid.focus = next((i for i, (m, k) in enumerate(picked) if m is model and k == rel.keys[0]),
+                               len(picked) - 1)
+        extra = f" ({len(rel.missing)} not on the bus)" if rel.missing else ""
+        guess = ", a guess" if rel.guess else ""
+        ctx.toast(f"{len(rel.keys)} value(s) for this code{guess}{extra}")
 
     def _take_obd_focus(self):
         ctx = self.ctx

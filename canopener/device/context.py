@@ -177,7 +177,7 @@ class DeviceContext:
         self.traffic_hint = ""              # what to try when this bus has little traffic
         self._rate, self._rate2 = link.RateMeter(), link.RateMeter()
         self._traffic_checked = False
-        self.focus_spn: int | None = None   # a fault code's SPN to show in Live Data
+        self.focus_code = None              # a fault code (core.code_live.Code) whose values Live Data shows
         self.focus_pids: list[int] = []     # the OBD-II equivalent
         self.python_can_found: list[str] = []
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)

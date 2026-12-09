@@ -200,6 +200,7 @@ class MainWindow(QtWidgets.QMainWindow):
         c.scan_failed.connect(lambda msg: QtWidgets.QMessageBox.critical(self, "Read failed", msg))
         c.status_message.connect(lambda m: self.statusBar().showMessage(m, 6000))
         c.show_signal.connect(lambda spn: self.tabs.setCurrentWidget(self.live))
+        c.show_related.connect(lambda code: self.tabs.setCurrentWidget(self.live))
         self.codes.check.linkActivated.connect(lambda _: self.tabs.setCurrentWidget(self.network))
 
         self._restore_settings()

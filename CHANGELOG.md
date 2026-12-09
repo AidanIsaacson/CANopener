@@ -5,6 +5,13 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop
+  and handheld). An oil pressure code shows oil pressure, oil temperature and level, coolant
+  temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration
+  state; a voltage fault the battery and keyswitch voltages too; values the machine doesn't
+  broadcast are listed. A CANopen error shows that controller's temperatures, voltages or currents
+  by the kind of error, marked as a guess. A profile's `"watch"` (or a device file's fault entry)
+  names exactly which values go with a maker's own codes.
 - **Cars: the whole car, not just the engine.** A new **Vehicle Scan** page on the desktop, a
   **Car** tile on the handheld and `canopener-cli car`: **Scan vehicle** finds every module the car
   answers from (engine, transmission, ABS, airbags, steering, body ...), each says what it is (its

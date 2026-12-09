@@ -6,7 +6,7 @@ import datetime
 import html
 import time
 
-from ..core import canopen, j1939_clear, profiles, roster, scan, units
+from ..core import canopen, code_live, j1939_clear, profiles, roster, scan, units
 from ..core.canopen import CanopenCode
 from ..core.scan import DtcRow, ScanResult
 from ..j1939.addresses import sa_name
@@ -100,7 +100,7 @@ class CodesTab(QtWidgets.QWidget):
         self.detail = QtWidgets.QTextBrowser()
         dl.addWidget(self.detail)
         row = QtWidgets.QHBoxLayout()
-        self.live_btn = QtWidgets.QPushButton("Show this parameter in Live Data")
+        self.live_btn = QtWidgets.QPushButton("Show in Live Data")
         self.live_btn.setEnabled(False)
         self.live_btn.clicked.connect(self._open_live)
         row.addWidget(self.live_btn)
@@ -407,8 +407,11 @@ class CodesTab(QtWidgets.QWidget):
                     f"coolant {units.fmt(f.coolant_c, '°C', 0, sys_)}, boost {units.fmt(f.boost_kpa, 'kPa', 0, sys_)}, "
                     f"speed {units.fmt(f.speed_kmh, 'km/h', 1, sys_)}</p>")
         sig = self._signal_for(r.spn)
-        self.live_btn.setEnabled(sig is not None and self.ctx.session is not None)
-        self.live_btn.setText(f"Show {sig.name} in Live Data" if sig else "No live parameter for this SPN")
+        self.live_btn.setEnabled(self.ctx.session is not None)
+        self.live_btn.setText(f"Show {sig.name} and related values in Live Data" if sig else
+                              "Show related values in Live Data")
+        self.live_btn.setToolTip("Ticks and charts the values that help judge this code: "
+                                 + ", ".join(self._watch_names(code_live.j1939_spns(r.spn, r.fmi, profiles.active()))))
         self.detail.setHtml("".join(parts))
 
     def _canopen_detail(self, c: CanopenCode):
@@ -429,14 +432,22 @@ class CodesTab(QtWidgets.QWidget):
         parts = [f"<h3>CANopen EMCY {c.code:04X} &mdash; {e(c.text)}</h3><table cellspacing=4>"]
         parts += [f"<tr><td><b>{e(k)}</b></td><td>{e(v)}</td></tr>" for k, v in info]
         parts.append("</table>")
-        self.live_btn.setEnabled(False)
-        self.live_btn.setText("No live parameter for this code")
+        can = code_live.can_show(code_live.Code(node=c.node, emcy=c.code), profiles.active())
+        self.live_btn.setEnabled(can and self.ctx.session is not None)
+        self.live_btn.setText("Show related values in Live Data" if can else "No live value for this kind of code")
+        self.live_btn.setToolTip("")
         self.detail.setHtml("".join(parts))
+
+    def _watch_names(self, items) -> list[str]:
+        names = {s.spn: s.name for s in all_signals() if s.spn is not None}
+        return [names.get(i, f"SPN {i}") if isinstance(i, int) else str(i) for i in items]
 
     def _open_live(self):
         r = self.selected()
-        if r and not isinstance(r, CanopenCode):
-            self.ctx.show_signal.emit(r.spn)
+        if isinstance(r, CanopenCode):
+            self.ctx.show_related.emit(code_live.Code(node=r.node, emcy=r.code))
+        elif r is not None:
+            self.ctx.show_related.emit(code_live.Code(spn=r.spn, fmi=r.fmi, sa=r.sa))
 
     def refresh(self):
         s = self.ctx.session

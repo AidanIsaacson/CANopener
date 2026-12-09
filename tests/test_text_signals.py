@@ -142,6 +142,7 @@ def test_desktop_live_tab_shows_text_without_a_plot_box(monkeypatch):
             units_changed = qt.Signal(object)
             profile_changed = qt.Signal()
             show_signal = qt.Signal(object)
+            show_related = qt.Signal(object)
             status_message = qt.Signal(str)
             units, capture = "metric", None
         ctx = Ctx()

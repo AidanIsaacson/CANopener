@@ -12,7 +12,7 @@ Both, and which headings are folded, are remembered.
 import json
 import time
 
-from ..core import units
+from ..core import code_live, profiles, units
 from ..core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, LiveData, grouping_label, sections
 from . import themes
 from .flow import FlowLayout
@@ -149,6 +149,7 @@ class LiveTab(QtWidgets.QWidget):
         if type(self.model) is LiveData:       # J1939: signals come from the profile; codes link by SPN
             ctx.profile_changed.connect(lambda: self._session_changed(ctx.session))
             ctx.show_signal.connect(self.focus_spn)
+            ctx.show_related.connect(self.focus_code)
 
     def _only_checked_toggled(self, on: bool, save: bool = True):
         self.only_checked.setText("Show unticked" if on else "Hide unticked")
@@ -427,6 +428,18 @@ class LiveTab(QtWidgets.QWidget):
         i = self.row_of[key]
         self.table.selectRow(i)
         self.table.scrollToItem(self.table.item(i, C_NAME))
+
+    def focus_code(self, code) -> bool:
+        """Tick and chart a fault code's group of values (``core.code_live``), the code's own
+        first, and say in the status bar how they were picked and what isn't on the bus."""
+        self.sample()
+        rel = code_live.resolve(self.model, code, profiles.active())
+        shown = self.focus_keys(rel.keys)
+        msg = rel.why if shown else "None of the values for this code are on the bus right now."
+        if rel.missing:
+            msg += " Not on the bus: " + ", ".join(rel.missing[:6]) + (" ..." if len(rel.missing) > 6 else "")
+        self.ctx.status_message.emit(msg)
+        return shown
 
     def focus_spn(self, spn: int):
         """Select and plot the row for an SPN (from the Fault Codes tab)."""

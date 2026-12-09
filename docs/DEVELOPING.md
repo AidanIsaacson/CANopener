@@ -93,7 +93,10 @@ edit it. The full format is documented at the top of
   lower case, as on the display.
 
 **CANopen machines:** `"nodes": {"0x01": "Traction controller"}` names node IDs (like `"sources"`
-for J1939 addresses), `"emcy": {"0xFF01": "..."}` describes a maker's own EMCY error codes, and
+for J1939 addresses), `"emcy": {"0xFF01": "..."}` describes a maker's own EMCY error codes,
+`"watch": {"spns": {"520205": [190, "Boom angle"]}, "emcy": {"0xFF01": ["Motor temp"]}}` lists the
+live values a code's *Show in Live Data* brings up (SPNs as numbers, any signal by name; a device
+file's fault entry can carry the same `"watch"` list), and
 `"detect": {"nodes": ["0x01", "0x02"]}` recognises the machine from the nodes heard (alongside or
 instead of `"addresses"`). [`sim-canopen.json`](../canopener/profiles/sim-canopen.json) is a
 worked example for the CANopen simulator, and

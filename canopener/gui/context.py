@@ -19,6 +19,7 @@ class AppContext(QtCore.QObject):
     units_changed = Signal(str)
     profile_changed = Signal()
     show_signal = Signal(int)               # SPN -> jump to it in Live Data
+    show_related = Signal(object)           # core.code_live.Code -> its group of values in Live Data
     status_message = Signal(str)
     labels_saved = Signal(str)              # a user profile's labels changed: reload, keep it picked
 

@@ -2503,3 +2503,35 @@ def test_connect_page_auto_button_runs_auto_and_shows_every_step(app_for):
     page.auto_details()
     assert isinstance(app.top, InfoDialog) and any("Node 01" in x for x in app.top.lines)
     app.step([])
+
+
+def test_a_codes_live_data_key_shows_the_values_that_go_with_it(app_for):
+    """Codes > Live data on a CANopen temperature error picks that node's temperatures (by the
+    error's kind, said to be a guess) and shows them big; a communication error has nothing."""
+    from canopener.core.connection import CANOPEN_SIM
+    from canopener.device.screens.can import CodesPage
+    from canopener.device.screens.live import LivePage
+    app = app_for()
+    ctx = app.ctx
+    ctx.apply_profile("sim-canopen")
+    ctx.connect(CANOPEN_SIM)
+    assert ctx.wait_idle() and ctx.live
+    app.open_mode("can")
+    app.top.show_page(CodesPage)                # reads the codes by itself
+    page = app.top.page
+    end = time.time() + 20
+    while time.time() < end and not any(it[0] == "canopen" and it[1].code >> 12 == 4 for it in page.items):
+        app.step([])
+        time.sleep(0.05)
+    temp = next(i for i, it in enumerate(page.items) if it[0] == "canopen" and it[1].code >> 12 == 4)
+    page.view.focus = temp
+    assert page._has_live(page.focused())
+    comms = [i for i, it in enumerate(page.items) if it[0] == "canopen" and it[1].code >> 12 == 8]
+    assert all(not page._has_live(page.items[i]) for i in comms)
+    page.show_live()
+    app.step([])
+    live = app.top.page
+    assert isinstance(live, LivePage) and live.big
+    picked = {m.rows[k].sig.name for m, k in live.picked()}
+    assert {"Controller temperature", "Motor temperature"} <= picked
+    assert "a guess" in ctx.current_toast()

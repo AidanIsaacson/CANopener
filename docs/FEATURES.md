@@ -55,10 +55,18 @@ buzzer to a Pi.
 ## From a code straight to its sensor
 
 **My favorite!** When a code points at a specific sensor, ***there's a button that pulls that
-sensor up in Live Data***, already ticked and charting. No hunting through a list of fifty values
-for the right one. On J1939 it's **Show this parameter in Live Data**; on a car it's **Show in
-Live Data**, and if the car stored a freeze frame for that code, **Show freeze frame** takes you
-to the snapshot from the moment it was set.
+sensor up in Live Data***, already ticked and charting, along with the values that help you judge
+it. No hunting through a list of fifty values for the right ones.
+
+* **J1939:** an oil pressure code brings up oil pressure, oil temperature and level, coolant
+  temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration
+  state; a voltage fault the battery and keyswitch voltages too. Values the machine doesn't
+  broadcast are listed, so you know they weren't missed.
+* **CANopen:** a temperature error shows the temperatures that controller sends, a voltage error
+  its voltages, a current error its currents. That's worked out from the kind of error, so it's
+  marked as a best guess; a known controller's entry, or your profile, can name exactly which.
+* **Cars:** the code's sensors (P0171: the fuel trims and air flow), and if the car stored a freeze
+  frame for that code, **Show freeze frame** takes you to the snapshot from the moment it was set.
 
 ![Trouble Codes on a car: codes from the engine and transmission, the check-engine light, and the Show in Live Data button for the selected code](images/obd-trouble-codes.png)
 *Pick a code (here P0171, system too lean)...*

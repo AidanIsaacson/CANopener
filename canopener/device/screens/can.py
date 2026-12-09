@@ -90,10 +90,17 @@ class CodesPage(Screen):
             return False
         if item[0] == "obd":
             return bool(pids_for_dtc(item[3]))
+        from ...core import code_live, profiles
+        return code_live.can_show(self._code(item), profiles.active())
+
+    @staticmethod
+    def _code(item):
+        """A J1939 or CANopen row as a ``core.code_live.Code``."""
+        from ...core.code_live import Code
         if item[0] == "canopen":
-            return False
-        from ...j1939.signals import all_signals
-        return any(s.spn == item[1].spn for s in all_signals())
+            return Code(node=item[1].node, emcy=item[1].code)
+        r = item[1]
+        return Code(spn=r.spn, fmi=r.fmi, sa=r.sa)
 
     def softkeys(self):
         ctx = self.ctx
@@ -244,7 +251,7 @@ class CodesPage(Screen):
                 st.stop()
                 st.start(todo)
         else:
-            ctx.focus_spn = item[1].spn
+            ctx.focus_code = self._code(item)       # the code's own value and the ones that go with it
         self.parent.show_page(LivePage)
 
     def details(self, i):

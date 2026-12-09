@@ -45,6 +45,10 @@ CANopen (11-bit) machines, alongside or instead of J1939::
 ``nodes`` names CANopen node IDs (like ``sources`` for J1939 addresses), ``emcy`` describes
 manufacturer EMCY error codes, and ``detect.nodes`` recognises the machine from the nodes heard.
 
+``"watch": {"spns": {"520205": [190, "Boom angle raw"]}, "emcy": {"0xFF01": ["Motor temp"]}}``
+lists the live values to show with a fault code (``core.code_live``): SPNs as numbers, any
+signal by its name. They come first, before the built-in group for a standard SPN.
+
 ``protocol`` is what the machine speaks: ``"j1939"`` (the default: fault codes, live data,
 network, machine info), ``"canopen"`` (the same screens for CANopen nodes: EMCY errors and error
 history, node states, NMT; nothing J1939 is shown or sent), ``"j1939+canopen"`` (both on one bus,
@@ -107,6 +111,8 @@ class Profile:
     emcy: dict[int, str] = field(default_factory=dict)         # CANopen EMCY code -> text
     devices: dict[int, str] = field(default_factory=dict)      # CANopen node ID -> device-library id
     detect_nodes: frozenset[int] = frozenset()
+    watch_spns: dict[int, tuple] = field(default_factory=dict)  # J1939 SPN -> values to show with it
+    watch_emcy: dict[int, tuple] = field(default_factory=dict)  # CANopen EMCY code -> values to show
     # The machine's modules for the missing-module check (core.roster): "expect", else "detect".
     expect_addresses: frozenset[int] = frozenset()
     expect_nodes: frozenset[int] = frozenset()
@@ -127,6 +133,18 @@ def _num_map(d: dict, what: str) -> dict[int, str]:
         return {_int(k): str(v) for k, v in (d or {}).items()}
     except ValueError as e:
         raise ProfileError(f"bad {what} key: {e}") from None
+
+
+def _watch(doc: dict) -> tuple[dict, dict]:
+    """``"watch"``: {"spns": {spn: [SPN or signal name ...]}, "emcy": {code: [...]}}."""
+    w = doc.get("watch") or {}
+    try:
+        def one(d):
+            return {_int(k): tuple(_int(x) if isinstance(x, int) or str(x).strip().isdigit() else str(x)
+                                   for x in (v if isinstance(v, list) else [v])) for k, v in (d or {}).items()}
+        return one(w.get("spns")), one(w.get("emcy"))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise ProfileError(f"bad watch section: {e}") from None
 
 
 def _opt_float(v):
@@ -220,6 +238,7 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
     protocol = str(doc.get("protocol", "" if extends else J1939)).lower()
     if protocol and protocol not in PROTOCOLS:
         raise ProfileError(f"protocol must be one of {', '.join(PROTOCOLS)}, not {protocol!r}")
+    watch_spns, watch_emcy = _watch(doc)
     return Profile(
         id=pid, name=str(doc["name"]), description=str(doc.get("description", "")), protocol=protocol,
         sources=_num_map(doc.get("sources"), "sources"), spns=_num_map(doc.get("spns"), "spns"),
@@ -227,7 +246,7 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         detect_addresses=det_addr, detect_min=det_min, path=path, extends=extends,
         nodes=_num_map(doc.get("nodes"), "nodes"), emcy=_num_map(doc.get("emcy"), "emcy"),
         devices=_num_map(doc.get("devices"), "devices"), detect_nodes=det_nodes,
-        expect_addresses=exp_addr, expect_nodes=exp_nodes,
+        expect_addresses=exp_addr, expect_nodes=exp_nodes, watch_spns=watch_spns, watch_emcy=watch_emcy,
     )
 
 
@@ -244,6 +263,7 @@ def merged(base: "Profile", own: "Profile") -> "Profile":
         path=own.path, builtin=own.builtin, protocol=own.protocol or base.protocol, extends=own.extends,
         nodes={**base.nodes, **own.nodes}, emcy={**base.emcy, **own.emcy},
         devices={**base.devices, **own.devices}, detect_nodes=own.detect_nodes or base.detect_nodes,
+        watch_spns={**base.watch_spns, **own.watch_spns}, watch_emcy={**base.watch_emcy, **own.watch_emcy},
         **({"expect_addresses": own.expect_addresses, "expect_nodes": own.expect_nodes}
            if own.expect_addresses or own.expect_nodes else
            {"expect_addresses": base.expect_addresses, "expect_nodes": base.expect_nodes}),

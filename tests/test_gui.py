@@ -57,6 +57,21 @@ def test_simulator_end_to_end(app, tmp_path, monkeypatch):
     pump(app, 0.5)
     assert len(w.live.order) > 20 and w.live.plotted
 
+    # a code's button shows its group of values: oil pressure with oil temp, coolant temp, engine speed
+    w.tabs.setCurrentWidget(w.codes)
+    for i in range(w.codes.table.rowCount()):
+        w.codes.table.selectRow(i)
+        if w.codes.selected().spn == 100:
+            break
+    assert w.codes.live_btn.isEnabled() and "related values" in w.codes.live_btn.text()
+    assert "Oil temp" in w.codes.live_btn.toolTip()
+    w.codes.live_btn.click()
+    pump(app, 0.3)
+    assert w.tabs.currentWidget() is w.live
+    plotted = {w.live.rows[k].sig.name for k in w.live.plotted}
+    assert {"Oil pressure", "Oil temp", "Coolant temp", "Engine speed"} <= plotted
+    assert "Oil pressure" in w.statusBar().currentMessage()
+
     w.units.setCurrentIndex(w.units.findData("imperial"))
     pump(app, 0.3)
     assert "°F" in w.report.text.toPlainText()
