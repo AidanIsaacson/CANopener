@@ -19,7 +19,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   current for traction, hydraulics and steering. Reads only, at most 3 % of the bus, slower on a busy bus
   and not at all on a full one, and the machine's own questions go first. **Ask** / **Stop asking**
   (handheld) or **Ask the modules** (desktop) switches it. Zapi ACE and EPS, Curtis F4-A and
-  1232E-38E so far.
+  1232E-38E so far. On a Hyster R30XM3 order picker also its lift, lower, brake, gate, lift
+  limit, slack chain and horn switches and both controls, marked **?** until a recording shows them change.
 - **Auto tells Zapi models apart:** ACE0, ACE2, ACE3, EPS steering, CAN I/O and display, instead of all
   being "2uC / ACE3 family". They say which they are in their hardware version, which some trucks keep
   at sub-index 1: Auto now asks there when sub-index 0 is refused.

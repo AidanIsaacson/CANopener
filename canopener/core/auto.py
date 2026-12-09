@@ -521,17 +521,18 @@ class AutoScan:
     def _measurements(self):
         """Ask each known module once for its measurements (the library's ``"live"`` objects). The ones
         that answer become values Live data asks for while it's open."""
+        there = {x.hardware for x in self.machine.modules if x.hardware}
         client = CanopenClient(self.session, timeout=self.sdo_timeout)
         try:
             for mod in self.machine.modules:
-                if mod.kind != "canopen" or not mod.answered or mod.device is None or not mod.device.live:
+                if mod.kind != "canopen" or not mod.answered or mod.device is None:
                     continue
-                names = [(mod.device.object(*where) or {}).get("name", "") for where in mod.device.live]
+                asks = mod.device.measurements(there)
+                names = [info.get("name", "") for _, info in asks]
                 got = []
-                for where, name in zip(mod.device.live, names):
+                for (where, info), name in zip(asks, names):
                     if self.stopping:
                         return
-                    info = mod.device.object(*where)
                     try:
                         data = client.upload(mod.address, *where)
                     except SdoError:            # (a refusal too): this one hasn't got it

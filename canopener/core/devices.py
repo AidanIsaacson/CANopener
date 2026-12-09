@@ -39,6 +39,9 @@ one isn't on the bus.
 
 ``"live": ["0x2114:0", ...]`` picks the objects that are measurements, not settings: what Auto asks the
 module for, and Live data keeps asking while it's open (``core.sdo_stream``).
+``"beside": [{"hardware": ["AE2P", "EPS"], "objects": {...}}]`` adds measurements that belong to one
+machine's program, not to every controller of this kind: only when modules with all those hardware
+versions are on the bus too.
 ``"copied": true``: copies of it are around that keep its object numbers, so a node that says nothing
 about itself may be tried against them. Not for a maker whose controllers share their numbers.
 ``"motor": true`` is a motor controller that could drive the wheels or the pump; ``"role"`` (a
@@ -87,6 +90,7 @@ class Device:
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
     motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
     live: tuple = ()                      # (index, sub) of the objects that are measurements
+    beside: tuple = ()                    # ((hardware versions that must be there too), {(index, sub): object})
     copied: bool = False                  # copies keep its object numbers: a nameless node may be one
     role: str = ""                        # its job, when its name says (core.roles)
     needs: str = ""                       # hardware version of its other processor, which should be there too
@@ -116,6 +120,15 @@ class Device:
         if f is None and code >> 8 == 0xFF:
             f = self.faults.get(f"{code & 0xFF:02X}")
         return f
+
+    def measurements(self, there: set[str] = frozenset()) -> list[tuple[tuple[int, int], dict]]:
+        """((index, sub), object) for everything to ask it for, with ``there`` the hardware versions of
+        the modules on the bus."""
+        out = [(where, self.object(*where) or {}) for where in self.live]
+        for needed, objs in self.beside:
+            if needed <= there:
+                out += [((i, max(s, 0)), o) for (i, s), o in objs.items()]
+        return out
 
     def alarm_number(self, extra: int | None) -> int:
         """The maker's own alarm number in a history entry's high 16 bits, or 0."""
@@ -257,6 +270,8 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
             history=str(d.get("history") or ""),
             motor=bool(d.get("motor")), live=_places(d.get("live")),
+            beside=tuple((frozenset(str(h).strip().upper() for h in b.get("hardware", [])), _objects(b.get("objects")))
+                         for b in d.get("beside", []) if b.get("hardware")),
             copied=bool(d.get("copied")), role=str(d.get("role") or ""),
             needs=str(d.get("needs") or "").strip().upper(),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),

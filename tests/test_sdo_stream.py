@@ -127,3 +127,13 @@ def test_a_refused_value_is_dropped_and_a_silent_node_left_alone():
         session.stop()
     assert (0x08, 0x2151, 0) in s.refused and asked.count((0x608, 0x2151)) == 1
     assert asked.count((0x630, 0x2114)) == 1 and asked.count((0x608, 0x2114)) > 5
+
+
+def test_a_machines_own_inputs_are_only_asked_for_on_that_machine():
+    """The R30XM3's switches are objects of its traction controller, but not of every ACE0."""
+    ace0 = devices.load([devices.BUILTIN_DIR]).get("zapi-ace0")
+    alone = [info["name"] for _, info in ace0.measurements({"ACE0"})]
+    picker = {info["name"]: where for where, info in ace0.measurements({"ACE0", "AE2P", "EPS", "EPSS", "CIOM", "DISP"})}
+    assert "Key voltage" in alone and not any("switch" in n for n in alone)
+    assert {"Lift switch?", "Lower switch?", "Brake switch?", "Gate switch?"} <= set(picker)
+    assert picker["Lift switch?"] == (0x213F, 0) and len(picker) == len(alone) + 9
