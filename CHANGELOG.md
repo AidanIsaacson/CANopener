@@ -10,9 +10,16 @@ on an older one, `git checkout v0.3.2` in its checkout.
   family". They say which they are in their hardware version, which some trucks keep at sub-index 1:
   Auto now asks there when sub-index 0 is refused. Checked on a Hyster R30XM3 by unplugging each
   controller in turn, and against a Yale NR045's recorded answers.
-- **Zapi's own alarm numbers in a controller's stored errors are named** (*Vmn High?* for 1F), marked
-  as a guess. A bare fault number anywhere else is said to be the machine maker's own
-  (*Fault 60 in the machine maker's own list*), because the same number means something else there.
+- **Zapi alarms by Zapi's own number, for each controller** (*Zapi 31 Vmn High*, *Zapi 248 No Can Msg. ·
+  3x*): read from the controller's own log, with how often it happened, what causes it and what it does.
+  Steering controllers use the EPS-ACW manual's list, because the same number can be another alarm on an
+  ACE controller. The same alarm stored over and over is one row.
+- **The truck's own log, kept by its display, is shown apart** and after the controllers' alarms, as the
+  truck maker's fault number, where it came from and how often (*Fault 60 in the machine maker's own
+  list · 35x from 30*). An active fault in those numbers also shows the latest alarm in that
+  controller's own log.
+- **Auto says when half of a module is missing:** Zapi's CAN I/O, ACE3 and some steering controllers have
+  two processors on the bus; if only one answers, it's named as a gap.
 - **Auto's report:** a node only heard answering a read is no longer said to have a heartbeat, and
   empty slots in an error history aren't counted as stored errors.
 - **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop

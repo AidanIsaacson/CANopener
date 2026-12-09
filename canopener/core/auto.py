@@ -95,6 +95,7 @@ class Module:
     vendor: int | None = None
     product: int | None = None
     device_name: str = ""
+    hardware: str = ""          # 0x1009, upper case
     device: devices.Device | None = None
     matched_by: str = ""
     answered: bool = False      # answered our questions (SDO / J1939 request)
@@ -435,6 +436,19 @@ class AutoScan:
                 self._ask_node(client, mod)
         finally:
             client.close()
+        self._missing_halves()
+
+    def _missing_halves(self):
+        """A module with two processors, of which only one is on the bus (``"needs"``)."""
+        m = self.machine
+        there = {x.hardware for x in m.modules if x.hardware}
+        for mod in m.modules:
+            if mod.device is None or not mod.device.needs or mod.device.needs in there:
+                continue
+            text = f"{mod.key}: its other processor ({mod.device.needs}) isn't answering"
+            self.step(WARN, text, "the two belong together: the module's plug, supply or CAN wiring, or the module")
+            mod.notes.append(f"its other processor ({mod.device.needs}) wasn't on the bus")
+            m.gaps.append(text[0].lower() + text[1:])
 
     def _implied_nodes(self) -> list[int]:
         with self.session.lock:
@@ -551,7 +565,7 @@ class AutoScan:
         if mod.device_name.upper() in NO_NAME:
             mod.device_name = ""
         hw = vals.get((objects.HARDWARE_VERSION, 0))
-        hardware = objects.as_text(hw).strip() if hw else ""
+        hardware = mod.hardware = objects.as_text(hw).strip().upper() if hw else ""
         mod.identity = [(objects.name(i, s), text) for (i, s), v in vals.items()
                         if v and (text := objects.show(i, s, v).strip())]
         if mod.vendor == 0:
@@ -821,11 +835,16 @@ def _nodes(ns) -> str:
 
 
 def _history_text(mod: Module, value: int) -> str:
-    code, extra = value & 0xFFFF, value >> 16
-    detail = mod.device.fault_detail(code, extra) if mod.device is not None else ""
-    flash = (mod.device.fault(code) or {}).get("flash") if mod.device is not None else None
-    text = f"{code:04X} " + (detail or emcy.describe(code)) + (f" (flash code {flash})" if flash else "")
-    return text + (f", extra {extra:04X}" if extra else "")
+    code, extra, d = value & 0xFFFF, value >> 16, mod.device
+    if d is None or not d.history:
+        detail = d.fault_detail(code) if d is not None else ""
+        flash = (d.fault(code) or {}).get("flash") if d is not None else None
+        text = f"{code:04X} " + (detail or emcy.describe(code)) + (f" (flash code {flash})" if flash else "")
+        return text + (f", extra {extra:04X}" if extra else "")
+    times = f" ({d.times(extra)}x)" if d.times(extra) else ""
+    if d.history == "machine":
+        return f"{emcy.describe(code)}, from {extra & 0xFF}{times}"
+    return f"{d.label(code, extra)}: {d.fault_detail(code, extra) or emcy.describe(code)}{times}"
 
 
 def save_report(machine: Machine, folder: str | None = None) -> str:

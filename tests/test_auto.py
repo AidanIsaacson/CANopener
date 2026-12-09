@@ -311,15 +311,32 @@ def test_zapi_controllers_say_which_they_are_at_sub_index_1():
         devices.assign_all({})
     got = {x.address: x.device.id if x.device else None for x in m.modules if x.kind == "canopen"}
     assert got == {0x07: "zapi-cio-second", 0x08: "zapi-ace0", 0x14: "zapi-ace2-pump", 0x18: "zapi-eps",
-                   0x19: "zapi-eps-second", 0x20: "zapi-cio", 0x40: "zapi-display"}
+                   0x19: "zapi-eps-second", 0x20: "zapi-cio-first", 0x40: "zapi-display"}
     assert m.module("canopen", 0x08).matched_by == "hardware version 'ACE0'"
     # an answered read isn't a heartbeat, and empty history slots aren't errors
     assert "no heartbeat" in m.module("canopen", 0x08).how
     assert not any("confirmed by their heartbeat" in s.text for s in steps)
-    assert [h.split(";")[0] for h in m.module("canopen", 0x08).history] == ["001F Vmn High?"]
+    assert [h.split(";")[0] for h in m.module("canopen", 0x08).history] == ["Zapi 31: Vmn High"]
     # the display's list holds the truck maker's numbers: never read as Zapi's (60 = Capacitor Charge)
     shown = m.module("canopen", 0x40).history
-    assert len(shown) == 1 and "Fault 60" in shown[0] and "Capacitor" not in shown[0]
+    assert shown == ["Fault 60 in the machine maker's own list, from 30 (34x)"]
+    assert m.complete                           # both halves of the CAN I/O module and the steering are there
+
+
+def test_a_module_with_half_its_processors_missing_is_said():
+    """As on the R30XM3 at 11:52 that day: the CAN I/O module's second processor (07) off the bus."""
+    rec = _zapi_order_picker()
+    del rec.answers[0x07]
+    session = Session(rec.backend())
+    session.start()
+    try:
+        session.feed(CanFrame(0x588, sdo.upload_answer(0x21DF, 0, bytes(4))[0], extended=False, timestamp=time.time()))
+        m, steps = _run(session, library=devices.load([devices.BUILTIN_DIR]), sdo_timeout=0.3)
+    finally:
+        session.stop()
+        devices.assign_all({})
+    assert [g for g in m.gaps] == ["node 20: its other processor (CIOS) isn't answering"]
+    assert any(s.kind == auto.WARN and "CIOS" in s.text for s in steps)
 
 
 def test_hardware_version_needs_the_maker_or_one_of_its_anonymous_names():
@@ -332,12 +349,44 @@ def test_hardware_version_needs_the_maker_or_one_of_its_anonymous_names():
     assert lib.get("zapi-ace0").fault_text(0x3130) == "Capacitor Charge"     # "like": the family's alarms
 
 
-def test_a_bare_fault_number_is_only_zapis_when_its_own_history_holds_it_twice():
-    from canopener.core.canopen import CanopenCode
-    devices.assign(0x08, devices.load([devices.BUILTIN_DIR]).get("zapi-ace0"))
+def test_each_controllers_own_alarms_by_its_makers_number_and_the_machines_log_apart():
+    """The R30XM3's histories (2026-12-09): the ACE2 and ACE0 keep Zapi's number and a count, the display
+    keeps the truck's log in the truck maker's numbers."""
+    from canopener.core import canopen as core_canopen
+    lib = devices.load([devices.BUILTIN_DIR])
+    session = Session(None)
+    now = time.time()
+
+    def history(node, *entries):
+        values = {(objects.ERROR_HISTORY, 0): bytes([len(entries)])}
+        values |= {(objects.ERROR_HISTORY, i + 1): bytes.fromhex(e) for i, e in enumerate(entries)}
+        for f in _sdo_session(node, values, now):
+            session.feed(f)
+    history(0x08, "1f001f00", "c500c500", "1f001f00", "ea00ea00")
+    history(0x14, "00000000", "a331db5b", "a231f801", "a331db01", "a231f802")
+    history(0x19, "f700f706", "cf00cf02", "d000d001")
+    history(0x40, "3c001e23")
+    session.feed(CanFrame(0x088, bytes.fromhex("3c0001ff451c0a00"), extended=False, timestamp=now))
+    devices.assign(0x08, lib.get("zapi-ace0"))
+    devices.assign(0x14, lib.get("zapi-ace2-pump"))
+    devices.assign(0x19, lib.get("zapi-eps-acw"))
+    devices.assign(0x40, lib.get("zapi-display"))
     try:
-        assert CanopenCode("Stored", 0x08, 0x1F, extra=b"\x1f\x00").text == "Vmn High?"
-        assert CanopenCode("Stored", 0x08, 0x3C, extra=b"\x1e\x22").text == "Fault 60 in the machine maker's own list"
-        assert CanopenCode("Active", 0x08, 0x3C, 1, b"\x3c\x00").text == "Fault 60 in the machine maker's own list"
+        rows = [(c.status, c.node, c.label, c.text, c.how_often) for c in core_canopen.codes(session)]
+        active = core_canopen.codes(session)[0]
+        own = active.own_log, active.maker_bytes
     finally:
-        devices.assign(0x08, None)
+        devices.assign_all({})
+    machine = "Fault 60 in the machine maker's own list"
+    assert rows == [
+        ("Active", 0x08, "Fault 60", machine, ""),              # never Zapi's 60, Capacitor Charge
+        ("Stored", 0x08, "Zapi 31", "Vmn High", "in 2 entries"),
+        ("Stored", 0x08, "Zapi 197", "Wrong Slave Ver.", ""),
+        ("Stored", 0x08, "Zapi 234", "Drv. Shor. Ev", ""),
+        ("Stored", 0x14, "Zapi 219", "Zapi alarm 219 (not in the list for this controller)", "92x in 2 entries"),
+        ("Stored", 0x14, "Zapi 248", "No Can Msg.", "3x in 2 entries"),
+        ("Stored", 0x19, "Zapi 247", "Can Bus KO", "6x"),
+        ("Stored", 0x19, "Zapi 207", "SP Mismatch", "2x"),      # on an ACE controller 207 is Init Vmn Low
+        ("Stored", 0x19, "Zapi 208", "Output Mismatch", "1x"),
+        ("Stored", 0x40, "Fault 60", machine, "35x from 30")]
+    assert own[0] == "Zapi 31 Vmn High" and own[1]

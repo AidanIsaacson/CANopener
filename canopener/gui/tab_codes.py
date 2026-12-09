@@ -296,8 +296,8 @@ class CodesTab(QtWidgets.QWidget):
             t.insertRow(i)
             reg = "" if c.register is None else f"{c.register:02X}"
             meaning = c.register_text.split(" ", 1)[1].strip("()") if c.register is not None else ""
-            self._fill(i, [c.status, canopen.source_name(c.src), f"EMCY {c.code:04X}", c.text, reg, meaning,
-                           str(c.seen) if c.last else "", "", _clock(c.last) if c.last else ""], c.status)
+            self._fill(i, [c.status, canopen.source_name(c.src), c.label, c.text, reg, meaning,
+                           str(c.seen) if c.last else c.how_often, "", _clock(c.last) if c.last else ""], c.status)
         for q in quiet:
             i = t.rowCount()
             t.insertRow(i)
@@ -419,17 +419,25 @@ class CodesTab(QtWidgets.QWidget):
         what = {"Active": "Active: the node reported it (EMCY) and hasn't reported it cleared",
                 "Stored": "Stored: in the node's error history (object 1003)",
                 "Cleared": "Seen this session (EMCY), cleared since"}[c.status]
-        info = [("Status", what), ("Source", canopen.source_name(c.src)), ("Error code", f"{c.code:04X}")]
+        code = c.label if c.label.startswith("EMCY") else f"{c.label} (EMCY {c.code:04X})"
+        info = [("Status", what), ("Source", canopen.source_name(c.src)), ("Error code", code)]
+        if c.machine_log:
+            info.append(("Log", "The machine's own log, kept by this display, in the machine maker's numbers"))
+        info += [("", x[0].upper() + x[1:]) for x in c.detail.split("; ") if x]
+        if c.how_often:
+            info.append(("Happened", c.how_often))
+        if c.own_log:
+            info.append(("Its own log", f"latest: {c.own_log}"))
         if c.register is not None:
             info.append(("Error register", c.register_text))
-        if c.extra.strip(b"\0"):
+        if c.maker_bytes.strip(b"\0"):
             info.append(("Manufacturer data", c.extra_text + "  (meaning is the controller maker's)"))
         if c.last:
             info.append(("First / last seen", f"{_clock(c.first)} / {_clock(c.last)}  ({c.seen} message(s))"))
         if c.code >= 0xFF00 or (c.code & 0xF000) == 0xF000:
             info.append(("Note", "Device-specific code: look it up in the controller maker's list, or name it "
                                  "in a profile (\"emcy\") so it's described next time."))
-        parts = [f"<h3>CANopen EMCY {c.code:04X} &mdash; {e(c.text)}</h3><table cellspacing=4>"]
+        parts = [f"<h3>{e(c.label)} &mdash; {e(c.text)}</h3><table cellspacing=4>"]
         parts += [f"<tr><td><b>{e(k)}</b></td><td>{e(v)}</td></tr>" for k, v in info]
         parts.append("</table>")
         can = code_live.can_show(code_live.Code(node=c.node, emcy=c.code), profiles.active())

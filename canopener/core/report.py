@@ -32,8 +32,10 @@ def canopen_codes(result: ScanResult) -> list[str]:
     lines = []
     for c in result.canopen:
         reg = f"   register {c.register_text}" if c.register is not None else ""
-        extra = f"   extra {c.extra_text}" if c.extra.strip(b"\0") else ""
-        lines.append(f"{c.status:<13} {canopen.source_name(c.src):<26} EMCY {c.code:04X}  {c.text}{reg}{extra}")
+        extra = f"   extra {c.extra_text}" if c.maker_bytes.strip(b"\0") else ""
+        more = f" ({c.how_often})" if c.how_often else ""
+        more += f"; its own log: {c.own_log}" if c.own_log else ""
+        lines.append(f"{c.status:<13} {canopen.source_name(c.src):<26} {c.label:<9}  {c.text}{more}{reg}{extra}")
     for e in result.canopen_errors:
         lines.append(f"  (no answer: {e})")
     return lines

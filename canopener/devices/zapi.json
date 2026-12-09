@@ -1,7 +1,7 @@
 {
  "vendor": "0x4950415A",
  "maker": "Zapi",
- "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0.",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-ACW' user manual, alarm section (its own list: the same number can be another alarm on an ACE controller). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C).",
  "devices": [
   {
    "id": "zapi-2uc",
@@ -11,10 +11,9 @@
    },
    "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
    "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
-   "own_numbers": "zapi",
+   "history": "zapi",
    "unconfirmed": [
-    "which Zapi model a node is, when its hardware version isn't one of the entries here: it gets this family's alarm list",
-    "a bare number stored twice in a node's own history (0x001F001F on the R30XM3's ACE0) read as Zapi's alarm number: shown with a '?'"
+    "which Zapi model a node is, when its hardware version isn't one of the entries here: it gets this family's alarm list"
    ],
    "faults": {
     "zapi:224": {
@@ -207,7 +206,8 @@
     "0x3110": {
      "name": "Vmn High",
      "zapi": 31,
-     "does": "applies the brake, stops the valves, keeps the main contactor open"
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "cause": "in the start-up test a motor phase stays too high: motor windings, then motor cables, then the controller"
     },
     "0xFFE3": {
      "name": "Hw Fault",
@@ -315,7 +315,8 @@
     "0x3130": {
      "name": "Capacitor Charge",
      "zapi": 60,
-     "does": "applies the brake, stops the valves, keeps the main contactor open"
+     "does": "applies the brake, stops the valves, keeps the main contactor open",
+     "cause": "the capacitors don't charge at key-on: a load across them, the charging resistor, or the controller"
     },
     "0x4211": {
      "name": "Thermic Sens. KO",
@@ -344,7 +345,8 @@
     "0x8130": {
      "name": "No Can Msg.",
      "zapi": 248,
-     "does": "opens the main contactor, applies the brake, stops the valves"
+     "does": "opens the main contactor, applies the brake, stops the valves",
+     "cause": "messages it needs from another controller stopped: CAN wiring, or that controller is off"
     },
     "0x4311": {
      "name": "Sens Mot Temp KO",
@@ -603,6 +605,253 @@
    }
   },
   {
+   "id": "zapi-eps-acw",
+   "name": "Zapi EPS-ACW steering controller",
+   "match": {
+    "hardware": [
+     "EPSW"
+    ]
+   },
+   "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
+   "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
+   "history": "zapi",
+   "unconfirmed": [
+    "alarm names ending in '?': the manual doesn't print the name beside the number, and these don't follow clearly from its text"
+   ],
+   "faults": {
+    "0xFF08": {
+     "name": "Watchdog?",
+     "zapi": 8,
+     "cause": "the two processors' watchdog signal stopped"
+    },
+    "0xFF0D": {
+     "name": "Eeprom KO",
+     "zapi": 13,
+     "cause": "both stored parameter lists fail their check",
+     "clears": "clear the EEPROM from the console; the controller if it comes back"
+    },
+    "0xFF10": {
+     "name": "Logic Failure #4",
+     "zapi": 16,
+     "cause": "a phase voltage reading is off with the steering at rest: the controller"
+    },
+    "0xFF11": {
+     "name": "Logic Failure #3",
+     "zapi": 17,
+     "cause": "a phase voltage reading is off with the steering at rest: the controller"
+    },
+    "0xFF20": {
+     "name": "Vmn Not OK",
+     "zapi": 32,
+     "cause": "a motor voltage reading is out of range at key-on: the controller if it repeats"
+    },
+    "0xFF30": {
+     "name": "Main Cont. Open",
+     "zapi": 48,
+     "cause": "the truck says the main contactor is open: not a steering fault"
+    },
+    "0xFF35": {
+     "name": "Stby I High",
+     "zapi": 53,
+     "cause": "a motor current reading isn't zero at rest: the controller if it repeats"
+    },
+    "0xFF3C": {
+     "name": "Capacitor Charge",
+     "zapi": 60,
+     "cause": "the capacitors don't charge within about 3 s of key-on"
+    },
+    "0xFF3D": {
+     "name": "High Temperature",
+     "zapi": 61,
+     "cause": "the controller is too hot"
+    },
+    "0xFF41": {
+     "name": "Motor Temperat.",
+     "zapi": 65,
+     "cause": "the steer motor is too hot, or its sensor is wrong"
+    },
+    "0xFF46": {
+     "name": "High Current",
+     "zapi": 70,
+     "cause": "the hardware current limit is active at key-on: the controller if it repeats"
+    },
+    "0xFF47": {
+     "name": "Power Failure #3",
+     "zapi": 71,
+     "cause": "almost no current in motor phase W: the W terminal or cable, then the controller"
+    },
+    "0xFF48": {
+     "name": "Power Failure #2",
+     "zapi": 72,
+     "cause": "almost no current in motor phase V: the V terminal or cable, then the controller"
+    },
+    "0xFF49": {
+     "name": "Power Failure #1",
+     "zapi": 73,
+     "cause": "almost no current in motor phase U: the U terminal or cable, or an overload"
+    },
+    "0xFF51": {
+     "name": "Bad Steer 0-Set",
+     "zapi": 81,
+     "cause": "the zero-position teaching setting is on",
+     "clears": "turn the key off"
+    },
+    "0xFF54": {
+     "name": "Speed Sensor KO?",
+     "zapi": 84,
+     "cause": "the steering command sensor's two channels are shorted together"
+    },
+    "0xFF55": {
+     "name": "Steer Hazard",
+     "zapi": 85,
+     "cause": "the steered wheel is at its limit"
+    },
+    "0xFFCE": {
+     "name": "Can Bus Warn?",
+     "zapi": 206,
+     "cause": "messages from the traction controller are missing"
+    },
+    "0xFFCF": {
+     "name": "SP Mismatch",
+     "zapi": 207,
+     "cause": "the two processors work out different steering speeds: the controller if it repeats"
+    },
+    "0xFFD0": {
+     "name": "Output Mismatch",
+     "zapi": 208,
+     "cause": "the motor doesn't do what the first processor asked, says the second: the controller if it repeats"
+    },
+    "0xFFD1": {
+     "name": "W.D. Synchro",
+     "zapi": 209,
+     "cause": "the sync signal between the two processors stopped",
+     "clears": "turn the key off and on"
+    },
+    "0xFFD2": {
+     "name": "Wrong Slave Ver.",
+     "zapi": 210,
+     "cause": "the two processors have different software",
+     "clears": "needs the same software in both"
+    },
+    "0xFFD4": {
+     "name": "Wrong Ram Memory",
+     "zapi": 212,
+     "cause": "a program check failed: the controller if it repeats"
+    },
+    "0xFFD5": {
+     "name": "Param Restore",
+     "zapi": 213,
+     "cause": "the EEPROM was cleared: this only confirms it",
+     "clears": "turn the key off and on"
+    },
+    "0xFFD7": {
+     "name": "Can Bus KO M/S",
+     "zapi": 215,
+     "cause": "the two processors lost each other on their own link"
+    },
+    "0xFFDB": {
+     "name": "Stepper Mot Mism",
+     "zapi": 219,
+     "cause": "the steering command sensor's channels disagree with the wheel's: its wiring, then the sensor"
+    },
+    "0xFFDC": {
+     "name": "Motor Locked",
+     "zapi": 220,
+     "cause": "nearly full motor current without turning"
+    },
+    "0xFFDD": {
+     "name": "M/S Par Chk Mism",
+     "zapi": 221,
+     "cause": "the two processors hold different settings",
+     "clears": "rewrite the setting that differs"
+    },
+    "0xFFDF": {
+     "name": "Fb Jerk",
+     "zapi": 223,
+     "cause": "the steered wheel's position jumped"
+    },
+    "0xFFE1": {
+     "name": "Current Gain",
+     "zapi": 225,
+     "cause": "the current readings aren't calibrated"
+    },
+    "0xFFE4": {
+     "name": "Position Error",
+     "zapi": 228,
+     "cause": "the steered wheel's encoder and its switches disagree"
+    },
+    "0xFFEB": {
+     "name": "Out1 Srt/Volt KO",
+     "zapi": 235,
+     "cause": "the output test on its auxiliary load failed at key-on: a short, or the controller"
+    },
+    "0xFFEC": {
+     "name": "Out1 Stb I High",
+     "zapi": 236,
+     "cause": "current on its auxiliary output at rest"
+    },
+    "0xFFED": {
+     "name": "Slave Alarm / Waiting Master",
+     "zapi": 237,
+     "cause": "one of the two processors stopped the steering or never said it was ready"
+    },
+    "0xFFEE": {
+     "name": "EPS Not Aligned",
+     "zapi": 238,
+     "cause": "it couldn't find straight ahead at key-on"
+    },
+    "0xFFF0": {
+     "name": "Logic Supply Err",
+     "zapi": 240,
+     "cause": "its internal supply is low",
+     "clears": "turn the key off and on"
+    },
+    "0xFFF2": {
+     "name": "Q Line Sensor KO",
+     "zapi": 242,
+     "cause": "the steering command sensor's quadrature line: its wiring"
+    },
+    "0xFFF3": {
+     "name": "D Line Sensor KO",
+     "zapi": 243,
+     "cause": "the steering command sensor's direct line: its wiring"
+    },
+    "0xFFF4": {
+     "name": "Param Transfer",
+     "zapi": 244,
+     "cause": "a setting wasn't accepted",
+     "clears": "try writing it again"
+    },
+    "0xFFF5": {
+     "name": "Data Acquisition",
+     "zapi": 245,
+     "cause": "it's measuring the motor",
+     "clears": "turn the key off and on"
+    },
+    "0xFFF7": {
+     "name": "Can Bus KO",
+     "zapi": 247,
+     "cause": "no messages from the traction controller for over 200 ms: CAN wiring, or the traction controller is off"
+    },
+    "0xFFFA": {
+     "name": "Input Mismatch",
+     "zapi": 250,
+     "cause": "the two processors read their inputs differently: the controller if it repeats"
+    },
+    "0xFFFB": {
+     "name": "Init Vmn Not OK",
+     "zapi": 251,
+     "cause": "the motor voltage is wrong at key-on: motor insulation, else the controller"
+    },
+    "0xFFFD": {
+     "name": "Analog",
+     "zapi": 253,
+     "cause": "an internal measurement didn't finish",
+     "clears": "turn the key off and on"
+    }
+   }
+  },
+  {
    "id": "zapi-ace0",
    "name": "Zapi ACE0 controller (traction?)",
    "like": "zapi-2uc",
@@ -649,7 +898,8 @@
    },
    "unconfirmed": [
     "what it drives isn't in the name (the pump on a Yale NR045)"
-   ]
+   ],
+   "needs": "AE3S"
   },
   {
    "id": "zapi-ace3-second",
@@ -659,28 +909,35 @@
     "hardware": [
      "AE3S"
     ]
-   }
+   },
+   "needs": "AE3M"
   },
   {
    "id": "zapi-eps",
    "name": "Zapi EPS steering controller",
-   "like": "zapi-2uc",
+   "like": "zapi-eps-acw",
    "match": {
     "hardware": [
-     "EPS",
-     "EPSW"
+     "EPS"
     ]
-   }
+   },
+   "unconfirmed": [
+    "that it uses the EPS-ACW's alarm numbers: the one we've seen refuses its history"
+   ]
   },
   {
    "id": "zapi-eps-second",
    "name": "Zapi EPS steering controller, second processor",
-   "like": "zapi-2uc",
+   "like": "zapi-eps-acw",
    "match": {
     "hardware": [
      "EPSS"
     ]
-   }
+   },
+   "needs": "EPS",
+   "unconfirmed": [
+    "that it uses the EPS-ACW's alarm numbers: the one we've seen refuses its history"
+   ]
   },
   {
    "id": "zapi-cio",
@@ -688,12 +945,25 @@
    "like": "zapi-2uc",
    "match": {
     "hardware": [
-     "CIO",
-     "CIOM"
+     "CIO"
     ]
    },
    "unconfirmed": [
     "the meaning of 'CIO', read from the name and the switch states it sends"
+   ]
+  },
+  {
+   "id": "zapi-cio-first",
+   "name": "Zapi CAN I/O module?, first processor",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "CIOM"
+    ]
+   },
+   "needs": "CIOS",
+   "unconfirmed": [
+    "the meaning of 'CIO', as above"
    ]
   },
   {
@@ -707,7 +977,8 @@
    },
    "unconfirmed": [
     "the meaning of 'CIO', as above"
-   ]
+   ],
+   "needs": "CIOM"
   },
   {
    "id": "zapi-display",
@@ -717,7 +988,8 @@
     "hardware": [
      "DISP"
     ]
-   }
+   },
+   "history": "machine"
   }
  ],
  "anonymous": [
