@@ -1,7 +1,7 @@
 {
  "vendor": "0x4950415A",
  "maker": "Zapi",
- "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-ACW' user manual, alarm section (its own list: the same number can be another alarm on an ACE controller). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C).",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-ACW' user manual, alarm section (its own list: the same number can be another alarm on an ACE controller). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C). Message layouts (\"sends\"), from our own captures only: battery charge and motor frequency in TPDO3 as on a COMBIACX pallet truck and a Chinese AC truck (20261120_150419), where they were checked against what the truck did; the R30XM3 sends the same shape but didn't move while recorded, so there they're guesses. The EPS's temperature: the byte where the Chinese truck's controllers keep theirs, reading 18 beside 16-17 elsewhere. The NR045's motor speeds and steer angle: its drive capture (20261125_131452).",
  "devices": [
   {
    "id": "zapi-2uc",
@@ -606,7 +606,8 @@
   },
   {
    "id": "zapi-eps-acw",
-   "name": "Zapi EPS-ACW steering controller",
+   "name": "Zapi EPS-ACW",
+   "role": "steering",
    "match": {
     "hardware": [
      "EPSW"
@@ -849,34 +850,90 @@
      "cause": "an internal measurement didn't finish",
      "clears": "turn the key off and on"
     }
+   },
+   "sends": {
+    "1": [
+     {
+      "name": "Steer angle?",
+      "start": 2,
+      "length": 2,
+      "signed": true,
+      "scale": 0.01,
+      "unit": "°",
+      "decimals": 1,
+      "guess": true
+     }
+    ]
    }
   },
   {
    "id": "zapi-ace0",
-   "name": "Zapi ACE0 controller (traction?)",
+   "name": "Zapi ACE0",
+   "motor": true,
    "like": "zapi-2uc",
    "match": {
     "hardware": [
      "ACE0"
     ]
    },
-   "unconfirmed": [
-    "that it's traction: it is on a Hyster R30XM3, but the name gives only the model"
-   ]
+   "sends": {
+    "3": [
+     {
+      "name": "Battery charge?",
+      "start": 1,
+      "length": 1,
+      "unit": "%",
+      "decimals": 0,
+      "role": "traction",
+      "guess": true
+     },
+     {
+      "name": "Traction motor frequency?",
+      "start": 2,
+      "length": 2,
+      "order": "big",
+      "signed": true,
+      "scale": 0.01,
+      "unit": "Hz",
+      "decimals": 1,
+      "guess": true,
+      "role": "traction"
+     }
+    ]
+   }
   },
   {
    "id": "zapi-ace2-pump",
-   "name": "Zapi ACE2 hydraulic pump controller",
+   "name": "Zapi ACE2",
+   "motor": true,
+   "role": "hydraulic",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
      "AE2P"
     ]
+   },
+   "sends": {
+    "3": [
+     {
+      "name": "Pump motor frequency?",
+      "start": 2,
+      "length": 2,
+      "order": "big",
+      "signed": true,
+      "scale": 0.01,
+      "unit": "Hz",
+      "decimals": 1,
+      "guess": true
+     }
+    ]
    }
   },
   {
    "id": "zapi-ace2-traction",
-   "name": "Zapi ACE2 traction controller?",
+   "name": "Zapi ACE2?",
+   "motor": true,
+   "role": "traction",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
@@ -884,26 +941,46 @@
     ]
    },
    "unconfirmed": [
-    "read from the name and one truck (a Yale NR045, where its speed follows the travel input)"
-   ]
+    "that AET2 is an ACE2: read from the name (its T for traction was checked: on a Yale NR045 its speed follows the travel input)"
+   ],
+   "sends": {
+    "1": [
+     {
+      "name": "Motor speed, raw",
+      "start": 0,
+      "length": 2,
+      "signed": true,
+      "decimals": 0
+     }
+    ]
+   }
   },
   {
    "id": "zapi-ace3",
-   "name": "Zapi ACE3 controller",
+   "name": "Zapi ACE3",
+   "motor": true,
    "like": "zapi-2uc",
    "match": {
     "hardware": [
      "AE3M"
     ]
    },
-   "unconfirmed": [
-    "what it drives isn't in the name (the pump on a Yale NR045)"
-   ],
-   "needs": "AE3S"
+   "needs": "AE3S",
+   "sends": {
+    "1": [
+     {
+      "name": "Motor speed, raw",
+      "start": 0,
+      "length": 2,
+      "signed": true,
+      "decimals": 0
+     }
+    ]
+   }
   },
   {
    "id": "zapi-ace3-second",
-   "name": "Zapi ACE3 controller, second processor",
+   "name": "Zapi ACE3, second processor",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
@@ -914,7 +991,8 @@
   },
   {
    "id": "zapi-eps",
-   "name": "Zapi EPS steering controller",
+   "name": "Zapi EPS",
+   "role": "steering",
    "like": "zapi-eps-acw",
    "match": {
     "hardware": [
@@ -923,11 +1001,24 @@
    },
    "unconfirmed": [
     "that it uses the EPS-ACW's alarm numbers: the one we've seen refuses its history"
-   ]
+   ],
+   "sends": {
+    "2": [
+     {
+      "name": "Controller temperature?",
+      "start": 5,
+      "length": 1,
+      "unit": "°C",
+      "decimals": 0,
+      "guess": true
+     }
+    ]
+   }
   },
   {
    "id": "zapi-eps-second",
-   "name": "Zapi EPS steering controller, second processor",
+   "name": "Zapi EPS, second processor",
+   "role": "steering",
    "like": "zapi-eps-acw",
    "match": {
     "hardware": [
@@ -942,6 +1033,7 @@
   {
    "id": "zapi-cio",
    "name": "Zapi CAN I/O module?",
+   "role": "io",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
@@ -955,6 +1047,7 @@
   {
    "id": "zapi-cio-first",
    "name": "Zapi CAN I/O module?, first processor",
+   "role": "io",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
@@ -969,6 +1062,7 @@
   {
    "id": "zapi-cio-second",
    "name": "Zapi CAN I/O module?, second processor",
+   "role": "io",
    "like": "zapi-2uc",
    "match": {
     "hardware": [
@@ -983,6 +1077,7 @@
   {
    "id": "zapi-display",
    "name": "Zapi display",
+   "role": "display",
    "like": "zapi-2uc",
    "match": {
     "hardware": [

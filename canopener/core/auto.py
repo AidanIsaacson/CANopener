@@ -31,6 +31,7 @@ No Qt, no Pygame.
 """
 
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -50,9 +51,10 @@ from ..j1939.constants import (
 )
 from ..j1939.info import decode_ascii_fields
 from ..j1939.info import describe as info_describe
-from . import autoconnect, classify, devices, profiles
+from . import autoconnect, classify, devices, profiles, roles
 from .canopen import CanopenClient, SdoAbort, SdoError
 from .identity import traffic as identity_traffic
+from .live import UNNAMED
 
 ASK_ANYWAY_WARNING = ("Nothing on this bus sends a CANopen heartbeat, so Auto didn't ask it anything: its IDs "
                       "only look like CANopen, and a machine that isn't CANopen never expects the question.\n\n"
@@ -69,6 +71,8 @@ SWEEP_LISTEN = 0.8          # after asking every node number
 J1939_LISTEN = 1.5          # after the J1939 requests (BAM answers take a moment)
 PDO_LIMIT = 8
 NOT_ASKED = "11-bit traffic with no CANopen heartbeat: its senders weren't asked"
+OBJECT_NUMBER = re.compile(r"\b[0-9A-F]{4}:[0-9A-F]{2}$")      # a value nothing names: "Node 20: 21FB:00"
+NO_ANSWER = "didn't answer SDO reads"
 NO_NAME = {"", "NA", "N/A", "-", "?", "NONE"}     # device names that say nothing (Zapi nodes answer "NA")
 
 
@@ -106,6 +110,7 @@ class Module:
     notes: list = field(default_factory=list)
     device_type: int | None = None
     what: classify.Kind | None = None   # what kind of module, when the library doesn't say (a guess)
+    role: roles.Role = field(default_factory=roles.Role)    # the job it does (traction, hydraulics ...), and why
     ids: list = field(default_factory=list)     # "traffic" modules: the 11-bit IDs that make it up
 
     @property
@@ -122,7 +127,15 @@ class Module:
     def identified(self) -> bool:
         if self.kind == "j1939":
             return any(k in ("Make", "Model", "Part number") for k, _ in self.identity)
-        return self.device is not None or bool(self.device_name) or self.vendor is not None
+        if self.device is not None:
+            return not self.device.fallback         # the maker's general entry names the maker, not the module
+        return bool(self.device_name) or self.vendor is not None
+
+    @property
+    def attention(self) -> list[str]:
+        """What's wrong with it, for the overview: errors it reports now, a missing half."""
+        out = [f"{self.codes} active code(s)"] if self.codes else []
+        return out + [n for n in self.notes if "wasn't on the bus" in n or n == NO_ANSWER]
 
 
 @dataclass
@@ -196,6 +209,21 @@ class Machine:
         guessed = sum(1 for s in self.signals if s.get("name", "").endswith("?") and s.get("guess"))
         return len(self.signals) - guessed, guessed
 
+    def overview(self) -> list[str]:
+        """A line per module, the working ones first (traction, hydraulics, steering ...): its job
+        and name, what's wrong with it and the latest alarm in its own log."""
+        out, jobs = [], list(roles.NAMES)
+        for m in sorted(self.modules, key=lambda m: jobs.index(m.role.role) if m.role.role in jobs
+                        else len(jobs) + (not m.identified)):
+            bits = [m.title if m.name else f"{m.key}: not identified"]
+            bits += m.attention
+            if m.history:
+                log = "the machine's log, latest: " if m.device is not None and m.device.history == "machine" \
+                    else "latest in its log: "
+                bits.append(log + m.history[0].split(";")[0])
+            out.append(" · ".join(bits))
+        return out
+
     def report_lines(self) -> list[str]:
         """Everything, in plain text: what's on the bus, then every step taken."""
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time()))
@@ -204,8 +232,12 @@ class Machine:
             out.append(f"Bitrate: {self.bitrate // 1000}k" + (" (listen-only)" if self.listen_only else ""))
         if self.vin:
             out.append(f"VIN / serial: {self.vin}")
+        if self.modules:
+            out += ["", "What's on this machine"] + [f"  {x}" for x in self.overview()]
         for m in self.modules:
             out += ["", m.title, f"  how: {m.how}"]
+            if m.role.role:
+                out.append(f"  job: {m.role.text} ({m.role.why})")
             if m.state:
                 out.append(f"  state: {m.state}")
             if m.what is not None and m.device is None:
@@ -342,6 +374,8 @@ class AutoScan:
         if self.stopping:
             m.stopped = True
             self.step(WARN, "Stopped before it finished", "what was found so far is kept")
+        if m.protocol == profiles.CANOPEN and any(x.kind == "canopen" for x in m.modules):
+            m.protocol_text = "CANopen machine"     # "(1 node)" was only who had spoken up before we asked
         m.finished = time.time()
         self.step(DONE, m.summary(), "complete" if m.complete else f"{len(m.gaps)} thing(s) not found out")
         return m
@@ -437,6 +471,42 @@ class AutoScan:
         finally:
             client.close()
         self._missing_halves()
+        self._roles()
+
+    def _roles(self):
+        """Which job each controller does, from everything heard and answered (``core.roles``)."""
+        m = self.machine
+        mods = [x for x in m.modules if x.kind == "canopen" and x.device is not None
+                and (x.device.motor or x.device.role or x.device.needs)]
+        if not any(x.device.motor for x in mods) and not any(x.device.role for x in mods):
+            return
+        with self.session.lock:
+            frames = list(self.session.raw)
+        streams: dict[int, list] = {}
+        for fr in frames:
+            if not fr.extended and not fr.error and not fr.tx and 0x180 < fr.can_id < 0x580:
+                streams.setdefault(fr.can_id, []).append((fr.timestamp, fr.data))
+        by_hw = {x.hardware: x for x in mods}
+        asked = []
+        for x in mods:
+            d, first = x.device, None
+            if d.needs and d.name.endswith("second processor") and d.needs in by_hw:
+                first = by_hw[d.needs].address
+            ids = tuple(i for i in streams if cob.classify(i)[1] == x.address
+                        and (cob.classify(i)[0] or "").startswith("tpdo"))
+            asked.append(roles.Controller(
+                x.address, zapi=d.maker == "Zapi", motor=d.motor, role=d.role, said=x.hardware or x.device_name,
+                partner=first, ids=ids, speed=roles.speed_of(streams, x.address, cob.TPDO) if d.motor else []))
+        for node, role in roles.decide(asked).items():
+            x = m.module("canopen", node)
+            x.role = role
+            if role.role and role.role not in (roles.IO, roles.DISPLAY):      # their names say it
+                x.name = f"{role.text} · {x.device.name}"
+                self.step(FOUND if role.sure else GUESS, f"{x.key}: {role.text.lower()}", role.why)
+            elif x.device.motor:
+                x.name = f"{x.device.name} (traction or hydraulics?)"
+                self.step(NOTE, f"{x.key}: traction or hydraulics, not clear which",
+                          "drive a little and lift a little, then run Auto again: how its motor turns tells them apart")
 
     def _missing_halves(self):
         """A module with two processors, of which only one is on the bus (``"needs"``)."""
@@ -492,7 +562,7 @@ class AutoScan:
         if not mod.answered:
             self.step(WARN, f"Node {n:02X} didn't answer",
                       "it may only talk to its own master; its traffic is still read")
-            mod.notes.append("didn't answer SDO reads")
+            mod.notes.append(NO_ANSWER)
             m.gaps.append(f"node {n:02X} didn't answer, so it isn't identified")
             return
         self._apply_identity(mod, vals)
@@ -781,7 +851,7 @@ class AutoScan:
         m = self.machine
         out = list(getattr(self, "_traffic_signals", []))
         for mod in m.modules:
-            if mod.kind != "canopen":
+            if mod.kind != "canopen" or self._says_the_same(mod):
                 continue
             for p in mod.tpdos:
                 def namer(index, sub, mod=mod):
@@ -790,15 +860,27 @@ class AutoScan:
                 def describe(index, sub, mod=mod):
                     info = mod.device.object(index, sub) if mod.device is not None else None
                     return {k: info[k] for k in ("unit", "scale", "signed", "offset") if info and k in info}
-                out += pdo.signals(p, namer=namer, group=mod.name or mod.key, describe=describe)
+                found = pdo.signals(p, namer=namer, group=mod.name or mod.key, describe=describe)
+                for e in found:             # an object number isn't a name: kept, but out of the way
+                    if OBJECT_NUMBER.search(e["name"]):
+                        e["group"] = f"{UNNAMED} ({mod.key.lower()})"
+                out += found
         out = self._layouts(out)
         m.signals = out
         mapped = [e for e in out if not e.get("guess")]
         if mapped:
-            named = sum(1 for e in mapped if ":" not in e["name"].split(": ", 1)[-1][:5])
+            named = sum(1 for e in mapped if not OBJECT_NUMBER.search(e["name"]))
             self.step(FOUND, f"{len(mapped)} value(s) laid out by the nodes' own PDO maps",
                       f"{named} named from the device library, the rest by object number")
 
+    def _says_the_same(self, mod: Module) -> bool:
+        """A second processor that sends the same objects as the first: its copy is for the
+        controller's own cross-check, and the values would only show twice."""
+        if mod.device is None or not mod.device.name.endswith("second processor"):
+            return False
+        first = next((x for x in self.machine.modules if x.hardware and x.hardware == mod.device.needs), None)
+        return first is not None and bool(mod.tpdos) and \
+            [p.mapped for p in mod.tpdos] == [p.mapped for p in first.tpdos]
 
     def _layouts(self, out: list) -> list:
         """What the device library knows a device sends or is sent, byte by byte (a display's text, from
@@ -817,16 +899,25 @@ class AutoScan:
                     can_id = p.can_id if p is not None else (base[n - 1] + mod.address if 1 <= n <= 4 else None)
                     if can_id is None or (p is None and can_id not in heard):
                         continue
+                    templates = [{k: v for k, v in t.items() if k != "role"} for t in templates
+                                 if t.get("role") in (None, mod.role.role)]
+                    if not templates:
+                        continue
                     out = [s for s in out if s.get("id") != f"0x{can_id:03X}"]
                     out += [{**t, "name": f"{mod.key}: {t['name']}", "id": f"0x{can_id:03X}",
                              "group": mod.name or mod.key} for t in templates]
                     info = m.ids.get(can_id)
-                    if info is not None and not info.sure:
+                    guess = all(t.get("guess") for t in templates)
+                    if info is not None and not info.sure and not guess:
                         info.what, info.sure = f"PDO{n} {what} {mod.key.lower()} ({d.name})", True
                         if what == "sent to":
                             info.receivers = sorted(set(info.receivers) | {mod.key})
-                    self.step(FOUND, f"{mod.key}: ID {can_id:03X} decoded from the {d.name} layout",
-                              f"PDO{n} {what} it, {len(templates)} value(s)")
+                    if guess:
+                        self.step(GUESS, f"{mod.key}: ID {can_id:03X} read the way other {d.maker} controllers send it",
+                                  ", ".join(t["name"] for t in templates))
+                    else:
+                        self.step(FOUND, f"{mod.key}: ID {can_id:03X} decoded from the {d.name} layout",
+                                  f"PDO{n} {what} it, {len(templates)} value(s)")
         return out
 
 

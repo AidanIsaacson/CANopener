@@ -13,7 +13,7 @@ import json
 import time
 
 from ..core import code_live, profiles, units
-from ..core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, LiveData, grouping_label, sections
+from ..core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, LiveData, grouping_label, named_first, sections
 from . import themes
 from .flow import FlowLayout
 from .qt import Qt, QtCore, QtGui, QtWidgets
@@ -229,7 +229,7 @@ class LiveTab(QtWidgets.QWidget):
         t.clearSpans()
         display: list = []              # (section or None, key or None) per table row
         if self.grouping == GROUP_NONE:
-            display = [(None, k) for k in self.order]
+            display = [(None, k) for k in named_first(self.model, self.order)]
         else:
             for sec in sections(self.model, self.grouping):
                 display.append((sec, None))

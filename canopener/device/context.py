@@ -7,6 +7,7 @@ connecting, saving a capture) runs on a worker thread and its result comes back 
 desktop GUI (docs/ARCHITECTURE.md, "Threading model"). Tests drive this class directly.
 """
 
+import dataclasses
 import json
 import os
 import queue
@@ -1886,6 +1887,9 @@ class DeviceContext:
         if self.auto is scan:
             self.auto = None
         self.auto_result = machine
+        if self.session is session and machine.protocol == profiles.CANOPEN and machine.modules:
+            # every module it found, not just the ones that had spoken up before it asked
+            self.identity = dataclasses.replace(self.identity, text=machine.protocol_text)
         try:
             self.auto_report = auto.save_report(machine)
             self.auto_lines.append(f"   Report saved: {self.auto_report}")
@@ -1895,7 +1899,7 @@ class DeviceContext:
             return
         doc = machine.profile_doc()
         active = profiles.active()
-        if doc is not None and (active is None or active.id in profiles.GENERIC.values()):
+        if doc is not None and (active is None or active.replaceable):
             try:
                 path = observed.save_profile(doc)
             except (OSError, profiles.ProfileError) as e:

@@ -286,6 +286,9 @@ exercise the real backend.
   also tried at sub-index 1, `CanopenClient.read_identity`) or device name, how a 0x1003 entry is laid out
   (`Device.history`: Zapi's alarm number and a count, or a display keeping the machine's log) and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
   the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text.
+  `core/roles.py` decides which job each motor controller does (traction, hydraulics) from weighted
+  clues that don't depend on each other, each with its reason (`Clue`, `decide`): the library's `"role"`,
+  how the motor speeds move together or apart over the session (`compare`), Zapi's node numbers.
   `core/classify.py` guesses a module's kind (`Kind`, never `sure` unless a CiA device type said it):
   from identity (device type, names), J1939 address / function, and the data's shape
   (`from_traffic`: BMS cell voltages, pack voltage, temperatures); Auto groups the IDs it claims

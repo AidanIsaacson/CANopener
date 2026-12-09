@@ -116,6 +116,12 @@ class Profile:
     # The machine's modules for the missing-module check (core.roster): "expect", else "detect".
     expect_addresses: frozenset[int] = frozenset()
     expect_nodes: frozenset[int] = frozenset()
+    by_auto: bool = False       # Auto made it (core.auto): a newer run may replace it
+
+    @property
+    def replaceable(self) -> bool:
+        """Auto may put its own result in this one's place: nobody picked it for this machine."""
+        return self.by_auto or self.id in GENERIC.values()
 
 
 class ProfileError(ValueError):
@@ -247,6 +253,7 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         nodes=_num_map(doc.get("nodes"), "nodes"), emcy=_num_map(doc.get("emcy"), "emcy"),
         devices=_num_map(doc.get("devices"), "devices"), detect_nodes=det_nodes,
         expect_addresses=exp_addr, expect_nodes=exp_nodes, watch_spns=watch_spns, watch_emcy=watch_emcy,
+        by_auto=isinstance(doc.get("auto"), dict),
     )
 
 
@@ -267,6 +274,7 @@ def merged(base: "Profile", own: "Profile") -> "Profile":
         **({"expect_addresses": own.expect_addresses, "expect_nodes": own.expect_nodes}
            if own.expect_addresses or own.expect_nodes else
            {"expect_addresses": base.expect_addresses, "expect_nodes": base.expect_nodes}),
+        by_auto=own.by_auto,
     )
 
 

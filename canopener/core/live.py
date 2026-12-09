@@ -403,6 +403,12 @@ class ObdLiveData(LiveData):
 GROUP_NONE, GROUP_SOURCE, GROUP_KIND = "none", "source", "group"
 GROUPINGS = (GROUP_NONE, GROUP_SOURCE, GROUP_KIND)
 OTHER = "Other"                 # rows whose signal has no group
+UNNAMED = "Not named yet"       # how the group of values Auto only knows by object number starts
+
+
+def named_first(model, keys) -> list:
+    """``keys`` with the values nobody has named yet after the ones with a name (order kept)."""
+    return sorted(keys, key=lambda k: (getattr(model.rows[k].sig, "group", "") or "").startswith(UNNAMED))
 
 
 @dataclass
@@ -425,14 +431,15 @@ def section_of(model, key, by: str) -> tuple[str, str, tuple]:
     if by == GROUP_SOURCE:
         return f"source:{r.sa}", model.source_label(r.sa), (0, r.sa if isinstance(r.sa, int) else 0, str(r.sa))
     g = getattr(r.sig, "group", "") or ""
-    return f"group:{g or OTHER}", g or OTHER, (1 if not g else 0, 0, g.lower())
+    return f"group:{g or OTHER}", g or OTHER, (2 if g.startswith(UNNAMED) else 1 if not g else 0, 0, g.lower())
 
 
 def sections(model, by: str, keys=None) -> list[Section]:
     """The rows (``keys``, default every row in first-seen order) in sections. Sources sort by
-    their number (a J1939 engine at 00 first), groups by name with the ungrouped last. Rows keep
-    the model's order inside a section. ``GROUP_NONE``: one section holding everything."""
-    keys = list(model.order if keys is None else keys)
+    their number (a J1939 engine at 00 first), groups by name with the ungrouped and the unnamed last.
+    Rows keep the model's order inside a section, named ones first. ``GROUP_NONE``: one section
+    holding everything."""
+    keys = named_first(model, list(model.order if keys is None else keys))
     if by not in (GROUP_SOURCE, GROUP_KIND):
         return [Section("all", "All", keys)]
     found: dict[str, tuple] = {}

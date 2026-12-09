@@ -5,11 +5,22 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
-- **Auto tells Zapi controllers apart:** traction, hydraulic pump, steering, CAN I/O and display each
-  get their own name (*Zapi ACE2 hydraulic pump controller*) instead of all being "2uC / ACE3
-  family". They say which they are in their hardware version, which some trucks keep at sub-index 1:
-  Auto now asks there when sub-index 0 is refused. Checked on a Hyster R30XM3 by unplugging each
-  controller in turn, and against a Yale NR045's recorded answers.
+- **Auto works out which controller is traction and which is hydraulics.** The same AC motor
+  controller can do either job, so Auto puts several clues together: what the controller calls itself,
+  how its motor turns (two drive motors turn together; a pump turns while the truck stands still),
+  Zapi's node numbers, and which controller Zapi's steering listens to. The reason is shown with the
+  answer, and a **?** when the clues aren't enough: drive a little, lift a little, and run Auto again.
+  Right on all three trucks we have recordings of (a Hyster R30XM3, checked by unplugging each
+  controller, a Yale NR045 and a Chinese AC truck).
+- **Auto tells Zapi models apart:** ACE0, ACE2, ACE3, EPS steering, CAN I/O and display, instead of all
+  being "2uC / ACE3 family". They say which they are in their hardware version, which some trucks keep
+  at sub-index 1: Auto now asks there when sub-index 0 is refused.
+- **Auto's result starts with what's on the machine:** a line per module with its job, its name, what's
+  wrong with it and the latest alarm in its own log. Values nobody has named yet are grouped apart in Live
+  data, and a second processor's copy of the same values is left out. Battery charge and motor
+  frequencies are read from Zapi's usual message as guesses (**?**).
+- **A new Auto run replaces an old Auto result** instead of keeping it as if you had picked it. Once you
+  name values in it, it's yours and is kept.
 - **Zapi alarms by Zapi's own number, for each controller** (*Zapi 31 Vmn High*, *Zapi 248 No Can Msg. ·
   3x*): read from the controller's own log, with how often it happened, what causes it and what it does.
   Steering controllers use the EPS-ACW manual's list, because the same number can be another alarm on an

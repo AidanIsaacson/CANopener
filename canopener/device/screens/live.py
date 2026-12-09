@@ -20,7 +20,7 @@ import time
 import pygame
 
 from ...core import profiles, units
-from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, sections
+from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, named_first, sections
 from .. import input as inp
 from ..ui import GridView, ListView
 from .base import Screen, SoftKey, empty_state
@@ -200,7 +200,7 @@ class LivePage(Screen):
         for mid, m in self._by_id().items():
             keys = [k for k in list(m.order) if not self.only_picked or k in m.selected]
             if by == GROUP_NONE or not keys:
-                out += [(m, k) for k in keys]
+                out += [(m, k) for k in named_first(m, keys)]
                 continue
             for sec in sections(m, by, keys):
                 head = Head(mid, m, sec)

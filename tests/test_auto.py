@@ -320,6 +320,9 @@ def test_zapi_controllers_say_which_they_are_at_sub_index_1():
     # the display's list holds the truck maker's numbers: never read as Zapi's (60 = Capacitor Charge)
     shown = m.module("canopen", 0x40).history
     assert shown == ["Fault 60 in the machine maker's own list, from 30 (34x)"]
+    assert m.module("canopen", 0x08).name == "Traction? · Zapi ACE0"     # its messages weren't replayed here
+    assert m.module("canopen", 0x14).name == "Hydraulics · Zapi ACE2"
+    assert any("Hydraulics · Zapi ACE2" in x for x in m.overview())
     assert m.complete                           # both halves of the CAN I/O module and the steering are there
 
 
@@ -390,3 +393,15 @@ def test_each_controllers_own_alarms_by_its_makers_number_and_the_machines_log_a
         ("Stored", 0x19, "Zapi 208", "Output Mismatch", "1x"),
         ("Stored", 0x40, "Fault 60", machine, "35x from 30")]
     assert own[0] == "Zapi 31 Vmn High" and own[1]
+
+
+def test_a_new_auto_run_may_replace_an_old_one_until_its_values_are_named(tmp_path, monkeypatch):
+    from canopener.core import observed
+    monkeypatch.setattr(profiles, "user_dir", lambda: str(tmp_path))
+    doc = {"name": "Auto: t", "protocol": "canopen", "auto": {"modules": []},
+           "signals": [{"name": "Node 20: 21FB:00", "id": "0x1A0", "start": 0, "length": 2}]}
+    path = observed.save_profile(doc)
+    p = profiles.parse_profile(json.load(open(path)), "observed-auto-t", path)
+    assert p.by_auto and p.replaceable
+    assert "auto" not in observed.in_use_target(p).base             # named on: yours from now on
+    assert not profiles.parse_profile({k: v for k, v in doc.items() if k != "auto"}, "t").replaceable

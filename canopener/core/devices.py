@@ -35,6 +35,10 @@ machine's log: where the fault came from and a count, the fault number being the
 ``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
 one isn't on the bus.
 
+``"motor": true`` is a motor controller that could drive the wheels or the pump; ``"role"`` (a
+``core.roles`` name) is for a device whose name says which job it does. A ``"sends"`` entry with a
+``"role"`` is only used when the controller has that job.
+
 ``"match": {"any": true}`` makes an entry the maker's fallback: a node with that vendor ID that no
 other entry matches gets it (Zapi nodes answer "NA" as their name, so only the vendor tells).
 
@@ -74,6 +78,8 @@ class Device:
     hardware: tuple[str, ...] = ()        # 0x1009 hardware version texts (case-insensitive, the whole text)
     anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
+    motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
+    role: str = ""                        # its job, when its name says (core.roles)
     needs: str = ""                       # hardware version of its other processor, which should be there too
     objects: dict = field(default_factory=dict)     # (index, sub) -> {"name", "unit", "scale", ...}
     emcy: str = ""
@@ -225,7 +231,8 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
             hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous,
-            history=str(d.get("history") or ""), needs=str(d.get("needs") or "").strip().upper(),
+            history=str(d.get("history") or ""),
+            motor=bool(d.get("motor")), role=str(d.get("role") or ""), needs=str(d.get("needs") or "").strip().upper(),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},
