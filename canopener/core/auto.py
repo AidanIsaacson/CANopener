@@ -210,11 +210,11 @@ class Machine:
         return len(self.signals) - guessed, guessed
 
     def overview(self) -> list[str]:
-        """A line per module, the working ones first (traction, hydraulics, steering ...): its job
+        """A line per module, any with trouble first, then by job (traction, hydraulics ...): its job
         and name, what's wrong with it and the latest alarm in its own log."""
         out, jobs = [], list(roles.NAMES)
-        for m in sorted(self.modules, key=lambda m: jobs.index(m.role.role) if m.role.role in jobs
-                        else len(jobs) + (not m.identified)):
+        for m in sorted(self.modules, key=lambda m: (not m.attention, jobs.index(m.role.role) if m.role.role in jobs
+                                                       else len(jobs) + (not m.identified))):
             bits = [m.title if m.name else f"{m.key}: not identified"]
             bits += m.attention
             if m.history:
@@ -935,7 +935,9 @@ def _history_text(mod: Module, value: int) -> str:
     times = f" ({d.times(extra)}x)" if d.times(extra) else ""
     if d.history == "machine":
         return f"{emcy.describe(code)}, from {extra & 0xFF}{times}"
-    return f"{d.label(code, extra)}: {d.fault_detail(code, extra) or emcy.describe(code)}{times}"
+    text = d.fault_detail(code, extra) or emcy.describe(code)
+    label = d.label(code, extra)
+    return (text if d.fault(code, extra) is None and d.alarm_number(extra) else f"{label}: {text}") + times
 
 
 def save_report(machine: Machine, folder: str | None = None) -> str:

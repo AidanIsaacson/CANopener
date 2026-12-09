@@ -29,7 +29,9 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
 Zapi's says which controller it is. A node that gives no vendor ID still matches when its device
 name is one of the file's ``"anonymous"`` names (what that maker's nodes answer when they don't say).
 ``"like": "zapi-2uc"`` takes the faults, EMCY format and clear method of an earlier entry in the same
-file. ``"history"`` says what the high 16 bits of its 0x1003 entries are: ``"zapi"``, Zapi's alarm
+file. A fault's ``"cause"`` and ``"check"`` are shown with its name. The file's ``"numbers"`` are the maker's
+alarm numbers that mean the same on all its controllers, for the ones an entry doesn't list.
+``"history"`` says what the high 16 bits of its 0x1003 entries are: ``"zapi"``, Zapi's alarm
 number (the fault entries' ``"zapi"`` field) and a count; ``"machine"``, a display keeping the
 machine's log: where the fault came from and a count, the fault number being the machine maker's.
 ``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
@@ -77,6 +79,7 @@ class Device:
     products: tuple[int, ...] = ()        # 0x1018 sub 2 product codes
     hardware: tuple[str, ...] = ()        # 0x1009 hardware version texts (case-insensitive, the whole text)
     anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
+    numbers: dict = field(default_factory=dict)     # the maker's alarm numbers that mean the same everywhere
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
     motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
     role: str = ""                        # its job, when its name says (core.roles)
@@ -101,7 +104,8 @@ class Device:
         (``history``), that decides, and the CAN error code beside it doesn't."""
         number = self.alarm_number(extra)
         if number:
-            return next((f for f in self.faults.values() if f.get("zapi") == number), None)
+            own = next((f for f in self.faults.values() if f.get("zapi") == number), None)
+            return own or ({"name": self.numbers[number]} if number in self.numbers else None)
         f = self.faults.get(f"0x{code:04X}")
         if f is None and code >> 8 == 0xFF:
             f = self.faults.get(f"{code & 0xFF:02X}")
@@ -129,13 +133,16 @@ class Device:
         return str(f.get("name") or "") or None if f else None
 
     def fault_detail(self, code: int, extra: int | None = None) -> str:
-        """The longer form, for a report or a details page: name, cause, what it does, how it clears."""
+        """The longer form, for a report or a details page: name, cause, what to check, what it does,
+        how it clears."""
         f = self.fault(code, extra)
         if not f:
             return self.fault_text(code, extra) or ""
         bits = [str(f.get("name", ""))]
         if f.get("cause"):
             bits.append(str(f["cause"]))
+        if f.get("check"):
+            bits.append(f"check: {f['check'].replace(';', ',')}")
         if f.get("does"):
             bits.append(f"it {f['does']}")
         if f.get("clears"):
@@ -218,6 +225,7 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     maker = str(doc.get("maker") or "")
     source = str(doc.get("source") or "")
     anonymous = tuple(str(n).strip().lower() for n in doc.get("anonymous", []))
+    numbers = {n: str(v) for k, v in (doc.get("numbers") or {}).items() if (n := _int(k)) is not None}
     out, raw = [], {}
     for d in doc.get("devices", []):
         like = raw.get(str(d.get("like") or ""), {})
@@ -230,7 +238,7 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             source=str(d.get("source") or source),
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
-            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous,
+            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
             history=str(d.get("history") or ""),
             motor=bool(d.get("motor")), role=str(d.get("role") or ""), needs=str(d.get("needs") or "").strip().upper(),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),

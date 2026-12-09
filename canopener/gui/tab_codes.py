@@ -437,7 +437,7 @@ class CodesTab(QtWidgets.QWidget):
         if c.code >= 0xFF00 or (c.code & 0xF000) == 0xF000:
             info.append(("Note", "Device-specific code: look it up in the controller maker's list, or name it "
                                  "in a profile (\"emcy\") so it's described next time."))
-        parts = [f"<h3>{e(c.label)} &mdash; {e(c.text)}</h3><table cellspacing=4>"]
+        parts = [f"<h3>CANopen {e(c.label)} &mdash; {e(c.text)}</h3><table cellspacing=4>"]
         parts += [f"<tr><td><b>{e(k)}</b></td><td>{e(v)}</td></tr>" for k, v in info]
         parts.append("</table>")
         can = code_live.can_show(code_live.Code(node=c.node, emcy=c.code), profiles.active())

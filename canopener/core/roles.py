@@ -13,10 +13,11 @@ agree and there's enough of them. Everything else is a guess and shown with a ``
   Chinese AC truck's two drive controllers (20261120_150419) correlate 1.000 and neither
   ever turns alone; its pump 0.001, turning alone 47 % of the time; a Yale NR045's traction and pump
   (20261125_131452) 0.000, each turning alone.
-* **Zapi's node numbers** (``NUMBER``). The CANopen node is Zapi's module number times four: 2
-  traction, 3 and 4 a traction pair, 5 pump, 6 steering, 16 display. Four trucks fit (the Chinese
-  one, a COMBIACX pallet truck, a Hyster R30XM3 and, except its pump, the NR045), but the truck
-  maker can change it, so alone it's a guess.
+* **Zapi's node numbers** (``NUMBER``). Zapi's Smart Display manual (AELZP0BE, 7.4) numbers the
+  modules on its CAN bus: 2 traction, 3 and 4 traction master and slave, 5 pump, 6 EPS-AC, 16
+  display. The CANopen node is that times four on our trucks: the Chinese one, a COMBIACX pallet
+  truck, a Hyster R30XM3 and, except its pump, the NR045. The truck maker can change it (and did
+  there), so alone it's a guess.
 * **Who the steering listens to** (``NUMBER``). Zapi's EPS-ACW manual: the steering controller stops
   with CAN BUS KO when the traction controller's message 0x388 is missing. So on a bus with Zapi
   steering, the controller sending 0x388 is traction. (0x388 belongs to node 08, so this backs the

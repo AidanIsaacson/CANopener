@@ -22,9 +22,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **A new Auto run replaces an old Auto result** instead of keeping it as if you had picked it. Once you
   name values in it, it's yours and is kept.
 - **Zapi alarms by Zapi's own number, for each controller** (*Zapi 31 Vmn High*, *Zapi 248 No Can Msg. ·
-  3x*): read from the controller's own log, with how often it happened, what causes it and what it does.
-  Steering controllers use the EPS-ACW manual's list, because the same number can be another alarm on an
-  ACE controller. The same alarm stored over and over is one row.
+  3x*): read from the controller's own log, with how often it happened, what it means and what to
+  check, from Zapi's manuals in our words. ACE, EPS-AC0 and EPS-ACW controllers each use their own
+  list, because numbers above 99 change with the controller; below 100 they mean the same everywhere.
+  The same alarm stored over and over is one row.
 - **The truck's own log, kept by its display, is shown apart** and after the controllers' alarms, as the
   truck maker's fault number, where it came from and how often (*Fault 60 in the machine maker's own
   list · 35x from 30*). An active fault in those numbers also shows the latest alarm in that

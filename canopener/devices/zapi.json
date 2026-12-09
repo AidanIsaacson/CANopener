@@ -1,7 +1,108 @@
 {
  "vendor": "0x4950415A",
  "maker": "Zapi",
- "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-ACW' user manual, alarm section (its own list: the same number can be another alarm on an ACE controller). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C). Message layouts (\"sends\"), from our own captures only: battery charge and motor frequency in TPDO3 as on a COMBIACX pallet truck and a Chinese AC truck (20261120_150419), where they were checked against what the truck did; the R30XM3 sends the same shape but didn't move while recorded, so there they're guesses. The EPS's temperature: the byte where the Chinese truck's controllers keep theirs, reading 18 beside 16-17 elsewhere. The NR045's motor speeds and steer angle: its drive capture (20261125_131452).",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-AC0' user manual, section 14, and the 'EPS-ACW' user manual's alarm section. Causes and checks: those and the ACE0 2uC (AF6ZP0CA) and ACE2 2uC (AF2ZP0DA) manuals' alarm chapters, in our words. \"numbers\": the common table of alarm numbers below 100 in the 'Smart Display' user manual (AELZP0BE, 9.2), which also says that numbers above 99 can change with the application, and gives Zapi's module numbers (7.4; core/roles.py). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C). Message layouts (\"sends\"), from our own captures only: battery charge and motor frequency in TPDO3 as on a COMBIACX pallet truck and a Chinese AC truck (20261120_150419), where they were checked against what the truck did; the R30XM3 sends the same shape but didn't move while recorded, so there they're guesses. The EPS's temperature: the byte where the Chinese truck's controllers keep theirs, reading 18 beside 16-17 elsewhere. The NR045's motor speeds and steer angle: its drive capture (20261125_131452).",
+ "numbers": {
+  "1": "Chopper Running",
+  "2": "No Communication",
+  "3": "Unknown Chopper",
+  "4": "Console Eeprom",
+  "5": "Serial Error #2",
+  "6": "Serial Error #1",
+  "7": "Chopper Not Conf",
+  "8": "Watchdog",
+  "9": "Field Ff Failure",
+  "10": "Eeprom Data KO",
+  "11": "Eeprom Par. KO",
+  "12": "Eeprom Conf. KO",
+  "13": "Eeprom KO",
+  "14": "Eeprom Offline",
+  "15": "Logic Failure #5",
+  "16": "Logic Failure #4",
+  "17": "Logic Failure #3",
+  "18": "Logic Failure #2",
+  "19": "Logic Failure #1",
+  "20": "Forw Vmn Low",
+  "21": "Forw Vmn High",
+  "22": "Back Vmn Low",
+  "23": "Back Vmn High",
+  "24": "Left Vmn Low",
+  "25": "Left Vmn High",
+  "26": "Right Vmn Low",
+  "27": "Right Vmn High",
+  "28": "Pump Vmn Low",
+  "29": "Pump Vmn High",
+  "30": "Vmn Low",
+  "31": "Vmn High",
+  "32": "Vmn Not Ok",
+  "33": "No Full Cond.",
+  "34": "Rgt No Full Cond",
+  "35": "Lft No Full Cond",
+  "36": "Pu No Full Cond",
+  "37": "Contactor Closed",
+  "38": "Contactor Open",
+  "39": "Brake Con Closed",
+  "40": "Brake Cont. Open",
+  "41": "Dir Cont. Closed",
+  "42": "Dir Cont. Open",
+  "43": "Right Con Closed",
+  "44": "Right Cont. Open",
+  "45": "Left Cont Closed",
+  "46": "Left Cont. Open",
+  "47": "Main Cont Closed",
+  "48": "Main Cont. Open",
+  "49": "I=0 Ever",
+  "50": "Left I=0 Ever",
+  "51": "Right I=0 Ever",
+  "52": "Pump I=0 Ever",
+  "53": "Stby I High",
+  "54": "Left Stby I High",
+  "55": "Rgt Stby I High",
+  "56": "Pump Stby I High",
+  "57": "High Field Cur.",
+  "58": "No Field Cur.",
+  "59": "High Braking I",
+  "60": "Capacitor Charge",
+  "61": "High Temperature",
+  "62": "Th. Protection",
+  "63": "Thermic Level #2",
+  "64": "Pump Temperature",
+  "65": "Motor Temperat.",
+  "66": "Battery Low",
+  "67": "Battery Level #2",
+  "68": "Battery Level #1",
+  "69": "Current Sens. KO",
+  "70": "High Current",
+  "71": "Power Failure #3",
+  "72": "Power Failure #2",
+  "73": "Power Failure #1",
+  "74": "Driver Shorted",
+  "75": "Contactor Driver",
+  "76": "Coil Shorted",
+  "77": "Coil Interrupted",
+  "78": "Vacc Not Ok",
+  "79": "Incorrect Start",
+  "80": "Forw + Back",
+  "81": "Bad Steer 0-Set",
+  "82": "Encoder Error",
+  "83": "Bad Encoder Sign",
+  "84": "Steer Sensor KO",
+  "85": "Steer Hazard",
+  "86": "Pedal Wire KO",
+  "87": "Pedal Failure",
+  "88": "Traction Brushes",
+  "89": "Pump Brushes",
+  "90": "Driver 1 KO",
+  "91": "Driver 2 KO",
+  "92": "Driver 1 Sic. KO",
+  "93": "Driver 2 Sic. KO",
+  "94": "Input Error #6",
+  "95": "Input Error #5",
+  "96": "Inversion",
+  "97": "Position Handle",
+  "98": "Input Error #2",
+  "99": "Input Error #1"
+ },
  "devices": [
   {
    "id": "zapi-2uc",
@@ -19,12 +120,16 @@
     "zapi:224": {
      "name": "Waiting For Node",
      "zapi": 224,
+     "cause": "another controller on the bus has an alarm, so this one waits",
+     "check": "the other controller's alarm",
      "does": "opens the main contactor, applies the brake, stops the pump",
      "clears": "turn the key off and on"
     },
     "0xFF42": {
      "name": "Battery Low",
      "zapi": 66,
+     "cause": "the battery is below its low limit",
+     "check": "charge it; compare the controller's battery reading with a meter",
      "clears": "turn the key off and on"
     },
     "0xFFA1": {
@@ -95,41 +200,57 @@
     "0x6010": {
      "name": "Watchdog",
      "zapi": 8,
+     "cause": "a processor's watchdog stopped",
+     "check": "key off and on; the controller if it comes back",
      "does": "opens the main contactor, applies the brake, stops the valves",
      "clears": "turn the key off and on"
     },
     "0xFFF8": {
      "name": "Evp Driver Open",
      "zapi": 240,
+     "cause": "the proportional valve's driver can't switch the coil: inside the controller",
+     "check": "replace the controller",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0x5002": {
      "name": "Evp Coil Open",
      "zapi": 214,
+     "cause": "no coil found on the proportional valve output",
+     "check": "valve coil and wiring",
      "does": "stops the valves"
     },
     "0x5003": {
      "name": "Evp Driv. Short.",
      "zapi": 215,
+     "cause": "the proportional valve output is shorted",
+     "check": "a short from the coil's negative to battery negative",
      "does": "opens the main contactor, applies the brake"
     },
     "0xFFD3": {
      "name": "Stall Rotor",
      "zapi": 211,
+     "cause": "the motor doesn't turn, or the encoder says so",
+     "check": "encoder and wiring; a locked motor or brake",
      "does": "stops the pump"
     },
     "0xFFEF": {
      "name": "Controller mismatch",
      "zapi": 239,
+     "cause": "the software doesn't belong to this hardware",
+     "check": "load the right software",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x3610": {
      "name": "Eeprom KO",
-     "zapi": 208
+     "zapi": 208,
+     "cause": "the settings memory failed: it runs on defaults",
+     "check": "clear the EEPROM from the console; the controller if it comes back"
     },
     "0xFFDE": {
      "name": "Seat Mismatch",
      "zapi": 222,
+     "cause": "traction and pump see a different seat / tiller switch",
+     "check": "the switch's wiring to both controllers",
      "does": "applies the brake, stops the pump, keeps the main contactor open",
      "clears": "let go of the traction or pump request"
     },
@@ -142,16 +263,22 @@
     "0xFF11": {
      "name": "Logic Failure #3",
      "zapi": 17,
+     "cause": "overcurrent seen with the power bridge off: inside the controller",
+     "check": "replace the controller",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0xFF12": {
      "name": "Logic Failure #2",
      "zapi": 18,
+     "cause": "its motor voltage reading circuit failed: inside the controller",
+     "check": "replace the controller",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x5114": {
      "name": "Logic Failure #1",
      "zapi": 19,
+     "cause": "the key input dropped too low",
+     "check": "key switch, its fuse and wiring; a load pulling the key line down; battery condition",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x5101": {
@@ -168,15 +295,21 @@
     "0xFFF9": {
      "name": "Drv. Shor. Ev",
      "zapi": 234,
+     "cause": "a valve driver is shorted",
+     "check": "a short from the coil's negative to battery negative, then the controller",
      "does": "stops the valves"
     },
     "0xFFF2": {
      "name": "Open Coil Ev.",
-     "zapi": 242
+     "zapi": 242,
+     "cause": "no coil found on a valve output",
+     "check": "valve coils and wiring"
     },
     "0xFFE6": {
      "name": "Lc Coil Open",
      "zapi": 230,
+     "cause": "no main contactor coil found",
+     "check": "contactor coil and wiring",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFF5": {
@@ -186,32 +319,43 @@
     },
     "0xFFDB": {
      "name": "Pev Not Ok",
-     "zapi": 217
+     "zapi": 217,
+     "cause": "the valves' common positive is missing",
+     "check": "its supply after the main contactor, and the PEB setting"
     },
     "0x3121": {
      "name": "Init Vmn Low",
      "zapi": 207,
+     "cause": "a motor phase is too low before the bridge is driven",
+     "check": "motor cables, impedance from U, V and W to battery negative, leakage to the frame, then the controller",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x3120": {
      "name": "Vmn Low",
      "zapi": 30,
+     "cause": "a motor phase stays too low when the bridge is tested",
+     "check": "if the main contactor never closes: motor windings for continuity, motor power cables, then the controller. If it happens running: motor connections and the main contactor's contacts",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x3111": {
      "name": "Init Vmn High",
      "zapi": 206,
+     "cause": "a motor phase is too high before the bridge is driven",
+     "check": "motor cables, impedance from U, V and W to battery negative, leakage to the frame, then the controller",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x3110": {
      "name": "Vmn High",
      "zapi": 31,
-     "does": "applies the brake, stops the valves, keeps the main contactor open",
-     "cause": "in the start-up test a motor phase stays too high: motor windings, then motor cables, then the controller"
+     "cause": "a motor phase stays too high when the low side of the bridge pulls it down",
+     "check": "if the main contactor never closes: motor windings for continuity, motor power cables, then the controller. If it happens running: motor connections and the main contactor's contacts",
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFE3": {
      "name": "Hw Fault",
      "zapi": 227,
+     "cause": "a power bridge or contactor enable circuit failed its test: inside the controller",
+     "check": "replace the controller",
      "does": "applies the brake, stops the pump, keeps the main contactor open",
      "clears": "turn the key off and on"
     },
@@ -224,6 +368,8 @@
     "0xFFD5": {
      "name": "Positive Lc Open",
      "zapi": 213,
+     "cause": "the main contactor coil's positive isn't as expected",
+     "check": "coil connection and the CONF. POSITIVE LC setting",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFFD": {
@@ -234,12 +380,16 @@
     "0x5442": {
      "name": "Contactor Closed",
      "zapi": 37,
+     "cause": "the main contactor looks stuck closed",
+     "check": "the contactor's power contacts; replace it if they're welded",
      "does": "applies the brake, stops the pump, keeps the main contactor open",
      "clears": "let go of the traction or pump request"
     },
     "0x5441": {
      "name": "Contactor Open",
      "zapi": 38,
+     "cause": "the main contactor is driven but doesn't seem to close",
+     "check": "the contactor and its power contacts",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0xFFD4": {
@@ -249,11 +399,15 @@
     },
     "0x3222": {
      "name": "Eb. Driv.Shrt.",
-     "zapi": 254
+     "zapi": 254,
+     "cause": "the parking brake output is shorted",
+     "check": "a short from the coil's negative to battery negative"
     },
     "0x3100": {
      "name": "Wrong Set Bat.",
      "zapi": 251,
+     "cause": "the battery voltage doesn't match the battery setting",
+     "check": "the battery and the SET BATTERY setting",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x3101": {
@@ -263,11 +417,15 @@
     },
     "0x3224": {
      "name": "Eb. Driv.Open",
-     "zapi": 246
+     "zapi": 246,
+     "cause": "the brake's driver can't switch the coil: inside the controller",
+     "check": "replace the controller"
     },
     "0xFFD8": {
      "name": "Eb. Coil Open",
-     "zapi": 216
+     "zapi": 216,
+     "cause": "no coil found on the parking brake output",
+     "check": "brake coil and wiring"
     },
     "0xFF9B": {
      "name": "Wait Motor Still",
@@ -276,11 +434,15 @@
     },
     "0xFFDD": {
      "name": "Handbrake",
-     "zapi": 221
+     "zapi": 221,
+     "cause": "the handbrake is on",
+     "check": "handbrake, its switch and wiring"
     },
     "0xFFC4": {
      "name": "Mot.Phase Sh.",
      "zapi": 196,
+     "cause": "two motor phases are shorted together",
+     "check": "motor and controller terminals, power cables, then the motor",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFF3": {
@@ -292,18 +454,24 @@
     "0xFFBB": {
      "name": "Lift + Lower",
      "zapi": 187,
+     "cause": "lift and lower are both on",
+     "check": "lift / lower switches and wiring",
      "does": "stops the pump",
      "clears": "let go of the traction or pump request"
     },
     "0x2311": {
      "name": "Stby I High",
      "zapi": 53,
+     "cause": "motor current isn't zero at rest: the current sensor circuit",
+     "check": "replace the controller",
      "does": "applies the brake, stops the pump, keeps the main contactor open",
      "clears": "let go of the traction or pump request"
     },
     "0xFFB4": {
      "name": "Overload",
      "zapi": 180,
+     "cause": "motor current went over the hardware limit",
+     "check": "motor and cables for a short; motor settings",
      "does": "applies the brake, stops the pump, keeps the main contactor open",
      "clears": "let go of the traction or pump request"
     },
@@ -315,17 +483,22 @@
     "0x3130": {
      "name": "Capacitor Charge",
      "zapi": 60,
-     "does": "applies the brake, stops the valves, keeps the main contactor open",
-     "cause": "the capacitors don't charge at key-on: a load across them, the charging resistor, or the controller"
+     "cause": "the capacitors don't charge at key-on",
+     "check": "a load across them (lamps, DC/DC converter), the charging path, then the controller",
+     "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0x4211": {
      "name": "Thermic Sens. KO",
      "zapi": 250,
+     "cause": "the controller's own temperature sensor is out of range",
+     "check": "replace the controller",
      "does": "cuts speed"
     },
     "0x4210": {
      "name": "Th. Protection",
-     "zapi": 62
+     "zapi": 62,
+     "cause": "the controller is over 85 °C and cuts its current back",
+     "check": "heat sink, fan and airflow; the sensor if it's cold"
     },
     "0xFFCC": {
      "name": "Brake Run Out",
@@ -335,27 +508,36 @@
     "0x4110": {
      "name": "Motor Temperat.",
      "zapi": 65,
+     "cause": "the motor temperature sensor is open or too hot",
+     "check": "sensor resistance and wiring, motor cooling",
      "does": "cuts speed"
     },
     "0xFFB2": {
      "name": "Motor Temp. Stop",
      "zapi": 178,
+     "cause": "the motor is over its stop temperature",
+     "check": "motor sensor and cooling",
      "does": "applies the brake, stops the valves"
     },
     "0x8130": {
      "name": "No Can Msg.",
      "zapi": 248,
-     "does": "opens the main contactor, applies the brake, stops the valves",
-     "cause": "messages it needs from another controller stopped: CAN wiring, or that controller is off"
+     "cause": "messages it needs from another controller stopped",
+     "check": "CAN wiring and connectors, and that the other controller is on",
+     "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0x4311": {
      "name": "Sens Mot Temp KO",
      "zapi": 218,
+     "cause": "the motor temperature sensor is out of range",
+     "check": "sensor resistance and wiring",
      "does": "cuts speed"
     },
     "0xFFCD": {
      "name": "Eps Relay Open",
-     "zapi": 205
+     "zapi": 205,
+     "cause": "steering says its safety contacts are open",
+     "check": "the steering controller's own alarm"
     },
     "0xFFD2": {
      "name": "Wrong Ram Mem.",
@@ -366,36 +548,50 @@
     "0x3211": {
      "name": "Driver Shorted",
      "zapi": 74,
+     "cause": "the main contactor's driver is shorted",
+     "check": "a short from the contactor coil's negative to battery negative, then the controller",
      "does": "applies the brake, stops the valves"
     },
     "0x3221": {
      "name": "Contactor Driver",
      "zapi": 75,
+     "cause": "the main contactor's driver can't switch the coil: inside the controller",
+     "check": "replace the controller",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0x2250": {
      "name": "Coil Shor. Mc",
      "zapi": 223,
+     "cause": "the main contactor coil draws too much",
+     "check": "contactor coil and wiring for a short",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0xFFB1": {
      "name": "Coil Shor. Eb.",
      "zapi": 177,
+     "cause": "the parking brake coil draws too much",
+     "check": "brake coil and wiring for a short",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0xFFCA": {
      "name": "Vdc Link overvoltage",
      "zapi": 202,
+     "cause": "the capacitor voltage is too high",
+     "check": "battery and main contactor connections, above all when braking",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFF4E": {
      "name": "Vacc Not Ok",
      "zapi": 78,
+     "cause": "the accelerator isn't at its rest voltage",
+     "check": "accelerator and its calibration",
      "clears": "let go of the traction or pump request"
     },
     "0xFF4F": {
      "name": "Incorrect Start",
      "zapi": 79,
+     "cause": "a travel request or the presence switch was on at key-on",
+     "check": "release the controls, then the switches and their wiring",
      "clears": "let go of the traction or pump request"
     },
     "0xFFBD": {
@@ -406,6 +602,8 @@
     "0xFF50": {
      "name": "Forw + Back",
      "zapi": 80,
+     "cause": "forward and reverse are both on",
+     "check": "direction switches and wiring",
      "does": "stops traction",
      "clears": "let go of the traction or pump request"
     },
@@ -417,6 +615,8 @@
     "0xFF52": {
      "name": "Encoder Error",
      "zapi": 82,
+     "cause": "the encoder signal jumps while the motor turns",
+     "check": "encoder, its wiring and crimps, and that it isn't slipping; noise from the motor cables",
      "does": "opens the main contactor, applies the brake, stops the valves"
     },
     "0xFF51": {
@@ -432,12 +632,16 @@
     "0xFFE9": {
      "name": "Powermos Shorted",
      "zapi": 233,
+     "cause": "the capacitor voltage collapses when a power transistor turns on",
+     "check": "motor phase connections, leakage to the frame, then the controller",
      "does": "opens the main contactor, applies the brake, stops the pump",
      "clears": "turn the key off and on"
     },
     "0xFFC5": {
      "name": "Wrong Slave Ver.",
      "zapi": 197,
+     "cause": "the two processors have different software",
+     "check": "load matching software",
      "does": "opens the main contactor, applies the brake, stops the valves",
      "clears": "turn the key off and on"
     },
@@ -458,12 +662,16 @@
     "0xFFFA": {
      "name": "Analog Input",
      "zapi": 237,
+     "cause": "an analog input reading is frozen",
+     "check": "replace the controller",
      "does": "opens the main contactor, applies the brake, stops the pump",
      "clears": "turn the key off and on"
     },
     "0xFFC6": {
      "name": "M/S Par Chk Mism",
      "zapi": 198,
+     "cause": "the two processors hold different settings",
+     "check": "save the parameters again",
      "does": "applies the brake, stops the valves",
      "clears": "turn the key off and on"
     },
@@ -476,6 +684,8 @@
     "0x3611": {
      "name": "Param Restore",
      "zapi": 209,
+     "cause": "the settings were put back to default",
+     "check": "nothing if somebody cleared them; else the controller",
      "does": "opens the main contactor, applies the brake, stops the pump",
      "clears": "turn the key off and on"
     },
@@ -498,6 +708,8 @@
     "0x50F2": {
      "name": "Evp2 Coil Open",
      "zapi": 182,
+     "cause": "no coil found on the second proportional valve output",
+     "check": "valve coil and wiring",
      "does": "stops the valves"
     },
     "0x50F3": {
@@ -508,6 +720,8 @@
     "0xFFF1": {
      "name": "Coil Shor. Evaux",
      "zapi": 241,
+     "cause": "a valve coil draws too much",
+     "check": "valve coils and wiring for a short",
      "does": "stops the valves"
     },
     "0x5001": {
@@ -517,16 +731,22 @@
     "0xFF1C": {
      "name": "Pump Vmn Low",
      "zapi": 28,
+     "cause": "the DC pump output is lower than asked",
+     "check": "pump motor and cable connections, then the controller",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFF1D": {
      "name": "Pump Vmn High",
      "zapi": 29,
+     "cause": "the DC pump output is higher than asked",
+     "check": "pump motor connections, leakage to the frame, then the controller",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFBE": {
      "name": "Pump Vmn Not Ok",
      "zapi": 190,
+     "cause": "the DC pump output isn't steady at key-on",
+     "check": "that the pump motor is still; its connections",
      "does": "applies the brake, stops the valves, keeps the main contactor open"
     },
     "0xFFBC": {
@@ -542,6 +762,8 @@
     "0xFFB9": {
      "name": "Tiller Error",
      "zapi": 185,
+     "cause": "the presence input and the CAN message disagree",
+     "check": "tiller / seat switch and wiring",
      "does": "applies the brake, stops traction"
     },
     "0x3302": {
@@ -553,6 +775,8 @@
     "0x3223": {
      "name": "Pos. Eb. Shorted",
      "zapi": 195,
+     "cause": "the brake output's positive is on when it should be off",
+     "check": "a short to battery positive; the POSITIVE E.B. setting",
      "does": "applies the brake, stops the valves, keeps the main contactor open",
      "clears": "let go of the traction or pump request"
     },
@@ -576,6 +800,8 @@
     "0xFFF0": {
      "name": "Out Mismatch Pu",
      "zapi": 240,
+     "cause": "the proportional valve's driver can't switch the coil: inside the controller",
+     "check": "replace the controller",
      "does": "opens the main contactor, applies the brake, stops the pump",
      "clears": "turn the key off and on"
     },
@@ -599,6 +825,8 @@
     "0xFF56": {
      "name": "Pedal Wire KO",
      "zapi": 86,
+     "cause": "the accelerator's wiring is broken",
+     "check": "accelerator supply, ground and signal wires",
      "does": "stops traction",
      "clears": "let go of the traction or pump request"
     }
@@ -991,17 +1219,16 @@
   },
   {
    "id": "zapi-eps",
-   "name": "Zapi EPS",
+   "name": "Zapi EPS-AC0",
    "role": "steering",
-   "like": "zapi-eps-acw",
    "match": {
     "hardware": [
      "EPS"
     ]
    },
-   "unconfirmed": [
-    "that it uses the EPS-ACW's alarm numbers: the one we've seen refuses its history"
-   ],
+   "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
+   "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
+   "history": "zapi",
    "sends": {
     "2": [
      {
@@ -1013,13 +1240,299 @@
       "guess": true
      }
     ]
+   },
+   "unconfirmed": [
+    "its alarm list is the EPS-AC0 manual's; the one we've seen refuses to have its history read"
+   ],
+   "faults": {
+    "0xFF06": {
+     "name": "Serial Err #1",
+     "zapi": 6,
+     "cause": "the two processors lost their internal link",
+     "check": "replace the controller"
+    },
+    "0xFF0D": {
+     "name": "Eeprom KO",
+     "zapi": 13,
+     "cause": "the settings memory failed",
+     "check": "replace the controller"
+    },
+    "0xFF10": {
+     "name": "Logic Failure #4",
+     "zapi": 16,
+     "cause": "a phase voltage reading drifts at rest",
+     "check": "replace the controller"
+    },
+    "0xFF11": {
+     "name": "Logic Failure #3",
+     "zapi": 17,
+     "cause": "a phase voltage reading drifts at rest",
+     "check": "replace the controller"
+    },
+    "0xFF12": {
+     "name": "Logic Failure #2",
+     "zapi": 18,
+     "cause": "the motor voltage isn't what was asked (W-V)",
+     "check": "replace the controller"
+    },
+    "0xFF13": {
+     "name": "Logic Failure #1",
+     "zapi": 19,
+     "cause": "the motor voltage isn't what was asked (W-U)",
+     "check": "replace the controller"
+    },
+    "0xFF20": {
+     "name": "Vmn Not Ok",
+     "zapi": 32,
+     "cause": "a motor voltage reading is out of range at key-on",
+     "check": "replace the controller"
+    },
+    "0xFF30": {
+     "name": "Main Cont. Open",
+     "zapi": 48,
+     "cause": "traction hasn't said its main contactor is closed",
+     "check": "why the traction controller keeps it open: not a steering fault"
+    },
+    "0xFF35": {
+     "name": "Stby I High",
+     "zapi": 53,
+     "cause": "a motor current reading isn't zero at rest",
+     "check": "replace the controller"
+    },
+    "0xFF3D": {
+     "name": "High Temperature",
+     "zapi": 61,
+     "cause": "the controller is over 75 °C",
+     "check": "its cooling"
+    },
+    "0xFF41": {
+     "name": "Motor Temperat.",
+     "zapi": 65,
+     "cause": "the steer motor is over 150 °C, or its sensor is wrong",
+     "check": "sensor, then motor cooling"
+    },
+    "0xFF46": {
+     "name": "High Current",
+     "zapi": 70,
+     "cause": "the hardware current limit keeps acting",
+     "check": "that the motor suits the controller, then the controller"
+    },
+    "0xFF47": {
+     "name": "Power Failure #3",
+     "zapi": 71,
+     "cause": "no current in motor phase V",
+     "check": "power fuse, battery positive, phase V cable, then the controller"
+    },
+    "0xFF48": {
+     "name": "Power Failure #2",
+     "zapi": 72,
+     "cause": "no current in motor phase U",
+     "check": "power fuse, battery positive, phase U cable, then the controller"
+    },
+    "0xFF49": {
+     "name": "Power Failure #1",
+     "zapi": 73,
+     "cause": "no current in motor phase W",
+     "check": "power fuse, battery positive, phase W cable, then the controller"
+    },
+    "0xFF53": {
+     "name": "Bad Encoder Sign",
+     "zapi": 83,
+     "cause": "the encoder counts the wrong way",
+     "check": "swap its two channels"
+    },
+    "0xFF54": {
+     "name": "Steer Sensor KO",
+     "zapi": 84,
+     "cause": "the steering command jumped",
+     "check": "the command potentiometer"
+    },
+    "0xFF55": {
+     "name": "Steer Hazard",
+     "zapi": 85,
+     "cause": "the steered wheel is at its limit: a warning"
+    },
+    "0xFF63": {
+     "name": "Input Error #1",
+     "zapi": 99,
+     "cause": "a safety contact sees voltage before it closes",
+     "check": "its wiring"
+    },
+    "0xFFD4": {
+     "name": "Micro Slave #8",
+     "zapi": 212,
+     "cause": "the two processors count the encoder differently",
+     "check": "replace the controller"
+    },
+    "0xFFDA": {
+     "name": "Clock Pal Not Ok",
+     "zapi": 218,
+     "cause": "the reset signal between the processors is wrong",
+     "check": "replace the controller"
+    },
+    "0xFFDB": {
+     "name": "Stepper Motor Mism",
+     "zapi": 219,
+     "cause": "the steering command sensor's two lines don't match",
+     "check": "replace the controller"
+    },
+    "0xFFDC": {
+     "name": "Motor Locked",
+     "zapi": 220,
+     "cause": "the steer motor pulls full current for over a second",
+     "check": "what locks the steering mechanically"
+    },
+    "0xFFDD": {
+     "name": "Micro Slave #4",
+     "zapi": 221,
+     "cause": "the motor is driven the wrong way round, says the second processor",
+     "check": "replace the controller"
+    },
+    "0xFFDE": {
+     "name": "Fb Pot Locked",
+     "zapi": 222,
+     "cause": "the wheel position doesn't change when steered",
+     "check": "a loose or blocked position sensor, a locked wheel"
+    },
+    "0xFFDF": {
+     "name": "Jerking Fb Pot",
+     "zapi": 223,
+     "cause": "the wheel position jumped",
+     "check": "the feedback potentiometer"
+    },
+    "0xFFE1": {
+     "name": "Current Gain",
+     "zapi": 225,
+     "cause": "its current limit was never calibrated",
+     "check": "needs Zapi's calibration"
+    },
+    "0xFFE2": {
+     "name": "No Sync",
+     "zapi": 226,
+     "cause": "the first processor stopped running its program",
+     "check": "replace the controller"
+    },
+    "0xFFE3": {
+     "name": "Slave Com. Error",
+     "zapi": 227,
+     "cause": "the two processors lost their internal link",
+     "check": "replace the controller"
+    },
+    "0xFFE4": {
+     "name": "Position Error",
+     "zapi": 228,
+     "cause": "the wheel position sensors disagree",
+     "check": "potentiometer or toggle switches, encoder slipping"
+    },
+    "0xFFED": {
+     "name": "Waiting Data",
+     "zapi": 237,
+     "cause": "it's waiting for settings from the traction controller",
+     "check": "the traction controller and CAN wiring"
+    },
+    "0xFFEE": {
+     "name": "EPS Not Aligned",
+     "zapi": 238,
+     "cause": "it couldn't find straight ahead within 6 s",
+     "check": "the straight-ahead sensor, the wheel moving freely"
+    },
+    "0xFFEF": {
+     "name": "Waiting For Trac",
+     "zapi": 239,
+     "cause": "it's waiting for traction's go-ahead",
+     "check": "the traction controller's own alarm, CAN wiring"
+    },
+    "0xFFF1": {
+     "name": "Encoder Error",
+     "zapi": 241,
+     "cause": "the motor doesn't follow the frequency asked",
+     "check": "encoder and its wiring"
+    },
+    "0xFFF2": {
+     "name": "Q Line Sensor KO",
+     "zapi": 242,
+     "cause": "the steering command sensor's Q line isn't right",
+     "check": "its wiring (about 30 ohm to battery negative)"
+    },
+    "0xFFF3": {
+     "name": "D Line Sensor KO",
+     "zapi": 243,
+     "cause": "the steering command sensor's D line isn't right",
+     "check": "its wiring (about 30 ohm to battery negative)"
+    },
+    "0xFFF4": {
+     "name": "Gain Eeprom KO",
+     "zapi": 244,
+     "cause": "its calibration is corrupted",
+     "check": "needs Zapi's calibration"
+    },
+    "0xFFF5": {
+     "name": "Data Acquisition",
+     "zapi": 245,
+     "cause": "it's measuring the motor",
+     "check": "turn the key off and on"
+    },
+    "0xFFF6": {
+     "name": "Micro Slave KO",
+     "zapi": 246,
+     "cause": "the two processors see the steering turn different ways",
+     "check": "replace the controller"
+    },
+    "0xFFF7": {
+     "name": "Can Bus KO",
+     "zapi": 247,
+     "cause": "no messages from the traction controller for about a second",
+     "check": "CAN wiring, and that the traction controller is on"
+    },
+    "0xFFF8": {
+     "name": "S.P Out Of Range",
+     "zapi": 248,
+     "cause": "the steering command potentiometer is out of range",
+     "check": "its wiring"
+    },
+    "0xFFF9": {
+     "name": "F.B Out Of Range",
+     "zapi": 249,
+     "cause": "the wheel position potentiometer is out of range",
+     "check": "its wiring"
+    },
+    "0xFFFA": {
+     "name": "Micro Slave",
+     "zapi": 250,
+     "cause": "the second processor stopped updating",
+     "check": "replace the controller"
+    },
+    "0xFFFB": {
+     "name": "Km Open",
+     "zapi": 251,
+     "cause": "its first safety contact is open when it shouldn't be",
+     "check": "replace the controller"
+    },
+    "0xFFFC": {
+     "name": "Ks Open",
+     "zapi": 252,
+     "cause": "its second safety contact is open when it shouldn't be",
+     "check": "replace the controller"
+    },
+    "0xFFFD": {
+     "name": "Km Closed",
+     "zapi": 253,
+     "cause": "its first safety contact was closed before key-on",
+     "check": "harness, then the controller"
+    },
+    "0xFFFE": {
+     "name": "Ks Closed",
+     "zapi": 254,
+     "cause": "its second safety contact was closed before key-on",
+     "check": "harness, then the controller"
+    }
    }
   },
   {
    "id": "zapi-eps-second",
-   "name": "Zapi EPS, second processor",
+   "name": "Zapi EPS-AC0, second processor",
    "role": "steering",
-   "like": "zapi-eps-acw",
+   "like": "zapi-eps",
    "match": {
     "hardware": [
      "EPSS"
@@ -1027,7 +1540,7 @@
    },
    "needs": "EPS",
    "unconfirmed": [
-    "that it uses the EPS-ACW's alarm numbers: the one we've seen refuses its history"
+    "its alarm list is the EPS-AC0 manual's; the one we've seen refuses to have its history read"
    ]
   },
   {
