@@ -101,6 +101,13 @@ class MachineSimulator:
             Dtc(520205, 11, 5),         # manufacturer-specific
         ]
         self.active_engine = [Dtc(3719, 16, 3)]   # DPF soot load moderately high
+        # DPF: regenerates when CM1's force switch is pressed and nothing inhibits it (a cold
+        # engine, the accelerator off idle); CM1's inhibit switch stops it.
+        self.soot = 82.0
+        self.regen_forced = 0           # SPN 4175 while regenerating: 1 = by a switch
+        self.warm_c = 60.0              # coolant temp the engine counts as warmed up
+        self.idle_rpm = 1100.0          # above this the accelerator counts as off idle
+        self.cm1_seen: list[tuple[int, bytes]] = []
         self.controller_stored = [Dtc(522001, 5, 1)]
 
         self.engine = SimEcu(self.ENGINE_SA, J1939Name.build(
@@ -194,7 +201,37 @@ class MachineSimulator:
             return self._pack(0xFEF2, {"Fuel rate": 1.8 + max(0, self._rpm - 850) * 0.009})
 
         def at1s():
-            return self._pack(0xFD7B, {"DPF soot load": 82, "DPF ash load": 14})
+            return self._pack(0xFD7B, {"DPF soot load": self.soot, "DPF ash load": 14,
+                                       "Time since last DPF regeneration": 0 if self.regen_forced else 31.5})
+
+        def dpfc1():
+            regen = bool(self.regen_forced)
+            if regen:
+                self.soot = max(8.0, self.soot - 0.5)            # one broadcast a second
+                if self.soot <= 8.0:
+                    self.regen_forced = 0
+            cold, accel = self._dpf_inhibits()
+            need = 2 if self.soot >= 80 else 1 if self.soot >= 60 else 0
+            return self._pack(0xFD7C, {
+                "DPF lamp": 1 if need >= 2 else 0, "DPF passive regeneration": 0,
+                "DPF active regeneration": 1 if regen else 2 if need else 0, "DPF status": need,
+                "DPF regeneration inhibited": int((cold or accel) and not regen),
+                "DPF regen inhibited: inhibit switch": 0, "DPF regen inhibited: clutch disengaged": 0,
+                "DPF regen inhibited: service brake": 0, "DPF regen inhibited: PTO active": 0,
+                "DPF regen inhibited: accelerator pressed": int(accel and not regen),
+                "DPF regen inhibited: out of neutral": 0, "DPF regen inhibited: moving too fast": 0,
+                "DPF regen inhibited: parking brake off": 0, "DPF regen inhibited: exhaust too cool": 0,
+                "DPF regen inhibited: system fault": 0, "DPF regen inhibited: system timeout": 0,
+                "DPF regen inhibited: temporary lockout": 0, "DPF regen inhibited: permanent lockout": 0,
+                "DPF regen inhibited: engine not warmed up": int(cold and not regen),
+                "DPF regen inhibited: moving too slowly": 0, "DPF automatic regeneration": 1,
+                "High exhaust temperature lamp": 1 if regen else 0,
+                "DPF forced regeneration": self.regen_forced})
+
+        def at1og():
+            hot = 330 if self.regen_forced else 0
+            return self._pack(0xFDB4, {"Exhaust temp 1 (before DOC)": 210 + self._rpm * 0.08 + hot * 0.6,
+                                       "DPF inlet temp": 200 + self._rpm * 0.08 + hot})
 
         def dd():
             return self._pack(0xFEFC, {"Fuel level": 61.6})
@@ -215,6 +252,8 @@ class MachineSimulator:
         e.every(0xFEF5, 1.0, amb)
         e.every(0xFEF2, 0.1, lfe)
         e.every(0xFD7B, 1.0, at1s)
+        e.every(0xFD7C, 1.0, dpfc1)
+        e.every(0xFDB4, 1.0, at1og)
         e.every(0xFEFC, 1.0, dd)
         e.every(0xFE56, 1.0, def_tank)
         e.every(DM1, 1.0, dm1)
@@ -234,6 +273,22 @@ class MachineSimulator:
                   + fields.encode(m.hours() * 60 * 1650, 4, 1000))
         e.respond(PGN_FUEL_CONSUMPTION, lambda: fields.encode(41.5, 4, 0.5)
                   + fields.encode(m.fuel_total0 + m.elapsed() * 0.001, 4, 0.5))
+
+    def _dpf_inhibits(self) -> tuple[bool, bool]:
+        """(engine not warmed up, accelerator off idle)."""
+        return self.model.coolant() < self.warm_c, self._rpm > self.idle_rpm
+
+    def _on_cm1(self, sa: int, data: bytes):
+        """CM1 from anyone: the regeneration inhibit switch stops one, the force switch starts one
+        if nothing inhibits it."""
+        if len(data) < 6:
+            return
+        self.cm1_seen.append((sa, bytes(data)))
+        inhibit, force = data[5] & 3, (data[5] >> 2) & 3
+        if inhibit == 1:
+            self.regen_forced = 0
+        elif force == 1 and not self.regen_forced and not any(self._dpf_inhibits()):
+            self.regen_forced = 1
 
     def _dm4(self) -> bytes:
         dtc = Dtc(100, 18, self.oil_low_count)
@@ -323,6 +378,8 @@ class MachineSimulator:
                 for ecu in self.ecus:
                     if jid.da in (GLOBAL_SA, ecu.sa):
                         ecu.on_request(pgn, jid.sa, directed=jid.da != GLOBAL_SA)
+            elif jid.pgn == 0xE000 and jid.da in (GLOBAL_SA, self.ENGINE_SA):      # CM1
+                self._on_cm1(jid.sa, fr.data)
             elif jid.pgn == PGN_TPCM:
                 for ecu in self.ecus:
                     if jid.da == ecu.sa:

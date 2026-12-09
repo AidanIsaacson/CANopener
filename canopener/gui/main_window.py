@@ -358,6 +358,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._j1939_actions = list(self._preset_actions.values())
         d.addSeparator()
         self._pgn_action = self._action(d, "Request a PGN...", lambda: RequestDialog(self.ctx, self).exec())
+        self._dpf_action = self._action(d, "DPF and regeneration...", self._open_dpf)
         self._action(d, "Read a module (UDS)...", self._open_uds)
         self._action(d, "Transmit a frame...", self._open_transmit)
         v = m.addMenu("&View")
@@ -747,6 +748,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for preset, a in self._preset_actions.items():
             a.setEnabled(not obd and (j1939 or preset != "emissions"))
         self._pgn_action.setEnabled(j1939)
+        self._dpf_action.setEnabled(j1939)
         self.lamps.setVisible(j1939)
         if protocol != self._protocol or not self.tabs.isTabVisible(self.tabs.currentIndex()):
             self.tabs.setCurrentWidget(self.obd if obd else self.codes)     # the new protocol's main screen
@@ -1406,6 +1408,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 "OBD-II and UDS requests (Diagnostics → Read a module works through it).")
             return
         TransmitDialog(self.ctx, self.transmitter, self).exec()
+
+    def _open_dpf(self):
+        from .dpf_dialog import DpfDialog
+        if getattr(self, "_dpf_dialog", None) is None:
+            self._dpf_dialog = DpfDialog(self.ctx, self)
+        self._dpf_dialog.show()
+        self._dpf_dialog.raise_()
 
     def _open_uds(self):
         from .uds_dialog import UdsDialog

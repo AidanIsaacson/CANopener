@@ -74,6 +74,25 @@ it. No hunting through a list of fifty values for the right ones.
 ![Live Data after Show in Live Data: the fuel trims and air flow for that code, ticked and charting](images/code-to-live-data.png)
 *...press **Show in Live Data**, and its sensors are already ticked and charting.*
 
+## Why won't it regenerate?
+
+Press the regen switch, nothing happens, and the dash doesn't say why. **Diagnostics → DPF and
+regeneration** (handheld: **Codes > More... > DPF and regeneration**) shows what the engine says
+about its diesel particulate filter, in words, kept up to date: the soot and ash load, how badly
+it needs cleaning, whether it's regenerating, and, the useful part, **why it won't**. *"Inhibited
+because the engine isn't warmed up and the accelerator isn't at idle."* Every engine refuses a
+regeneration while one of those is set, even from its maker's service tool, so this tells you what
+to change before you blame the switch. Reading it sends nothing.
+
+**Start regen...** asks for one the standard J1939 way (the regeneration switch message, CM1), as a
+dash switch would, after a warning about the heat (default No). Then it watches and tells you what
+happened: it started, it's inhibited and why, or the engine didn't take it. Not every engine takes
+a forced regeneration from a scan tool: some only listen to their own dash or controller (and
+CANopener says when another module already sends that message), some only to their maker's
+service tool. **Stop regen...** sends the inhibit switch. Everything sent and the engine's answer
+stays in a history on screen, and in the log if one is recording. Command line:
+`canopener-cli dpf`, `--regen`, `--stop`.
+
 ## Data logs built for the fault that only happens sometimes
 
 Customer states: *"It runs about ten minutes, shuts down, then you have to wait 30 seconds and

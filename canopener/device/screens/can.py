@@ -126,7 +126,7 @@ class CodesPage(Screen):
                     _log_key(ctx)]
         return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
                 SoftKey("Active", lambda: ctx.read_codes("active"), enabled=can),
-                SoftKey("Stored", lambda: ctx.read_codes("stored"), enabled=can),
+                SoftKey("More...", self.more, enabled=can),                   # stored, DPF
                 SoftKey("Clear...", self.clear_j1939, enabled=can), live]     # says why in listen-only
 
     def more(self):
@@ -135,6 +135,8 @@ class CodesPage(Screen):
                 self.ctx.read_codes("full")
             elif what == "clear":
                 self.clear_j1939()
+            elif what == "dpf":
+                self.app.push(DpfPage(self.app))
         def pick2(what):
             if what in ("active", "stored"):
                 self.ctx.read_codes(what)
@@ -143,7 +145,8 @@ class CodesPage(Screen):
         choose(self.app, "Codes", [("Read everything again (codes, emissions, readiness)", "full"),
                                    ("Only the codes on now (active)", "active"),
                                    ("Only the history (stored)", "stored"),
-                                   ("Clear codes...", "clear")], None, pick2)
+                                   ("Clear codes...", "clear")]
+               + ([("DPF and regeneration", "dpf")] if profiles.speaks_j1939() else []), None, pick2)
 
     def more_obd(self):
         def pick(what):
@@ -662,3 +665,45 @@ class CanScreen(Screen):
             ui.hit(r, lambda i=i: self._go(i))
         page = pygame.Rect(rect.x + rail_w + t.pad, rect.y, rect.w - rail_w - t.pad, rect.h)
         self.page.draw(ui, page)
+
+
+class DpfPage(InfoDialog):
+    """Codes > More... > DPF and regeneration: the filter's state in plain words (``core.dpf``),
+    kept up to date, the history of requests, and Start / Stop behind a confirmation."""
+
+    def __init__(self, app):
+        super().__init__(app, "DPF and regeneration", [])
+
+    def softkeys(self):
+        from ...core import dpf
+        ok = self.ctx.can_transmit and not self.ctx.busy
+        return [SoftKey("Close", lambda: self.app.pop(self)),
+                SoftKey("Start regen...", lambda: self.ask(dpf.FORCE), enabled=ok),
+                SoftKey("Stop regen...", lambda: self.ask(dpf.STOP), enabled=ok)]
+
+    def status(self):
+        from ...core import dpf, units
+        ctx = self.ctx
+        if not ctx.live:
+            return dpf.Status(), ["Not connected."]
+        st = dpf.status(ctx.session)
+        return st, st.lines(lambda v, u: units.fmt(v, u, 0, system=ctx.units))
+
+    def ask(self, action):
+        from ...core import dpf
+        ctx = self.ctx
+        if not ctx.can_transmit:
+            ctx.toast("Asking for a regeneration has to transmit: connect without listen-only")
+            return
+        st, _lines = self.status()
+        title = "Start a regeneration?" if action == dpf.FORCE else "Stop the regeneration?"
+        confirm(self.app, title, dpf.warning(action, st.cm1_senders), "Start" if action == dpf.FORCE else "Stop",
+                lambda: ctx.dpf_request(action, then=lambda r: ctx.toast(" ".join(r.lines()[1:2]) or r.lines()[0])))
+
+    def draw(self, ui, rect):
+        _st, lines = self.status()
+        if self.ctx.live and self.ctx.session.listen_only:
+            lines.append("Listen-only: Start / Stop need a connection that can transmit.")
+        history = self.ctx.dpf_history
+        self.lines = lines + (["", "History:"] + history[-30:] if history else [])
+        super().draw(ui, rect)

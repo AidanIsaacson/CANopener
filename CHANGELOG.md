@@ -5,6 +5,14 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Why won't it regenerate?** **Diagnostics → DPF and regeneration** (handheld: **Codes > More...**,
+  CLI: `canopener-cli dpf`) shows the DPF's soot and ash load, whether it's regenerating, and the
+  reasons the engine gives for refusing one (cold engine, accelerator off idle, parking brake off
+  ...), in words, kept up to date. **Start regen...** asks for one with the standard J1939
+  regeneration switch (CM1) after a warning, then says whether the engine took it, and why not;
+  **Stop regen...** sends the inhibit switch. It warns when another module already sends CM1 (the
+  engine may only listen to that one). The 17 standard DPFC1 inhibit and forced-status values are
+  in Live Data too, and the simulator regenerates when asked and nothing inhibits it.
 - **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop
   and handheld). An oil pressure code shows oil pressure, oil temperature and level, coolant
   temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration

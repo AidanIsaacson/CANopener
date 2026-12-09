@@ -160,6 +160,7 @@ class DeviceContext:
         self.car_report = None              # its CarReport once done
         self.car_steps: list = []           # its steps as they happen
         self.capture = Capture(plan=list(self.settings.get("log.plan") or []))
+        self.dpf_history: list[str] = []      # DPF requests and what the engine did (core.dpf)
         self.last_saved: str | None = None
         self.uploads = upload.UploadQueue(self.settings)     # started by the app (start_uploads)
         self.busy: str | None = None        # what a running job is doing, for a spinner
@@ -966,6 +967,30 @@ class DeviceContext:
             if then:
                 then(result.lines(), result.ok)
         return self.run_job("Clearing codes", work, done)
+
+    # --- DPF regeneration (core.dpf: standard CM1; the screen confirms first, default No) ---
+    def dpf_request(self, action: str, then=None) -> bool:
+        """Hold the CM1 regeneration force (or inhibit) switch, then watch what the engine does.
+        Each step goes in ``dpf_history`` (kept for the session); ``then(result)`` on the UI thread."""
+        from ..core import dpf
+        if not self.can_transmit:
+            self.toast("Asking for a regeneration has to transmit: connect without listen-only")
+            return False
+        session, history = self.session, self.dpf_history
+        word = "Start" if action == dpf.FORCE else "Stop"
+        history.append(f"{time.strftime('%H:%M:%S')}  {word} regeneration: asked, sending CM1")
+        dpf.mark(self.capture, f"{word} regeneration (CM1 sent)")
+
+        def work():
+            return dpf.request(session, action,
+                               on_line=lambda t: history.append(f"{time.strftime('%H:%M:%S')}  {t}"))
+
+        def done(result):
+            dpf.mark(self.capture, f"DPF: {result.outcome or 'not sent'}")
+            if then:
+                then(result)
+        return self.run_job("Asking for a regeneration" if action == dpf.FORCE else "Stopping the regeneration",
+                            work, done, expect=dpf.HOLD + 4)
 
     def clear_canopen(self, nodes: list, then=None) -> bool:
         """Clear each node's CANopen error history (``CanopenClient.clear_error_history``: 0x1003
