@@ -177,7 +177,8 @@ the capture report uses to say what a recorded scan tool asked). `obd/codebook.p
 titles (loaded on first use) and the full help (loaded only when asked).
 
 **Extended live data** (`core/obdb.py`): OBDb signalsets the user imports
-(`~/.config/canopener/obdb/`, never shipped: CC BY-SA). `pick()` chooses one for the scanned make
+(`~/.config/canopener/obdb/`; not shipped today. CC BY-SA: OBDb's files may ship unchanged and
+kept apart, never edited or merged into our data; CLAUDE.md has the rule). `pick()` chooses one for the scanned make
 (or the user's `car.extended` choice); its commands (reads only: 0x22, 0x21, 0x01, 0x09) are
 polled by `core/obd_stream.py` and decoded passively by `obdb.Decoder`, feeding
 `ObdLiveData.use_obdb` rows keyed `OBDB:<id>`.

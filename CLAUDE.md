@@ -156,8 +156,12 @@ renaming a heading means fixing its links.
     `scripts/gen_obdex.py`, don't hand-edit it; likewise the VIN makers (`scripts/gen_wmi.py`,
     NHTSA vPIC). Car module addresses live in the vehicle library, `canopener/vehicles/*.json`
     (`scripts/gen_vehicles.py` drafts them from opendbc; hand-added entries name their source and
-    stay `"sure": false` until a capture confirms them). OBDb signal sets are CC BY-SA: imported
-    by the user, never in this repo. The sim profile is explicitly marked as simulated.
+    stay `"sure": false` until a capture confirms them). OBDb signalsets are CC BY-SA 4.0: they
+    may ship, but only as OBDb's own files, unchanged, kept apart from our data with their licence
+    and credit (a separate work alongside the GPL code). Never edit them or merge them into our
+    tables (that would be an adaptation, which has to be CC BY-SA or GPLv3); what we add or correct
+    goes in files of our own, in OBDb's format, so it can also be offered upstream. The sim profile
+    is explicitly marked as simulated.
 * **License: GPL-2.0-or-later.** Anything copied in must be GPL-2.0-compatible; keep attribution
   (README "License" and the copied file's header).
 * The simulators' fault codes (J1939 `sim/machine.py`, CANopen `sim/canopen.py`, the car's modules

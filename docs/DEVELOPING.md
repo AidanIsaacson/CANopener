@@ -169,8 +169,9 @@ The car scan's built-in knowledge is data files, each with its source:
 * **`canopener/obd/data/`**: the obdex code book (`scripts/gen_obdex.py`, needs PyYAML at build
   time only) and the VIN maker table (`scripts/gen_wmi.py`, from NHTSA vPIC's download). Generated:
   rerun the script, don't hand-edit.
-* **OBDb signalsets** are never in the repo (CC BY-SA): `canopener-cli car obdb import FILE MAKE-MODEL`
-  copies one into `~/.config/canopener/obdb/`.
+* **OBDb signalsets** (CC BY-SA 4.0) aren't in the repo today: `canopener-cli car obdb import FILE MAKE-MODEL`
+  copies one into `~/.config/canopener/obdb/`. They may ship as OBDb's own files, unchanged and kept
+  apart with their licence; never edit them or merge them into our data (CLAUDE.md, "Codes and names").
 
 **Keep OEM data private.** Profiles generated from dealer-tool data, paid or licensed manuals or
 anything under NDA belong in `~/.config/canopener/profiles/` or a private plugin, never in this
