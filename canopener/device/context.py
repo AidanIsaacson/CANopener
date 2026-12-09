@@ -616,6 +616,7 @@ class DeviceContext:
         self.obd_codes = None
         self.car, self.car_report, self.car_steps = None, None, []
         self.obd_live.use_obdb(None)
+        self.obd_live.place = getattr(conn.session.backend, "module_label", None)
         self.j1939_live.clear()
         self.obd_live.clear()
         self.obd_offered, self.focus_pids, self.live_picks_first = None, [], False

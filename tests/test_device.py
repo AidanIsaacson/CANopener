@@ -480,6 +480,52 @@ def test_obd_car_codes_to_live_data(app_for):
     assert not ctx.focus_pids and "doesn't report" in ctx.current_toast()
 
 
+def test_live_grid_is_square_then_scrolls():
+    from canopener.device.ui import GridView
+    area = pygame.Rect(130, 70, 880, 455)
+    shape = {1: [1], 2: [2], 3: [2, 1], 4: [2, 2], 5: [3, 2], 7: [3, 3, 1], 9: [3, 3, 3]}
+    for n, rows in shape.items():
+        g = GridView()
+        tiles, total = g.squares(area, n, 170, 100)
+        assert total == area.h or abs(total - area.h) < 4
+        ys = sorted({r.y for r in tiles})
+        assert [sum(r.y == y for r in tiles) for y in ys] == rows
+        assert all(area.contains(r) for r in tiles)
+        assert all(max(r.right for r in tiles if r.y == y) >= area.right - 4 for y in ys)    # no hole in the last row
+        assert not any(a.colliderect(b) for i, a in enumerate(tiles) for b in tiles[i + 1:])
+    g = GridView()
+    tiles, total = g.squares(area, 20, 170, 100)            # more than 3 x 3: scrolls, the tiles stay the size of 9
+    assert total > area.h and tiles[0].size == GridView().squares(area, 9, 170, 100)[0][0].size
+    g.move(19)
+    tiles, _ = g.squares(area, 20, 170, 100)                # the focused one is brought into view
+    assert area.contains(tiles[19]) and not area.contains(tiles[0])
+    g.scroll_by(-5000)                                      # a finger goes where it likes
+    tiles, _ = g.squares(area, 20, 170, 100)
+    assert area.contains(tiles[0]) and g.focus == 19
+    tall = GridView().squares(pygame.Rect(0, 0, 480, 800), 2, 170, 100)[0]
+    assert tall[0].x == tall[1].x                           # a tall screen stacks two
+
+
+def test_big_digits_shrink_to_fit_instead_of_being_cut_off(app_for):
+    from canopener.device.screens.live import digits_px
+    app = app_for((1024, 600))
+    t = app.ui.theme
+    px = t.font_px["huge"]
+    assert digits_px(app.ui, ["72"], px, 400) == px
+    small = digits_px(app.ui, ["0.1", "0.130", "0.860"], px, 150)      # room for the widest one seen
+    assert small < px and t.font("huge", small).size("0.130")[0] <= 150 * 1.03
+
+
+def test_a_k_line_cars_values_name_the_real_module(app_for):
+    from canopener.core.connection import ELM_SIM
+    app = app_for(show_simulators=True, can__source=ELM_SIM, elm__sim_vehicle="iso9141")
+    ctx = app.ctx
+    ctx.connect()
+    assert ctx.wait_idle(15) and ctx.session.backend.noncan
+    assert ctx.obd_live.source_label(0x7E8) == "engine (0x10)"
+    ctx.disconnect()
+
+
 def test_a_car_that_lists_no_values_says_so(app_for):
     app = app_for()
     ctx = app.ctx

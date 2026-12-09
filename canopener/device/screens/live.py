@@ -23,7 +23,7 @@ from ...core import profiles, units
 from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, sections
 from ...obd import pid_name
 from .. import input as inp
-from ..ui import GridView, ListView
+from ..ui import GridView, ListView, draw_scroll_bar, scroll_bar_w
 from .base import Screen, SoftKey, empty_state
 
 TRACE_SECONDS = 60
@@ -131,6 +131,13 @@ def draw_fold_arrow(ui, r, folded: bool, color="accent"):
     pygame.draw.polygon(ui.surface, ui.color(color), pts)
 
 
+def digits_px(ui, texts, px: int, max_w: int) -> int:
+    """The biggest size up to ``px`` where the widest of ``texts`` fits: a cut-off number is worse
+    than a smaller one. Below the list's size it stops, and a long word is shortened instead."""
+    w = max(ui.theme.font("huge", px).size(x)[0] for x in texts)
+    return px if w <= max_w else max(ui.theme.font_px["big"], int(px * max_w / w))
+
+
 def draw_value_tile(ui, r, model, row, system: str, focused: bool = False, source: str = ""):
     t = ui.theme
     value, unit, lohi, bad = fmt_value(model, row, system)
@@ -144,6 +151,9 @@ def draw_value_tile(ui, r, model, row, system: str, focused: bool = False, sourc
                 align="right", valign="top", max_w=r.w - 2 * pad)
     roomy = r.h > t.touch * 4.5                         # an enlarged tile: bigger digits, a taller trace
     px = min(round(t.font_px["huge"] * 1.7), round(r.h * .3)) if roomy else min(t.font_px["huge"], round(r.h * .38))
+    # sized for the lowest and highest seen too, so the digits don't change size as the value moves
+    px = digits_px(ui, [value, *(lohi.split(" - ") if row.lo is not None and lohi else ())], px,
+                   r.w - 2 * pad - t.touch)
     vr = ui.text(value, (r.x + pad, r.y + r.h * (.33 if roomy else .48)), "huge", "bad" if bad else "text", px=px,
                  max_w=r.w - 2 * pad - t.touch)
     if unit:
@@ -372,6 +382,25 @@ class LivePage(Screen):
         return True
 
     # --- drawing ---
+    def _draw_grid(self, ui, rect, items, system):
+        """The picked values big: 2 x 2, up to 3 x 3, and scrolling past that."""
+        t = ui.theme
+        min_w, min_h = round(t.touch * 3.2), round(t.touch * 1.9)
+        tiles, total = self.grid.squares(rect, len(items), min_w, min_h)
+        if total > rect.h:                      # leave room for the scroll bar
+            tiles, total = self.grid.squares((rect.x, rect.y, rect.w - scroll_bar_w(ui) - t.pad // 2, rect.h),
+                                             len(items), min_w, min_h)
+        clip = ui.surface.get_clip()
+        ui.surface.set_clip(rect.clip(clip) if clip else rect)
+        for i, ((m, k), r) in enumerate(zip(items, tiles)):
+            if r.colliderect(rect):
+                draw_value_tile(ui, r, m, m.rows[k], system, i == self.grid.focus, m.source_label(m.rows[k].sa))
+                ui.hit(r.clip(rect), lambda i=i: self._tap_tile(i, items))
+        ui.surface.set_clip(clip)
+        if total > rect.h:
+            draw_scroll_bar(ui, rect, total, self.grid.offset)
+            ui.drag(rect, self.grid)
+
     def draw(self, ui, rect):
         self._take_obd_focus()
         self._keep()
@@ -390,10 +419,7 @@ class LivePage(Screen):
             else:
                 ids = [self._ident_of(m, k) for m, k in items]
                 self.grid.zoom = ids.index(self.saved.zoom) if self.saved.zoom in ids else None
-                tiles = self.grid.layout(rect, len(items), round(ui.theme.touch * 4), round(ui.theme.touch * 2.2), 3)
-                for i, ((m, k), r) in enumerate(zip(items, tiles)):
-                    draw_value_tile(ui, r, m, m.rows[k], system, i == self.grid.focus, m.source_label(m.rows[k].sa))
-                    ui.hit(r, lambda i=i: self._tap_tile(i, items))
+                self._draw_grid(ui, rect, items, system)
                 return
         if not self.entries:
             ctx = self.ctx

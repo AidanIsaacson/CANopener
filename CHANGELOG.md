@@ -15,6 +15,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   line (a real ISO 9141-2 van: about 190 ms a value, from 250-280). The scan says which line the car
   uses and that ABS, airbags and the like can't be asked there, shows the module's own address, and
   no longer tries CAN addresses that can't answer.
+- **The handheld's Live grid is square:** two side by side, 2 x 2, then up to 3 x 3 (it was one row
+  of tall tiles first). More than nine scroll, by dragging or with the encoder, instead of getting
+  smaller.
+- **Big values on the handheld shrink to fit their tile:** an O2 sensor's voltage was cut off to
+  "0.1…" with three tiles side by side.
 - **A module that doesn't answer the code read** is shown as not read in the car scan. It showed
   as "OK, no codes" before.
 - **Ready for an emissions test?** on the handheld (a car's **Codes > More...**): the check-engine

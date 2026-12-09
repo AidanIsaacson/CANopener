@@ -295,6 +295,7 @@ class ObdLiveData(LiveData):
         self._seq = 0
         self.obdb = None                # core.obdb.Decoder: an installed signalset's values, when one is in use
         self._obdb_sigs: dict[str, ObdbSignal] = {}
+        self.place = None               # a connection's own name for a module: response ID -> text, '' for none
 
     def clear(self):
         super().clear()
@@ -365,7 +366,9 @@ class ObdLiveData(LiveData):
         self._feed(frames)
 
     def source_label(self, ecu: int) -> str:
-        return self.sniffer.label(ecu)
+        """The module's name and CAN ID; on a car from before CAN, where the ID is only a stand-in,
+        what it really is: 'engine (0x10)' (``ElmBackend.module_label``, given as ``place``)."""
+        return (self.place(ecu) if self.place else "") or self.sniffer.label(ecu)
 
     def ids(self, row: LiveRow) -> tuple[str, str]:
         if row.sig.pid is None:         # an OBDb value: its module's answer ID

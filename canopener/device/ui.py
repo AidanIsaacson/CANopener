@@ -420,6 +420,19 @@ class UI:
 # ----------------------------------------------------------------------------
 # Lists and grids (encoder focus + touch drag scrolling)
 # ----------------------------------------------------------------------------
+def scroll_bar_w(ui) -> int:
+    return max(3, ui.theme.pad // 2)
+
+
+def draw_scroll_bar(ui, rect, total: int, offset: float):
+    """Where a scrolled area is, as a thin bar on its right. ``total``: the height of all of it."""
+    bar_h = max(ui.theme.pad * 2, rect.h * rect.h // total)
+    y = rect.y + (rect.h - bar_h) * offset / (total - rect.h)
+    w = scroll_bar_w(ui)
+    ui.fill((rect.right - w, rect.y, w, rect.h), "panel", w // 2)
+    ui.fill((rect.right - w, y, w, bar_h), "line", w // 2)
+
+
 class ListView:
     """A vertically scrolling list. The encoder / d-pad move ``focus`` (skipping rows that
     ``selectable`` refuses); a finger drags the list and taps a row."""
@@ -473,11 +486,7 @@ class ListView:
                 ui.hit(r.clip(rect), lambda i=i: self._tap(i, on_tap))
         ui.surface.set_clip(clip)
         if max_off > 0:                         # scroll position, thin bar on the right
-            bar_h = max(ui.theme.pad * 2, rect.h * rect.h // (count * row_h))
-            y = rect.y + (rect.h - bar_h) * self.offset / max_off
-            w = max(3, ui.theme.pad // 2)
-            ui.fill((rect.right - w, rect.y, w, rect.h), "panel", w // 2)
-            ui.fill((rect.right - w, y, w, bar_h), "line", w // 2)
+            draw_scroll_bar(ui, rect, count * row_h, self.offset)
         ui.drag(rect, self)
 
     def _tap(self, i, on_tap):
@@ -502,6 +511,8 @@ class GridView:
         self.zoom: int | None = None        # the enlarged tile's index
         self.clock = clock
         self._tapped: tuple[int, float] | None = None
+        self.offset = 0.0                   # how far down ``squares`` is scrolled
+        self._follow = True                 # keep the focused tile in view (off while dragging)
 
     def tap(self, i: int) -> bool:
         """A tap on tile ``i``: focus it; the second of a double tap also (un)enlarges it. True
@@ -523,9 +534,47 @@ class GridView:
     def move(self, delta: int):
         if self.count:
             self.focus = max(0, min(self.count - 1, self.focus + delta))
+            self._follow = True
 
     def move2d(self, dx: int, dy: int):
         self.move(dx + dy * self.cols)
+
+    def scroll_by(self, dy: float):
+        self.offset += dy
+        self._follow = False
+
+    def squares(self, rect, count: int, min_w: int, min_h: int, side: int = 3) -> tuple[list[pygame.Rect], int]:
+        """(tiles, height of them all) as even a grid as the count allows: 2 side by side, 2 x 2, up
+        to ``side`` x ``side``. More than that scrolls rather than squashing every tile. A last row
+        that isn't full shares its width out, so nothing is left empty. Tiles may lie outside
+        ``rect``: draw clipped to it."""
+        rect = pygame.Rect(rect)
+        if self.zoom is not None and 2 <= count and self.zoom < count:
+            return self.layout(rect, count, min_w, min_h), rect.h
+        self.zoom, self.count = None, count
+        self.focus = max(0, min(self.focus, count - 1)) if count else 0
+        if not count:
+            return [], 0
+        gap = max(4, min_w // 12)
+        even = min(side, math.ceil(math.sqrt(count)))
+        if rect.w < rect.h:                 # a tall screen: more rows than columns
+            even = min(side, math.ceil(count / even))
+        self.cols = cols = max(1, min(even, (rect.w + gap) // (min_w + gap)))
+        rows = math.ceil(count / cols)
+        shown = max(1, min(rows, max(side, even), (rect.h + gap) // (min_h + gap)))
+        h = (rect.h - gap * (shown - 1)) // shown
+        total = rows * (h + gap) - gap
+        top = self.focus // cols * (h + gap)
+        if self._follow:
+            self.offset = min(top, max(self.offset, top + h - rect.h))
+        self.offset = max(0, min(self.offset, total - rect.h))
+        out = []
+        for i in range(count):
+            row, col = divmod(i, cols)
+            n = min(cols, count - row * cols)
+            w = (rect.w - gap * (n - 1)) // n
+            out.append(pygame.Rect(rect.x + col * (w + gap), rect.y + row * (h + gap) - round(self.offset), w, h))
+        return out, total
 
     def layout(self, rect, count: int, min_w: int, min_h: int, max_cols: int = 4) -> list[pygame.Rect]:
         rect = pygame.Rect(rect)
