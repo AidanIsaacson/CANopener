@@ -108,6 +108,7 @@ class Module:
     history: list = field(default_factory=list)     # error history, text, newest first
     codes: int = 0              # active codes (J1939 DM1 / CANopen active EMCY)
     notes: list = field(default_factory=list)
+    values: list = field(default_factory=list)      # measurements it gave when asked, as text
     device_type: int | None = None
     what: classify.Kind | None = None   # what kind of module, when the library doesn't say (a guess)
     role: roles.Role = field(default_factory=roles.Role)    # the job it does (traction, hydraulics ...), and why
@@ -158,6 +159,7 @@ class Machine:
     modules: list = field(default_factory=list)
     ids: dict = field(default_factory=dict)          # can_id -> IdInfo
     signals: list = field(default_factory=list)      # profile signal entries from the PDO maps
+    reads: list = field(default_factory=list)        # profile "reads": values the modules give when asked
     steps: list = field(default_factory=list)
     started: float = 0.0
     finished: float = 0.0
@@ -188,6 +190,8 @@ class Machine:
             bits.append(f"{mapped} values mapped")
         if guessed:
             bits.append(f"{guessed} guessed")
+        if self.reads:
+            bits.append(f"{len(self.reads)} on request")
         bits.append("complete" if self.complete else f"{len(self.gaps)} not found out")
         return " · ".join(bits)
 
@@ -202,6 +206,8 @@ class Machine:
             bits.append(f"{mapped} value{'s' * (mapped != 1)} mapped")
         if guessed:
             bits.append(f"{guessed} guessed from the traffic")
+        if self.reads:
+            bits.append(f"{len(self.reads)} on request")
         return " · ".join(bits)
 
     def value_counts(self) -> tuple[int, int]:
@@ -247,6 +253,8 @@ class Machine:
                 out.append(f"  device: {m.device.name} (matched by {m.matched_by}; library {lib})")
             for label, text in m.identity:
                 out.append(f"  {label}: {text}")
+            for v in m.values:
+                out.append(f"  when asked: {v}")
             for p in m.tpdos + m.rpdos:
                 inside = ", ".join(_mapped_text(m, x) for x in p.mapped) or "nothing mapped"
                 out.append(f"  {p.label} on {_cob_text(p)}: {inside}")
@@ -269,7 +277,7 @@ class Machine:
     def profile_doc(self, name: str = "") -> dict | None:
         """A profile document for what the PDO maps describe (``core.profiles`` format), or None
         when there's nothing to decode. Node names go in ``"nodes"``."""
-        if not self.signals:
+        if not self.signals and not self.reads:
             return None
         proto = self.protocol if self.protocol in (profiles.CANOPEN, profiles.J1939_CANOPEN) else profiles.CANOPEN
         nodes = {f"0x{m.address:02X}": m.name for m in self.modules if m.kind == "canopen" and m.name}
@@ -285,6 +293,7 @@ class Machine:
             "devices": {f"0x{m.address:02X}": m.device.id for m in self.modules
                         if m.kind == "canopen" and m.device is not None},
             "signals": list(self.signals),
+            "reads": list(self.reads),
             "auto": {"modules": [m.title for m in self.modules]},
         }
 
@@ -472,6 +481,7 @@ class AutoScan:
             client.close()
         self._missing_halves()
         self._roles()
+        self._measurements()
 
     def _roles(self):
         """Which job each controller does, from everything heard and answered (``core.roles``)."""
@@ -507,6 +517,45 @@ class AutoScan:
                 x.name = f"{x.device.name} (traction or hydraulics?)"
                 self.step(NOTE, f"{x.key}: traction or hydraulics, not clear which",
                           "drive a little and lift a little, then run Auto again: how its motor turns tells them apart")
+
+    def _measurements(self):
+        """Ask each known module once for its measurements (the library's ``"live"`` objects). The ones
+        that answer become values Live data asks for while it's open."""
+        client = CanopenClient(self.session, timeout=self.sdo_timeout)
+        try:
+            for mod in self.machine.modules:
+                if mod.kind != "canopen" or not mod.answered or mod.device is None or not mod.device.live:
+                    continue
+                names = [(mod.device.object(*where) or {}).get("name", "") for where in mod.device.live]
+                got = []
+                for where, name in zip(mod.device.live, names):
+                    if self.stopping:
+                        return
+                    info = mod.device.object(*where)
+                    try:
+                        data = client.upload(mod.address, *where)
+                    except SdoError:            # (a refusal too): this one hasn't got it
+                        continue
+                    if not info or not data:
+                        continue
+                    if names.count(name) > 1:
+                        name = f"{name} ({where[0]:04X})"
+                    size = info.get("length") or next(n for n in (4, 2, 1) if n <= len(data))
+                    if size > len(data):
+                        continue
+                    entry = {"name": f"{mod.key}: {name}", "node": f"0x{mod.address:02X}",
+                             "index": f"0x{where[0]:04X}", "sub": where[1], "length": size,
+                             "decimals": info.get("decimals", 0 if info.get("scale", 1) == 1 else 1),
+                             **{k: info[k] for k in ("unit", "scale", "signed", "offset") if k in info},
+                             "group": mod.name or mod.key}
+                    self.machine.reads.append(entry)
+                    value = profiles.parse_read(entry).decode(data)
+                    got.append(f"{name} {value:.{entry['decimals']}f} {info.get('unit', '')}".strip())
+                if got:
+                    mod.values = got
+                    self.step(FOUND, f"{mod.key}: {len(got)} value(s) it gives when asked", ", ".join(got))
+        finally:
+            client.close()
 
     def _missing_halves(self):
         """A module with two processors, of which only one is on the bus (``"needs"``)."""
@@ -604,6 +653,8 @@ class AutoScan:
         """A node no entry names: does it answer at a known device's object numbers? Copies and
         rebadged controllers keep their original's object dictionary (two of its values, read)."""
         for d in self.library.devices:
+            if not d.copied:
+                continue
             probes = [k for k, v in d.objects.items() if v.get("unit") in ("rpm", "V") and k[1] >= 0][:2]
             if len(probes) < 2:
                 continue

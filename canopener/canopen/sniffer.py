@@ -59,6 +59,7 @@ class NodeInfo:
     active: dict[int, EmcyEvent] = field(default_factory=dict)  # EMCY code -> latest, since the last reset
     register: int = 0                   # error register from the latest EMCY
     od: dict[tuple[int, int], bytes] = field(default_factory=dict)  # values read over SDO
+    od_t: dict[tuple[int, int], float] = field(default_factory=dict)        # when each was answered last
     aborts: dict[tuple[int, int], int] = field(default_factory=dict)  # reads the node refused
 
     @property
@@ -76,7 +77,7 @@ class NodeInfo:
         return NodeInfo(self.node, self.first_seen, self.last_seen, self.frames, self.state, self.state_t,
                         CobStats(**vars(self.heartbeat)), self.boots,
                         {k: CobStats(**vars(v)) for k, v in self.cobs.items()}, dict(self.active),
-                        self.register, dict(self.od), dict(self.aborts))
+                        self.register, dict(self.od), dict(self.od_t), dict(self.aborts))
 
 
 class _Upload:
@@ -169,7 +170,7 @@ class CanopenSniffer:
         elif kind in ("sdo_tx", "sdo_rx"):
             if len(data) != 8:
                 return None
-            self._sdo(n, kind == "sdo_tx", data)
+            self._sdo(n, kind == "sdo_tx", data, t)
         node = self._node(n, t)
         node.frames += 1
         node.last_seen = t
@@ -180,7 +181,7 @@ class CanopenSniffer:
         self.frames += 1
         return kind
 
-    def _sdo(self, n: int, from_node: bool, data: bytes):
+    def _sdo(self, n: int, from_node: bool, data: bytes, t: float = 0.0):
         f = sdo.parse(data, from_node)
         if f is None:
             return
@@ -195,6 +196,7 @@ class CanopenSniffer:
         elif f.kind == "upload":
             if f.expedited:
                 node.od[(f.index, f.sub)] = f.data
+                node.od_t[(f.index, f.sub)] = t
                 node.aborts.pop((f.index, f.sub), None)
             else:
                 self._uploads[n] = _Upload(f.index, f.sub, f.size)
@@ -205,6 +207,7 @@ class CanopenSniffer:
             up.buf += f.data
             if f.last:
                 node.od[(up.index, up.sub)] = bytes(up.buf[:up.size] if up.size else up.buf)
+                node.od_t[(up.index, up.sub)] = t
                 node.aborts.pop((up.index, up.sub), None)
                 del self._uploads[n]
 

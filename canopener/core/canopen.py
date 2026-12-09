@@ -77,7 +77,9 @@ class CanopenClient:
     def __init__(self, session, timeout: float = 1.0):
         self.session = session
         self.timeout = timeout
-        self._lock = threading.Lock()
+        # one question at a time on this bus, whichever client asks (Live data, a codes read, Auto)
+        self._lock = session.__dict__.setdefault("_sdo_lock", threading.Lock()) if session is not None \
+            else threading.Lock()
         self._rx: queue.Queue = queue.Queue()
         self._want: set[int] = set()
         session.add_listener(self._on_frame)

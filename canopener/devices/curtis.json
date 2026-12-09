@@ -1676,7 +1676,7 @@
      }
     },
     "0x3536:0": {
-     "name": "Temperature",
+     "name": "Motor temperature",
      "unit": "°C",
      "scale": 0.1,
      "signed": true
@@ -2499,7 +2499,17 @@
      "name": "Phase PWM mismatch",
      "flash": "12-10"
     }
-   }
+   },
+   "live": [
+    "0x3398:0",
+    "0x338F:0",
+    "0x352F:0",
+    "0x3082:0",
+    "0x3090:0",
+    "0x3000:0",
+    "0x3536:0"
+   ],
+   "copied": true
   },
   {
    "id": "curtis-123xe",
@@ -3727,7 +3737,16 @@
    "unconfirmed": [
     "the device name these controllers answer (matched on '1232E'... by guess)",
     "that its EMCY error code is 0xFF followed by the chart code, as on the F series"
-   ]
+   ],
+   "live": [
+    "0x324D:0",
+    "0x324C:0",
+    "0x3207:0",
+    "0x3209:0",
+    "0x3206:0",
+    "0x3215:0"
+   ],
+   "copied": true
   },
   {
    "id": "curtis-123x-os11",

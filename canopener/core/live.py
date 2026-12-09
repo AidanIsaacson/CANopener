@@ -18,10 +18,11 @@ both front-ends group and collapse the same way.
 from collections import deque
 from dataclasses import dataclass, field
 
-from .. import obd
+from .. import canopen, obd
+from ..canopen import cob
 from ..j1939.ids import parse_id
 from ..j1939.signals import Signal, all_signals, id_signals
-from .canopen import id_src, source_name
+from .canopen import id_src, node_src, source_name
 
 HISTORY_SECONDS = 600
 RECENT_TEXTS = 8                # a text signal keeps the last few different messages it showed
@@ -89,6 +90,9 @@ class LiveData:
             for (pgn, sa), (t, d) in session.latest.items():
                 by_pgn.setdefault(pgn, []).append((sa, t, d))
             std = {cid: session.latest_std[cid] for cid in id_signals() if cid in session.latest_std}
+            nodes = session.canopen.nodes if canopen.READS else {}
+            asked = [(sig, n.od[sig.read[1:]], n.od_t.get(sig.read[1:], 0.0)) for sig in list(canopen.READS)
+                     if (n := nodes.get(sig.read[0])) is not None and sig.read[1:] in n.od]
         for sig in all_signals():
             if sig.can_id is not None:
                 continue
@@ -105,6 +109,11 @@ class LiveData:
                 row = self._row(sig, id_src(cid), v)
                 if row is not None and t != row.t:
                     row._update(t, v)
+        for sig, d, t in asked:                 # values a node gave when asked (core.sdo_stream, or another tool)
+            v = sig.decode(d)
+            row = self._row(sig, node_src(sig.read[0]), v)
+            if row is not None and t != row.t:
+                row._update(t, v)
         return len(self.order) != n
 
     def load_history(self, session):
@@ -115,10 +124,14 @@ class LiveData:
         with session.lock:
             frames = list(session.raw)
         by_id = id_signals()
+        reads = {sig.read: sig for sig in canopen.READS}
+        answers = canopen.CanopenSniffer() if reads else None
         for fr in frames:
             if fr.error:
                 continue
             if not fr.extended:
+                if answers is not None and answers.feed(fr.can_id, fr.data, fr.timestamp) == "sdo_tx":
+                    self._answered(answers, reads, cob.classify(fr.can_id)[1], fr.timestamp)
                 for sig in by_id.get(fr.can_id, ()):
                     v = sig.decode(fr.data)
                     row = self._row(sig, id_src(fr.can_id), v)
@@ -133,6 +146,17 @@ class LiveData:
                 row = self._row(sig, jid.sa, v)
                 if row is not None:
                     row._update(fr.timestamp, v)
+
+    def _answered(self, sniffer, reads: dict, node: int, t: float):
+        """A decoded log: the value node ``node`` gave at ``t``, if it's one of the profile's reads."""
+        info = sniffer.nodes[node]
+        for where, when in info.od_t.items():
+            sig = reads.get((node, *where)) if when == t else None
+            if sig is not None:
+                v = sig.decode(info.od[where])
+                row = self._row(sig, node_src(node), v)
+                if row is not None and row.t != t:
+                    row._update(t, v)
 
     def reset_minmax(self):
         for r in self.rows.values():

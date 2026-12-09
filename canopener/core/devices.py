@@ -37,6 +37,10 @@ machine's log: where the fault came from and a count, the fault number being the
 ``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
 one isn't on the bus.
 
+``"live": ["0x2114:0", ...]`` picks the objects that are measurements, not settings: what Auto asks the
+module for, and Live data keeps asking while it's open (``core.sdo_stream``).
+``"copied": true``: copies of it are around that keep its object numbers, so a node that says nothing
+about itself may be tried against them. Not for a maker whose controllers share their numbers.
 ``"motor": true`` is a motor controller that could drive the wheels or the pump; ``"role"`` (a
 ``core.roles`` name) is for a device whose name says which job it does. A ``"sends"`` entry with a
 ``"role"`` is only used when the controller has that job.
@@ -82,6 +86,8 @@ class Device:
     numbers: dict = field(default_factory=dict)     # the maker's alarm numbers that mean the same everywhere
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
     motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
+    live: tuple = ()                      # (index, sub) of the objects that are measurements
+    copied: bool = False                  # copies keep its object numbers: a nameless node may be one
     role: str = ""                        # its job, when its name says (core.roles)
     needs: str = ""                       # hardware version of its other processor, which should be there too
     objects: dict = field(default_factory=dict)     # (index, sub) -> {"name", "unit", "scale", ...}
@@ -210,6 +216,16 @@ def _objects(raw: dict) -> dict:
     return out
 
 
+def _places(raw) -> tuple:
+    """``["0x2114:0"]`` -> ((0x2114, 0),)."""
+    out = []
+    for key in raw or []:
+        idx, _, sub = str(key).partition(":")
+        if (i := _int(idx)) is not None:
+            out.append((i, _int(sub) or 0))
+    return tuple(out)
+
+
 def _layouts(raw) -> dict:
     """``{"1": [signal, ...]}`` -> {1: [...]}: a PDO's bytes, as profile signal entries without an ID."""
     out = {}
@@ -240,7 +256,9 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
             hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
             history=str(d.get("history") or ""),
-            motor=bool(d.get("motor")), role=str(d.get("role") or ""), needs=str(d.get("needs") or "").strip().upper(),
+            motor=bool(d.get("motor")), live=_places(d.get("live")),
+            copied=bool(d.get("copied")), role=str(d.get("role") or ""),
+            needs=str(d.get("needs") or "").strip().upper(),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},

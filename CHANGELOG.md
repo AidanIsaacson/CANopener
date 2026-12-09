@@ -12,6 +12,14 @@ on an older one, `git checkout v0.3.2` in its checkout.
   answer, and a **?** when the clues aren't enough: drive a little, lift a little, and run Auto again.
   Right on all three trucks we have recordings of (a Hyster R30XM3, checked by unplugging each
   controller, a Yale NR045 and a Chinese AC truck).
+- **Live data asks CANopen modules for their values, like OBD-II on a car.** Voltages, temperatures and
+  motor current mostly aren't broadcast. Auto asks each known controller once what it has; while Live
+  data is open, the app keeps asking, for the values you picked or for all of them, under a heading per
+  module. On the truck it was built on that adds key and capacitor voltage, temperatures, motor speed and
+  current for traction, hydraulics and steering. Reads only, at most 3 % of the bus, slower on a busy bus
+  and not at all on a full one, and the machine's own questions go first. **Ask** / **Stop asking**
+  (handheld) or **Ask the modules** (desktop) switches it. Zapi ACE and EPS, Curtis F4-A and
+  1232E-38E so far.
 - **Auto tells Zapi models apart:** ACE0, ACE2, ACE3, EPS steering, CAN I/O and display, instead of all
   being "2uC / ACE3 family". They say which they are in their hardware version, which some trucks keep
   at sub-index 1: Auto now asks there when sub-index 0 is refused.

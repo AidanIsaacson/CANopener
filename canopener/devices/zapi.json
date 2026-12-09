@@ -1,7 +1,7 @@
 {
  "vendor": "0x4950415A",
  "maker": "Zapi",
- "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-AC0' user manual, section 14, and the 'EPS-ACW' user manual's alarm section. Causes and checks: those and the ACE0 2uC (AF6ZP0CA) and ACE2 2uC (AF2ZP0DA) manuals' alarm chapters, in our words. \"numbers\": the common table of alarm numbers below 100 in the 'Smart Display' user manual (AELZP0BE, 9.2), which also says that numbers above 99 can change with the application, and gives Zapi's module numbers (7.4; core/roles.py). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C). Message layouts (\"sends\"), from our own captures only: battery charge and motor frequency in TPDO3 as on a COMBIACX pallet truck and a Chinese AC truck (20261120_150419), where they were checked against what the truck did; the R30XM3 sends the same shape but didn't move while recorded, so there they're guesses. The EPS's temperature: the byte where the Chinese truck's controllers keep theirs, reading 18 beside 16-17 elsewhere. The NR045's motor speeds and steer angle: its drive capture (20261125_131452).",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0. Steering alarms: Zapi's 'EPS-AC0' user manual, section 14, and the 'EPS-ACW' user manual's alarm section. Causes and checks: those and the ACE0 2uC (AF6ZP0CA) and ACE2 2uC (AF2ZP0DA) manuals' alarm chapters, in our words. \"numbers\": the common table of alarm numbers below 100 in the 'Smart Display' user manual (AELZP0BE, 9.2), which also says that numbers above 99 can change with the application, and gives Zapi's module numbers (7.4; core/roles.py). How a controller's own history (0x1003) is laid out, low to high: CAN error code (16 bits), Zapi alarm number, count. R30XM3, 2026-12-09: pulling the ACE0's plug (113028) left one new entry in the ACE2, A2 31 F8 01, and alarm F8 = 248 is No Can Msg.; the NR045's EPSW second processor held 207 and 208, which the EPS-ACW manual gives as second-processor-only alarms. The display's history is the truck's own log instead: fault number in the truck maker's numbering, a byte for where it came from, and a count (R30XM3: 3C 00 1E went up by one at each power-up that the ACE0 sent EMCY 003C). Message layouts (\"sends\"), from our own captures only: battery charge and motor frequency in TPDO3 as on a COMBIACX pallet truck and a Chinese AC truck (20261120_150419), where they were checked against what the truck did; the R30XM3 sends the same shape but didn't move while recorded, so there they're guesses. The EPS's temperature: the byte where the Chinese truck's controllers keep theirs, reading 18 beside 16-17 elsewhere. The NR045's motor speeds and steer angle: its drive capture (20261125_131452). Measurements that are asked for (\"live\"), from our own captures: a service tool reading them from the NR045 (20261125_123351) and the R30XM3 answering the same objects (20261209_115730). 0x2114 read 36.97 V on the 36 V NR045 and 40.71 V on the R30XM3; the NR045's 0x210F and 0x2110 are the bytes it also broadcasts as controller and motor temperature (0x288, 0x290, 0x298), and its 0x2108 the steer angle in 0x198. The capacitor voltages follow about 2 V below the key voltage with the main contactor open. Motor speed and current go by the service tool's labels and have only been read at rest (0), so they're marked '?'.",
  "numbers": {
   "1": "Chopper Running",
   "2": "No Communication",
@@ -845,7 +845,8 @@
    "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
    "history": "zapi",
    "unconfirmed": [
-    "alarm names ending in '?': the manual doesn't print the name beside the number, and these don't follow clearly from its text"
+    "alarm names ending in '?': the manual doesn't print the name beside the number, and these don't follow clearly from its text",
+    "its 16-bit objects (steer angle 0x2108, supply voltage 0x21DC) answer with a size of one byte, so they aren't asked for"
    ],
    "faults": {
     "0xFF08": {
@@ -1092,7 +1093,27 @@
       "guess": true
      }
     ]
-   }
+   },
+   "objects": {
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x2110:0": {
+     "name": "Motor temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x210F:0",
+    "0x2110:0"
+   ]
   },
   {
    "id": "zapi-ace0",
@@ -1128,7 +1149,60 @@
       "role": "traction"
      }
     ]
-   }
+   },
+   "objects": {
+    "0x2114:0": {
+     "name": "Key voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x21D1:0": {
+     "name": "Capacitor voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x2151:0": {
+     "name": "Motor speed?",
+     "unit": "rpm",
+     "length": 2,
+     "signed": true,
+     "scale": 0.3,
+     "decimals": 0
+    },
+    "0x21F8:0": {
+     "name": "Motor current?",
+     "unit": "A",
+     "length": 2,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x2110:0": {
+     "name": "Motor temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x2114:0",
+    "0x21D1:0",
+    "0x2151:0",
+    "0x21F8:0",
+    "0x210F:0",
+    "0x2110:0"
+   ]
   },
   {
    "id": "zapi-ace2-pump",
@@ -1155,7 +1229,60 @@
       "guess": true
      }
     ]
-   }
+   },
+   "objects": {
+    "0x2114:0": {
+     "name": "Key voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x21CE:0": {
+     "name": "Capacitor voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x2151:0": {
+     "name": "Motor speed?",
+     "unit": "rpm",
+     "length": 2,
+     "signed": true,
+     "scale": 0.3,
+     "decimals": 0
+    },
+    "0x21F8:0": {
+     "name": "Motor current?",
+     "unit": "A",
+     "length": 2,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x2110:0": {
+     "name": "Motor temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x2114:0",
+    "0x21CE:0",
+    "0x2151:0",
+    "0x21F8:0",
+    "0x210F:0",
+    "0x2110:0"
+   ]
   },
   {
    "id": "zapi-ace2-traction",
@@ -1181,7 +1308,44 @@
       "decimals": 0
      }
     ]
-   }
+   },
+   "objects": {
+    "0x2114:0": {
+     "name": "Key voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x2151:0": {
+     "name": "Motor speed?",
+     "unit": "rpm",
+     "length": 2,
+     "signed": true,
+     "scale": 0.3,
+     "decimals": 0
+    },
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x2110:0": {
+     "name": "Motor temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x2114:0",
+    "0x2151:0",
+    "0x210F:0",
+    "0x2110:0"
+   ]
   },
   {
    "id": "zapi-ace3",
@@ -1204,7 +1368,44 @@
       "decimals": 0
      }
     ]
-   }
+   },
+   "objects": {
+    "0x2114:0": {
+     "name": "Key voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x2151:0": {
+     "name": "Motor speed?",
+     "unit": "rpm",
+     "length": 2,
+     "signed": true,
+     "scale": 0.3,
+     "decimals": 0
+    },
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    },
+    "0x2110:0": {
+     "name": "Motor temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x2114:0",
+    "0x2151:0",
+    "0x210F:0",
+    "0x2110:0"
+   ]
   },
   {
    "id": "zapi-ace3-second",
@@ -1526,7 +1727,36 @@
      "cause": "its second safety contact was closed before key-on",
      "check": "harness, then the controller"
     }
-   }
+   },
+   "objects": {
+    "0x21DB:0": {
+     "name": "Supply voltage",
+     "unit": "V",
+     "length": 2,
+     "scale": 0.01,
+     "decimals": 1
+    },
+    "0x2151:0": {
+     "name": "Motor speed?",
+     "unit": "rpm",
+     "length": 2,
+     "signed": true,
+     "scale": 0.3,
+     "decimals": 0
+    },
+    "0x210F:0": {
+     "name": "Controller temperature",
+     "unit": "°C",
+     "length": 1,
+     "signed": true,
+     "decimals": 0
+    }
+   },
+   "live": [
+    "0x21DB:0",
+    "0x2151:0",
+    "0x210F:0"
+   ]
   },
   {
    "id": "zapi-eps-second",

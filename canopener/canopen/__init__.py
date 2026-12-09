@@ -30,6 +30,9 @@ NODE_OVERRIDES: dict[int, str] = {}
 # What a node's own error codes mean once it's known what device it is (core.devices, set by Auto
 # or by a profile's "devices"): node ID -> function(code) returning text, or None if it doesn't know.
 NODE_FAULTS: dict = {}
+# The active profile's "reads": values its modules only give when asked (j1939.signals.Signal with
+# ``read`` set). Set by core.profiles.apply, decoded by core.live, asked for by core.sdo_stream.
+READS: list = []
 
 
 def fault_text(node: int, code: int, extra: int | None = None) -> str:

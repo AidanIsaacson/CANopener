@@ -72,6 +72,7 @@ Applying a profile fills the override tables in ``canopener.j1939`` so every vie
 CLI, reports, a future on-device UI) picks the labels up without knowing about profiles.
 """
 
+import dataclasses
 import glob
 import json
 import os
@@ -116,6 +117,7 @@ class Profile:
     # The machine's modules for the missing-module check (core.roster): "expect", else "detect".
     expect_addresses: frozenset[int] = frozenset()
     expect_nodes: frozenset[int] = frozenset()
+    reads: list[Signal] = field(default_factory=list)   # CANopen objects to ask for (Signal.read)
     by_auto: bool = False       # Auto made it (core.auto): a newer run may replace it
 
     @property
@@ -216,6 +218,17 @@ def parse_signal(s: dict) -> Signal:
     )
 
 
+def parse_read(r: dict) -> Signal:
+    """A ``"reads"`` entry: a value a CANopen node gives when asked. ``{"name", "node", "index", "sub",
+    "length", "signed", "scale", "offset", "unit", "decimals", "group"}``."""
+    node, index, sub = _int(r["node"]), _int(r["index"]), _int(r.get("sub", 0))
+    if not 1 <= node <= 127 or not 0 <= index <= 0xFFFF or not 0 <= sub <= 0xFF:
+        raise ValueError("node must be 1-127, index 0-0xFFFF and sub 0-255")
+    sig = parse_signal({**{k: v for k, v in r.items() if k not in ("node", "index", "sub")},
+                        "id": "0x000", "start": 0, "na_check": False})
+    return dataclasses.replace(sig, can_id=None, read=(node, index, sub))
+
+
 def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
     if not isinstance(doc, dict) or "name" not in doc:
         raise ProfileError("profile must be a JSON object with a 'name'")
@@ -226,6 +239,12 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         except (KeyError, ValueError, TypeError) as e:
             raise ProfileError(f"signal #{i + 1} ({s.get('name', '?') if isinstance(s, dict) else '?'}): "
                                f"{e}") from None
+    reads = []
+    for i, r in enumerate(doc.get("reads", [])):
+        try:
+            reads.append(parse_read(r))
+        except (KeyError, ValueError, TypeError) as e:
+            raise ProfileError(f"read #{i + 1} ({r.get('name', '?') if isinstance(r, dict) else '?'}): {e}") from None
     det = doc.get("detect") or {}
     try:
         det_addr = frozenset(_int(a) for a in det.get("addresses", []))
@@ -253,13 +272,13 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         nodes=_num_map(doc.get("nodes"), "nodes"), emcy=_num_map(doc.get("emcy"), "emcy"),
         devices=_num_map(doc.get("devices"), "devices"), detect_nodes=det_nodes,
         expect_addresses=exp_addr, expect_nodes=exp_nodes, watch_spns=watch_spns, watch_emcy=watch_emcy,
-        by_auto=isinstance(doc.get("auto"), dict),
+        by_auto=isinstance(doc.get("auto"), dict), reads=reads,
     )
 
 
 def merged(base: "Profile", own: "Profile") -> "Profile":
     """``own`` laid over ``base`` (see ``extends``); keeps ``own``'s id, name, path and origin."""
-    taken = {s.location for s in own.signals}
+    taken, asked = {s.location for s in own.signals}, {r.read for r in own.reads}
     return Profile(
         id=own.id, name=own.name, description=own.description or base.description,
         sources={**base.sources, **own.sources}, spns={**base.spns, **own.spns},
@@ -274,7 +293,7 @@ def merged(base: "Profile", own: "Profile") -> "Profile":
         **({"expect_addresses": own.expect_addresses, "expect_nodes": own.expect_nodes}
            if own.expect_addresses or own.expect_nodes else
            {"expect_addresses": base.expect_addresses, "expect_nodes": base.expect_nodes}),
-        by_auto=own.by_auto,
+        by_auto=own.by_auto, reads=[r for r in base.reads if r.read not in asked] + list(own.reads),
     )
 
 
@@ -430,6 +449,7 @@ def apply(profile: Profile | None, *, spn_csv: str | None = None):
     _replace(spn.SPN_OVERRIDES, profile.spns if profile else {})
     _replace(canopen.NODE_OVERRIDES, profile.nodes if profile else {})
     _replace(canopen_emcy.EMCY_OVERRIDES, profile.emcy if profile else {})
+    canopen.READS[:] = profile.reads if profile else []
     from . import devices  # (late: devices reads the config folder)
     devices.assign_all(profile.devices if profile else {})
     spn.load_spn_csv(spn_csv if spn_csv is not None else config.spn_csv_path())

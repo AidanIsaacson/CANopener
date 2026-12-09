@@ -105,7 +105,8 @@ class ReplayBackend(CanBackend):
         f = sdo.parse(bytes(frame.data), from_node=False)
         if f is None:
             return
-        reply = lambda d: self._q.put(CanFrame(cob.SDO_TX + node, d, extended=False))   # noqa: E731
+        reply = lambda d: self._q.put(CanFrame(cob.SDO_TX + node, d, extended=False,    # noqa: E731
+                                                    timestamp=time.time()))
         if f.kind == "upload":
             value = self.machine.answers[node].get((f.index, f.sub))
             if value is None:

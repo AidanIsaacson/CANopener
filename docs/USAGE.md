@@ -168,7 +168,7 @@ the generic one.
 | Tab | What you get |
 |---|---|
 | **Fault Codes** | **Read Active** / **Read Stored** / **Pending / Emissions** / **Full Scan**. Each code with its description, occurrence count and the warning lamps. Tick *Include every code seen this session* to catch intermittent ones. **Show in Live Data** ticks and charts the value behind a code and the ones that help judge it (a CANopen error: that node's temperatures, voltages or currents, by the kind of error, marked as a guess); the status bar says how they were picked and which aren't on the bus. **Clear Codes…** clears active (DM11) or stored (DM3) codes on every module, or the one picked under ECU, after asking. |
-| **Live Data** | Engine speed, temperatures, pressures, voltages, DPF / DEF and more, with min / max. Tick values to chart them. **Hide unticked** and **Hide plots** tidy a small screen. **By source** puts the values under a heading for each controller that sends them (**By group** for the profile's groups); click a heading to fold it away, or **Collapse all**. CANopen and OBD-II live data group the same way. |
+| **Live Data** | Engine speed, temperatures, pressures, voltages, DPF / DEF and more, with min / max. Tick values to chart them. **Hide unticked** and **Hide plots** tidy a small screen. **By source** puts the values under a heading for each controller that sends them (**By group** for the profile's groups); click a heading to fold it away, or **Collapse all**. CANopen and OBD-II live data group the same way. **Ask the modules** (a CANopen machine Auto has identified): also the values its modules only give when asked, such as voltages and temperatures; only the ticked ones when any are ticked. |
 | **Bus Monitor** | Every raw frame, or one row per ID with changing bytes highlighted. **Find changes…** and **Label…** ([below](#naming-things-canopener-doesnt-know)). |
 | **Network** | Every module on the bus and what it sends, and any the machine should have that aren't talking ([below](#which-module-is-missing)). **Name this module…** gives one your own name. |
 | **Machine Info** | Component and software IDs, VIN, engine hours, fuel used. |
@@ -653,9 +653,13 @@ browser or with `canopener-cli team-admin`) is in the upload server's
 * **A Bluetooth OBD adapter** sends the standard "which values do you support" request when it
   connects, to find the vehicle's protocol, and only ever asks; it can't be listen-only.
 * **Auto** (**🔌 Connection**, and the handheld's **CAN > Connect**) sends standard reads only: on a CANopen machine an
-  SDO read of every node number, then each node's identity, PDO maps and error history; on a
+  SDO read of every node number, then each node's identity, PDO maps and error history, and once each
+  value a known controller can be asked for; on a
   J1939 machine the Requests for address claim, component ID and software ID. Nothing on a
   machine with no CANopen heartbeat, and nothing in listen-only.
+* **Live Data** on a CANopen machine goes on asking for those values while it shows (**Ask the modules** /
+  **Stop asking** switches it off): reads only, at most 3 % of the bus, less when the bus is busy, and
+  it waits for the machine's own questions.
 
 ## Colour themes
 
