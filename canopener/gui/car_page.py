@@ -106,6 +106,10 @@ class CarPage(QtWidgets.QWidget):
                                  "(Install...): picked by the car's make, or by you")
         self.extended.activated.connect(self._extended_picked)
         xrow.addWidget(self.extended)
+        self.unconfirmed = QtWidgets.QCheckBox("Include unconfirmed (marked ?)")
+        self.unconfirmed.setToolTip("Also the values OBDb is still checking for this car's model year, each marked ?")
+        self.unconfirmed.toggled.connect(self._extended_picked)
+        xrow.addWidget(self.unconfirmed)
         self.install_btn = QtWidgets.QPushButton("Install...")
         self.install_btn.setToolTip("Install a model's signalset downloaded from OBDb (github.com/OBDb: the "
                                     "model, then signalsets/v3/default.json)")
@@ -222,14 +226,14 @@ class CarPage(QtWidgets.QWidget):
 
     def _extended_picked(self, _i=None):
         if self.scan is not None:
-            self.scan.use_extended(self.extended.currentData() or "")
+            self.scan.use_extended(self.extended.currentData() or "", self.unconfirmed.isChecked())
             self._apply_extended()
             self._show_report()
 
     def _apply_extended(self):
         """The Live Data page decodes the signalset's values, and Stream asks for them."""
         cmds = self.obdb_commands
-        self.tab.model.use_obdb(obdb.Decoder(cmds) if cmds else None)
+        self.tab.model.use_obdb(self.scan.obdb_decoder() if cmds and self.scan is not None else None)
         st = self.tab._streamer
         if st is not None:
             st.extra = cmds
@@ -288,10 +292,12 @@ class CarPage(QtWidgets.QWidget):
             self.tab._done.emit((self._add_step, step))
 
         choice = self.extended.currentData() or ""
+        unconfirmed = self.unconfirmed.isChecked()
 
         def work(client):
             self.scan = carscan.CarScan(self.tab.ctx.session, full=full, obd_client=client, on_step=on_step,
-                                        extended_choice=choice)
+                                        extended_choice=choice,
+                                        extended_unconfirmed=unconfirmed)
             return self.scan.run()
 
         self._timer.start()

@@ -822,6 +822,33 @@ def test_car_tile_scans_reads_a_snapshot_and_clears_a_module(app_for, tmp_path, 
     assert not ctx.connection.simulator.module("SRS").dtcs
     assert ctx.car_save() and list((tmp_path / "car").iterdir())
 
+    # More... > Extended live data...: an OBDb signalset installed (here a plugin's folder) is picked
+    import json
+
+    from canopener.core import obdb
+    from canopener.device.screens.base import ChoiceDialog
+    pack = tmp_path / "plugin-obdb" / "Honda-Simcar" / "signalsets" / "v3"
+    pack.mkdir(parents=True)
+    (pack / "default.json").write_text(json.dumps({"commands": [   # made up, for the simulator's 0x4001
+        {"hdr": "DA28", "rax": "28", "cmd": {"22": "4001"}, "freq": 1, "signals": [
+            {"id": "SIM_WS_FL", "name": "Front left wheel speed", "fmt": {"len": 8, "max": 255,
+                                                                         "unit": "kilometersPerHour"}}]}]}))
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path / "cfg"))
+    obdb.import_file(str(pack), "Honda-Simcar", folder=str(tmp_path / "plugin-obdb" / "pack"))
+    monkeypatch.setattr(obdb, "_extra_dirs", [str(tmp_path / "plugin-obdb" / "pack")])
+    app.pop()
+    app.pop()                                            # the module, back to Scan
+    assert isinstance(app.top, CarScreen) and isinstance(app.top.page, ScanPage)
+    press(app, pygame.K_F4)                              # More...
+    assert isinstance(app.top, ChoiceDialog)
+    app.action(inp.ROTATE, 2)
+    app.action(inp.SELECT)                               # Extended live data...
+    assert isinstance(app.top, ChoiceDialog) and [v for _l, v in app.top.options] == ["", "Honda-Simcar", "-"]
+    app.action(inp.ROTATE, 1)
+    app.action(inp.SELECT)
+    assert ctx.settings.get("car.extended") == "Honda-Simcar" and ctx.car_report.extended == "Honda-Simcar"
+    assert ctx.obd_live.obdb is not None and "Honda-Simcar" in ctx.current_toast()
+
 
 def test_clearing_is_refused_in_listen_only(app_for):
     app = app_for(can__listen_only=True)

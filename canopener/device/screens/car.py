@@ -218,7 +218,7 @@ class ScanPage(Screen):
                                                                         enabled=can),
                 SoftKey("Full scan", lambda: ctx.car_scan(True), enabled=can),
                 SoftKey("Clear all...", self.clear_all, enabled=can and has),
-                SoftKey("More...", self.more, enabled=ctx.car_report is not None or bool(ctx.car_steps))]
+                SoftKey("More...", self.more)]
 
     def softkeys5(self):
         return self.softkeys() + [_log_key(self.ctx)]
@@ -233,10 +233,29 @@ class ScanPage(Screen):
                 self.ctx.car_save()
             elif what == "vehicle":
                 self.vehicle()
-        opts = [("Every step the scan took", "steps"), ("About the vehicle", "vehicle")]
+            elif what == "extended":
+                self.extended()
+            elif what == "unconfirmed":
+                self.unconfirmed()
+        opts = [("Every step the scan took", "steps"), ("About the vehicle", "vehicle"),
+                ("Extended live data...", "extended"), ("OBDb values still being checked...", "unconfirmed")]
         if self.ctx.car_report is not None:
             opts.append(("Save the report", "save"))
         choose(self.app, "Scan", opts, None, pick)
+
+    def extended(self):
+        """Which OBDb signalset gives the maker's own values in Live (by the car's make, one picked,
+        or off)."""
+        from .base import choose
+        cur = self.ctx.settings.get("car.extended") or ""
+        choose(self.app, "Extended live data", self.ctx.car_extended_options(), cur, self.ctx.car_set_extended)
+
+    def unconfirmed(self):
+        """Whether Live also shows the OBDb values still being checked for this car's year (marked ?)."""
+        from .base import choose
+        cur = bool(self.ctx.settings.get("car.extended_unconfirmed"))
+        choose(self.app, "OBDb values still being checked", [("Leave them out", False), ("Show them, marked ?", True)],
+               cur, self.ctx.car_set_unconfirmed)
 
     def steps(self):
         lines = [s.line() for s in self.ctx.car_steps] or ["Nothing yet."]

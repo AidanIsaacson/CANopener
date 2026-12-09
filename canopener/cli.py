@@ -425,13 +425,13 @@ def _car_lookup(a) -> int:
 
 
 def _car_obdb(a) -> int:
-    """car obdb import FILE [NAME] / car obdb list: OBDb signalsets for extended live data."""
+    """car obdb import PATH [NAME] / car obdb list: OBDb signalsets for extended live data."""
     from .core import obdb
     sub = a.items[0] if a.items else "list"
     if sub == "import":
         if len(a.items) < 2:
             print("car obdb import needs the signalset file (signalsets/v3/default.json from an OBDb "
-                  "repository, e.g. github.com/OBDb/Subaru-Impreza)", file=sys.stderr)
+                  "repository, e.g. github.com/OBDb/Subaru-Impreza) or the repository's folder", file=sys.stderr)
             return 2
         try:
             dest, s = obdb.import_file(a.items[1], a.items[2] if len(a.items) > 2 else "")
@@ -446,15 +446,16 @@ def _car_obdb(a) -> int:
         names = obdb.installed()
         for n in names:
             try:
-                s = obdb.load(obdb.path_of(n))
-                print(f"  {n}: {s.count()} values")
+                where = obdb.path_of(n)
+                s = obdb.load(where)
+                print(f"  {n}: {s.count()} values ({where})")
             except (OSError, ValueError) as e:
                 print(f"  {n}: can't be read ({e})")
         if not names:
             print("No OBDb signalset installed. Download a model's signalsets/v3/default.json from "
                   "github.com/OBDb, then: canopener-cli car obdb import FILE Make-Model")
         return 0
-    print("car obdb: import FILE [Make-Model] | list", file=sys.stderr)
+    print("car obdb: import PATH [Make-Model] | list", file=sys.stderr)
     return 2
 
 
@@ -474,11 +475,13 @@ def _car_extended(a, conn, sc) -> int:
             if values:
                 answered += 1
             for sdef, v in values:
-                if v is None:
+                v = sdef.shown(v)
+                if v is None or sdef.hidden:
                     continue
                 shown = (f"{v:g}" if isinstance(v, float) else str(v)) + (f" {sdef.unit}" if sdef.unit else "")
                 where = f"{sdef.path}: " if sdef.path else ""
-                print(f"  {where}{sdef.name}: {shown}   [{c.target.label()} {c.request.hex().upper()}]")
+                mark = " ?" if sdef.unconfirmed else ""
+                print(f"  {where}{sdef.name}{mark}: {shown}   [{c.target.label()} {c.request.hex().upper()}]")
         print(f"  ({answered} of {len(got)} requests answered)")
         if time.time() >= end:
             return 0
@@ -511,7 +514,8 @@ def cmd_car(a) -> int:
             if not a.quiet:
                 print("  " + step.line(), file=sys.stderr, flush=True)
 
-        sc = carscan.CarScan(conn.session, full=a.full, on_step=show, extended_choice=a.obdb or "")
+        sc = carscan.CarScan(conn.session, full=a.full, on_step=show, extended_choice=a.obdb or "",
+                             extended_unconfirmed=a.obdb_unconfirmed)
         try:
             report = sc.run()
         except KeyboardInterrupt:
@@ -1860,7 +1864,7 @@ def main(argv=None) -> int:
     ca.add_argument("what", nargs="?", choices=["scan", "code", "vin", "obdb"], default="scan",
                     help="scan (default) the car; code: explain codes; vin: decode a VIN (both offline); obdb: "
                     "import / list OBDb signalsets for extended live data")
-    ca.add_argument("items", nargs="*", help="the codes or VINs for 'code' / 'vin'; 'obdb import FILE [Make-Model]'")
+    ca.add_argument("items", nargs="*", help="the codes or VINs for 'code' / 'vin'; 'obdb import PATH [Make-Model]'")
     ca.add_argument("--iface", default="can0", help=IFACE_HELP)
     ca.add_argument("--bitrate", type=int, default=500000, help=BITRATE_HELP)
     ca.add_argument("--sim", nargs="?", const="", choices=["", "uds"],
@@ -1876,6 +1880,8 @@ def main(argv=None) -> int:
                     help="after the scan, read the extended live values of the OBDb signalset installed for this make")
     ca.add_argument("--watch", type=float, metavar="SECONDS", help="with --extended: keep reading this long")
     ca.add_argument("--obdb", metavar="NAME", help="the OBDb signalset to use ('-' none; default: by the car's make)")
+    ca.add_argument("--obdb-unconfirmed", action="store_true",
+                    help="also the OBDb values still being checked for the car's model year (marked ?)")
     ca.add_argument("--yes", action="store_true", help="don't ask before --clear")
     ca.add_argument("--quiet", action="store_true", help="don't print each step while scanning")
     _elm_args(ca)

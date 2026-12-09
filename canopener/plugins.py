@@ -20,6 +20,9 @@ The module may define any of these; all are optional:
 
 * ``PLUGIN_NAME`` / ``PLUGIN_VERSION``: strings shown in Help > About
 * ``profile_dirs() -> list[str]``: extra folders of profile JSON files
+* ``obdb_dirs() -> list[str]``: extra folders of OBDb signalsets (``core.obdb``: a model's
+  ``signalsets/v3`` files in a folder named after it, or single ``Make-Model.json`` files),
+  shipped unchanged with their licence; the user's own folder wins for the same name
 * ``register_cli(subparsers)``: add ``canopener-cli`` sub-commands (argparse; use
   ``set_defaults(fn=...)``, the function gets the parsed args and returns an exit code)
 * ``register_gui(api)``: add tabs / menu actions to the desktop app; ``api`` is a
@@ -35,8 +38,8 @@ At import a plugin may also call ``core.upload.register_uploader`` (another plac
 go) or ``core.upload.set_default_server`` (the upload server's address and token for every unit
 that installs the plugin).
 
-A plugin that transmits anything beyond J1939 requests must ask the user first: the main app is
-read-only, and ``Session.send_frame`` refuses in listen-only mode.
+A plugin that sends anything that changes a vehicle must ask the user first, as the main app does
+(say what it changes, default No), and ``Session.send_frame`` refuses in listen-only mode.
 """
 
 import importlib
@@ -88,6 +91,7 @@ class Plugin:
     name: str = ""
     version: str = ""
     profile_dirs: list[str] = field(default_factory=list)
+    obdb_dirs: list[str] = field(default_factory=list)
 
     def hook(self, name: str):
         return getattr(self.module, name, None) if self.module is not None else None
@@ -135,6 +139,8 @@ def discover(refresh: bool = False) -> list[Plugin]:
             p.version = str(getattr(p.module, "PLUGIN_VERSION", ""))
             dirs = p.hook("profile_dirs")
             p.profile_dirs = [d for d in (dirs() if dirs else []) if os.path.isdir(d)]
+            dirs = p.hook("obdb_dirs")
+            p.obdb_dirs = [d for d in (dirs() if dirs else []) if os.path.isdir(d)]
         except Exception as e:      # a broken plugin must not stop the app
             p.module, p.error = None, f"{type(e).__name__}: {e}"
         found.append(p)
@@ -148,3 +154,7 @@ def loaded() -> list[Plugin]:
 
 def extra_profile_dirs() -> list[str]:
     return [d for p in loaded() for d in p.profile_dirs]
+
+
+def extra_obdb_dirs() -> list[str]:
+    return [d for p in loaded() for d in p.obdb_dirs]

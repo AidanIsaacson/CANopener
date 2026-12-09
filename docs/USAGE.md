@@ -247,15 +247,20 @@ modules give (tyre pressures, transmission temperature, battery state ...). Its 
 licence (CC BY-SA 4.0), so it isn't built in: download a model's file and install it once.
 
 1. On github.com/OBDb, open your model (e.g. **Subaru-Impreza**), then `signalsets/v3/default.json`,
-   and save it (**Raw**, then save the page).
+   and save it (**Raw**, then save the page). Or download the whole model (**Code → Download ZIP**,
+   then unzip it): that brings any files for particular model years too, and its licence.
 2. On **Vehicle Scan**, press **Install...** beside **Extended live data**, pick the file and give
    the make and model as OBDb names it (*Subaru-Impreza*). Or:
-   `canopener-cli car obdb import default.json Subaru-Impreza`
+   `canopener-cli car obdb import default.json Subaru-Impreza` (or the unzipped folder:
+   `canopener-cli car obdb import Subaru-Impreza-main Subaru-Impreza`)
 
 After the next vehicle scan, the signalset installed for the car's make is used (**Extended live
 data** at the top of **Vehicle Scan** says which, and why; pick another there, or **Off**). Its
-values show in **Live Data** (grouped as *OBDb*) and **Stream** asks for them too. Values OBDb is
-still checking are left out.
+values show in **Live Data** (grouped as *OBDb*) and **Stream** asks for them too, each as often as
+OBDb says. Values OBDb is still checking (for the car's model year) are left out, and the scan's
+steps say how many. For many models that's most of them, so tick **Include unconfirmed (marked ?)**
+to show them anyway, each name ending in **?** (CLI: `--obdb-unconfirmed`). On the handheld:
+**Car > Scan > More... > Extended live data...** and **OBDb values still being checked...**.
 
 ## Machine profiles
 

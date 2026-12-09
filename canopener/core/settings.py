@@ -46,6 +46,7 @@ DEFAULTS: dict = {
     "hardware.restart_after": 0,                 # when boot settings were last changed (a restart finishes them)
     "upload.profiles": True,            # send profiles made on this unit to the upload server too (core.upload)
     "elm.adapter": "",                  # Bluetooth OBD: the adapter's address (core.bluetooth, can.elm327)
+    "car.extended_unconfirmed": False,  # also OBDb's values still being checked for the car's year, marked ?
     "car.extended": "",                 # OBDb signalset for extended live data: "" by make, "-" off (core.obdb)
     "elm.protocol": "0",                # its ATSP protocol: "0" searches, "6" = CAN 11-bit 500k, "A" = J1939 ...
     "elm.bus": "",                      # a plugin's bus setup id (core.adapter_buses), "" = none

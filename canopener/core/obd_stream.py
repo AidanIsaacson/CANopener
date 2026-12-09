@@ -4,11 +4,14 @@ A car's diagnostic port only carries live values when a tester asks, so a live v
 capture that's recording) needs a loop asking for them. The answers are decoded passively by
 ``core.live.ObdLiveData`` from the frames on the bus, so this only sends requests.
 
-Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``).
+Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``),
+each asked at its own interval (its ``freq``).
 """
 
 import threading
 import time
+
+from .obdb import due as obdb_due
 
 POLL_GAP = 0.01         # between requests: ~100/s at most, polite to a busy gateway
 
@@ -20,6 +23,7 @@ class ObdStreamer:
         self.todo: list[tuple[int, int]] = []     # (module response id, PID); replace it any time
         self.extra: list = []           # core.obdb.Command: an installed signalset's values, asked too
         self._clients: dict = {}
+        self._last: dict = {}           # id(OBDb command) -> when it was last asked (each has its own interval)
         self.rate = 0.0                 # answers per second
         self._running = False
         self._thread: threading.Thread | None = None
@@ -46,14 +50,10 @@ class ObdStreamer:
 
     def _ask(self, cmd) -> bool:
         """One OBDb command (a read); the answer is decoded passively like the PIDs'."""
-        from .uds import UdsClient
-        t = cmd.target
-        key = (t.request_id, t.extended, t.address)
-        c = self._clients.get(key)
-        if c is None:
-            c = self._clients[key] = UdsClient(self.client.session, target=t, timeout=0.3)
+        from . import obdb
+        self._last[id(cmd)] = time.time()
         try:
-            return bool(c.request(cmd.request))
+            return bool(obdb.ask(obdb.client_for(self.client.session, cmd, self._clients, 0.3), cmd, 0.3))
         except Exception:               # noqa: BLE001 - unanswered or refused: try again next round
             return False
 
@@ -61,9 +61,9 @@ class ObdStreamer:
         n, t0 = 0, time.time()
         try:
             while self._running:
-                todo, extra = list(self.todo), list(self.extra)
+                todo, extra = list(self.todo), obdb_due(list(self.extra), self._last)
                 if not todo and not extra:
-                    time.sleep(0.2)
+                    time.sleep(0.05 if self.extra else 0.2)
                 for ecu, pid in todo:
                     if not self._running:
                         break

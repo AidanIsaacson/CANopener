@@ -25,6 +25,14 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Extended live data from OBDb:** install a model's signalset from OBDb (CC BY-SA, so not built
   in: **Install...** on Vehicle Scan, or `canopener-cli car obdb import FILE`) and **Live Data** adds the maker's own values (tyre
   pressures, transmission temperature ...); **Stream** asks for them too.
+- **OBDb, read the way OBDb means it:** CANopener reads OBDb's files unchanged and follows its whole
+  format: 29-bit modules, model-year files and filters, values OBDb is still checking left out for
+  that year (or shown, marked **?**, if you ask for them), computed values (an odometer in the unit the car reports), named states (*On* / *Off*),
+  each value asked as often as OBDb says, and the session and wait some modules need. Checked
+  against OBDb's own recorded answers: every one of the 7,491 values for the Toyota Sienna,
+  Subaru Impreza and Chevrolet Silverado 2500 decodes as OBDb's tests expect. Install a whole downloaded model (year files and
+  licence too), pick one on the handheld (**Car > Scan > More... > Extended live data...**), or let
+  a plugin bring a folder of them.
 - **What a scan tool asked, in words:** a capture's `summary.txt` lists every diagnostic request
   and answer (CANopener's, or a dealer-level tool you recorded at work), with anything that changes
   the car marked **!**.

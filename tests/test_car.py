@@ -279,6 +279,18 @@ def test_obd_adapter_flow_control_for_own_answer_id():
         finally:
             c.close()
         assert any(cmd.replace(" ", "").upper() == "ATFCSH241" for cmd in conn.simulator.adapter.commands)
+
+        # an OBDb command with 'fcm1' gets the same, even where the answer ID is the usual + 8
+        from canopener.core import obdb
+        conn.simulator.car.modules.append(SimModule(
+            "BODY2", "uds", 0x752, 0x75A, False, dtcs=[], ident={0x1022: b"\x01\x02\x03\x04\x05\x06\x07\x08"}))
+        s = obdb.parse({"commands": [{"hdr": "752", "fcm1": True, "tmo": "64", "cmd": {"22": "1022"}, "freq": 1,
+                                      "signals": [{"id": "X", "name": "X", "fmt": {"bix": 56, "len": 8, "max": 255,
+                                                                                    "unit": "scalar"}}]}]})
+        before = len(conn.simulator.adapter.commands)
+        (cmd, values), = obdb.read_once(conn.session, s.commands)
+        assert values[0][1] == 8.0
+        assert any(c.replace(" ", "").upper() == "ATFCSH752" for c in conn.simulator.adapter.commands[before:])
     finally:
         conn.close()
 
@@ -287,14 +299,17 @@ def test_obd_adapter_flow_control_for_own_answer_id():
 # A made-up signalset in OBDb's format, for the simulator's made-up wheel-speed identifier 0x4001.
 MADE_UP_SIGNALSET = {
     "commands": [
-        {"hdr": "18DA28F1", "rax": "18DAF128", "cmd": {"22": "4001"}, "freq": 1,
+        {"hdr": "DA28", "rax": "28", "cmd": {"22": "4001"}, "freq": 1,
          "signals": [{"id": "SIM_WS_FL", "path": "Wheels", "name": "Front left wheel speed",
                       "fmt": {"len": 8, "unit": "kilometersPerHour", "max": 255}},
                      {"id": "SIM_WS_RR", "path": "Wheels", "name": "Rear right wheel speed",
                       "fmt": {"bix": 24, "len": 8, "unit": "kilometersPerHour", "max": 255}}]},
-        {"hdr": "7E0", "dbg": True, "cmd": {"22": "4002"}, "signals": [{"id": "SIM_DBG", "fmt": {"len": 8}}]},
-        {"hdr": "7E0", "cmd": {"2E": "4002"}, "signals": [{"id": "SIM_WRITE", "fmt": {"len": 8}}]},
-    ]}
+        {"hdr": "7E0", "dbg": True, "cmd": {"22": "4002"}, "freq": 1,
+         "signals": [{"id": "SIM_DBG", "fmt": {"len": 8}}]},
+        {"hdr": "7E0", "cmd": {"2E": "4002"}, "freq": 1, "signals": [{"id": "SIM_WRITE", "fmt": {"len": 8}}]},
+    ],
+    "synthetics": [{"id": "SIM_WS_RATIO", "name": "Front left / rear right", "path": "Wheels", "max": 2,
+                    "unit": "scalar", "formula": {"op": "ratio", "a": "SIM_WS_FL", "b": "SIM_WS_RR"}}]}
 
 
 def test_obdb_signalset_import_pick_and_read(car, tmp_path, monkeypatch):
@@ -308,7 +323,8 @@ def test_obdb_signalset_import_pick_and_read(car, tmp_path, monkeypatch):
     src.write_text(json.dumps(MADE_UP_SIGNALSET))
     dest, s = obdb.import_file(str(src))
     assert obdb.installed() == ["Honda-Simcar"] and s.count() == 2 and s.count(debug=True) == 3
-    assert all(c.request[0] != 0x2E for c in s.commands)            # writes are never taken in
+    assert all(c.request[0] != 0x2E for c in s.commands) and "isn't a read" in s.skipped[0][1]
+    assert s.commands[0].target.request_id == 0x18DA28F1 and s.commands[0].target.response_id == 0x18DAF128
     with pytest.raises(ValueError):
         obdb.import_file(str(src), "../evil")
 
@@ -322,18 +338,113 @@ def test_obdb_signalset_import_pick_and_read(car, tmp_path, monkeypatch):
 
     # streamed: the answers land in the Live model, decoded passively
     live = ObdLiveData()
-    live.use_obdb(obdb.Decoder(sc.obdb_commands))
+    live.use_obdb(sc.obdb_decoder())
     st = ObdStreamer(ObdClient(car.session))
     st.extra = sc.obdb_commands
     st.start([])
     try:
         import time
         end = time.time() + 5
-        while time.time() < end and not live.order:
+        while time.time() < end and len(live.order) < 3:
             live.sample(car.session)
             time.sleep(0.1)
     finally:
         st.stop()
     rows = [live.rows[k] for k in live.order]
-    assert {r.sig.name for r in rows} == {"Front left wheel speed", "Rear right wheel speed"}
+    assert {r.sig.name for r in rows} == {"Front left wheel speed", "Rear right wheel speed", "Front left / rear right"}
     assert live.ids(rows[0]) == ("OBDb", "18DAF128") and rows[0].value == 48.0
+
+
+def test_obdb_format_follows_the_schema_and_reference_decoder(tmp_path):
+    """Each rule of OBDb's format as its schema and reference decoder define it (made-up values)."""
+    import json
+    import os
+
+    from canopener.core import obdb
+    sd = obdb._signal
+    # scale, then hold to min (default 0) .. max, then 'no value' at nullmin / nullmax
+    assert sd({"fmt": {"len": 8, "add": -40, "max": 215, "unit": "celsius"}}).decode(b"\x10") == 0.0
+    assert sd({"fmt": {"len": 8, "add": -40, "min": -40, "max": 215, "unit": "celsius"}}).decode(b"\x10") == -24.0
+    assert sd({"fmt": {"len": 8, "max": 255, "nullmax": 255, "unit": "scalar"}}).decode(b"\xff") is None
+    assert sd({"fmt": {"len": 16, "max": 65535, "unit": "rpm", "div": 4}}).decode(b"\x10\x00") == 1024.0
+    assert sd({"fmt": {"len": 16, "blsb": True, "max": 65535, "unit": "rpm"}}).decode(b"\x00\x10") == 4096.0
+    assert sd({"fmt": {"len": 8, "sign": True, "min": -128, "max": 127, "unit": "degrees"}}).decode(b"\xfe") == -2.0
+    # a map gives the value (synthetics use it) and shows the description; unmapped: nothing
+    m = sd({"fmt": {"len": 8, "map": {"1": {"value": "KM", "description": "Kilometers"}, "2": "MI"}}})
+    assert m.decode(b"\x01") == "KM" and m.shown("KM") == "Kilometers" and m.decode(b"\x02") == "MI"
+    assert m.decode(b"\x07") is None
+    assert sd({"fmt": {"len": 1, "max": 1, "unit": "offon"}}).shown(1) == "On"
+    assert sd({"fmt": {"len": 1, "max": 1, "unit": "noyes"}}).shown(0) == "No"
+    assert sd({"fmt": {"len": 24, "max": 1, "unit": "ascii"}}).decode(b"ABC") == "ABC"
+
+    # model years: inclusive, 'from' after 'to' means outside the range, or'd with the years
+    f = obdb.Filter.from_json
+    assert f({"from": 2012, "to": 2016}).matches(2014) and not f({"from": 2012, "to": 2016}).matches(2018)
+    assert f({"from": 2021, "to": 2010}).matches(2022) and not f({"from": 2021, "to": 2010}).matches(2015)
+    assert f({"to": 2010, "years": [2014]}).matches(2014)
+
+    doc = {"commands": [
+        {"hdr": "7A2", "tmo": "64", "fcm1": True, "cmd": {"22": "1135"}, "freq": 5,
+         "dbgfilter": {"to": 2010, "from": 2026},
+         "signals": [{"id": "RAW", "name": "Odometer raw", "hidden": True,
+                      "fmt": {"len": 16, "max": 65535, "unit": "unknown"}},
+                     {"id": "UNIT", "name": "Odometer unit", "fmt": {"bix": 16, "len": 8, "map": {
+                         "1": {"value": "KM", "description": "Kilometers"},
+                         "2": {"value": "MI", "description": "Miles"}}}}]},
+        {"hdr": "DA30", "rax": "30", "pri": "18", "cmd": {"22": "0101"}, "freq": 1, "din": "03", "dout": "01",
+         "filter": {"from": 2015},
+         "signals": [{"id": "A", "name": "A", "fmt": {"len": 8, "max": 255, "unit": "volts"}}]},
+        {"hdr": "DA31", "rax": "18DBF131", "cmd": {"22": "0102"}, "freq": 1,
+         "signals": [{"id": "B", "name": "B", "fmt": {"len": 8, "max": 255, "unit": "volts"}}]},
+        {"hdr": "7E0", "cmd": {"22": "0103"}, "freq": 1, "din": "02",
+         "signals": [{"id": "C", "name": "C", "fmt": {"len": 8, "max": 255, "unit": "volts"}}]},
+        {"hdr": "7E0", "proto": "14230", "cmd": {"21": "01"}, "freq": 1,
+         "signals": [{"id": "D", "name": "D", "fmt": {"len": 8, "max": 255, "unit": "volts"}}]}],
+        "synthetics": [{"id": "ODO", "name": "Odometer", "path": "Trips", "max": 999999, "unit": "kilometers",
+                        "formula": {"op": "unit", "value": "RAW", "key": "UNIT",
+                                    "units": {"KM": "kilometers", "MI": "miles"}}}],
+        "ecu": [{"hdr": "7A2", "type": "body"}]}
+    s = obdb.parse(doc, "Madeup-Car")
+    odo, a, b = s.commands
+    assert odo.timeout == 0.4 and odo.flow_control and odo.freq == 5 and odo.id == "7A2.221135"
+    assert odo.is_debug(2008) and not odo.is_debug(2014) and not odo.is_debug(None)
+    assert (a.target.request_id, a.target.response_id) == (0x18DA30F1, 0x18DAF130)
+    assert (a.session_in, a.session_out) == (3, 1)
+    assert b.target.response_id == 0x18DBF131
+    assert sorted(why for _w, why in s.skipped) == ["a K-line command: not asked yet",
+                                                     "needs diagnostic session 02, which a read doesn't enter"]
+    assert s.for_year(2008) == [b] and s.for_year(2014) == [odo, b] and s.for_year(2016) == [odo, a, b]
+    assert s.count(2016) == 3 and s.module_kind(odo) == "body"
+
+    # values OBDb is still checking for a year: left out unless asked for, then marked ?
+    assert s.pick_commands(2008) == [b]
+    assert s.pick_commands(2008, unconfirmed=True) == [odo, b]
+    assert all(sig.unconfirmed for sig in odo.signals) and not b.signals[0].unconfirmed
+    assert s.synthetics[0].unconfirmed
+    from canopener.core.live import ObdbSignal
+    assert ObdbSignal(odo.signals[1], []).name.endswith(" ?")
+    assert s.pick_commands(2014, unconfirmed=True) == [odo, b] and not odo.signals[0].unconfirmed
+    assert not s.synthetics[0].unconfirmed
+
+    dec = obdb.Decoder(s.commands, s.synthetics_for(s.commands))
+    got = dec.feed(0x7AA, False, bytes([0x06, 0x62, 0x11, 0x35, 0x03, 0xE8, 0x02]))
+    shown = {d.id: (v, d.unit) for _e, d, v in got}
+    assert shown == {"UNIT": ("Miles", ""), "ODO": (1000.0, "mi")}           # the raw count is hidden
+
+    # a model's year files: the narrowest range holding the year wins whole, else default.json
+    src = tmp_path / "Madeup-Car" / "signalsets" / "v3"
+    src.mkdir(parents=True)
+    (src / "default.json").write_text(json.dumps(doc))
+    (src / "2015-2030.json").write_text(json.dumps({"commands": doc["commands"][1:3]}))
+    (src / "2016-2018.json").write_text(json.dumps({"commands": doc["commands"][2:3]}))
+    (tmp_path / "Madeup-Car" / "LICENSE").write_text("CC BY-SA 4.0")
+    dest, _s = obdb.import_file(str(tmp_path / "Madeup-Car"), folder=str(tmp_path / "installed"))
+    assert sorted(os.listdir(dest)) == ["2015-2030.json", "2016-2018.json", "LICENSE", "default.json"]
+    assert obdb.installed(str(tmp_path / "installed")) == ["Madeup-Car"]
+    assert [os.path.basename(obdb.load(dest, y).path) for y in (2010, 2015, 2017, None)] == \
+        ["default.json", "2015-2030.json", "2016-2018.json", "default.json"]
+    for name in os.listdir(src):                # installed unchanged
+        assert (src / name).read_bytes() == open(os.path.join(dest, name), "rb").read()
+
+    # each command at its own interval
+    assert obdb.due(s.commands, {id(odo): 100.0}, now=102.0) == [a, b]

@@ -1140,7 +1140,8 @@ class DeviceContext:
             self.post(show)
 
         scan = carscan.CarScan(self.session, full=full, obd_client=self.obd_client, on_step=on_step,
-                               extended_choice=self.settings.get("car.extended") or "")
+                               extended_choice=self.settings.get("car.extended") or "",
+                               extended_unconfirmed=bool(self.settings.get("car.extended_unconfirmed")))
         self.car, self.car_report, self.car_steps = scan, None, []
         expect = (180.0 if full else 20.0) if scan.slow else (6.0 if full else 3.0)
         return self.run_job("Full scan" if full else "Scanning the car", scan.run, self._car_scanned, expect=expect)
@@ -1151,11 +1152,35 @@ class DeviceContext:
         if report.code_count():
             self.cue("codes")
 
+    def car_extended_options(self) -> list[tuple[str, str]]:
+        """The extended live data choices: (label, choice) for 'by the car's make', each installed
+        OBDb signalset, and off."""
+        from ..core import obdb
+        return [("By the car's make", "")] + [(n.replace("-", " "), n) for n in obdb.installed()] + [("Off", "-")]
+
+    def car_set_extended(self, choice: str):
+        """Pick the OBDb signalset for extended live data (kept in settings); a finished scan uses
+        it straight away and says what it picked, and why."""
+        self.settings.set("car.extended", choice)
+        if self.car is not None and self.car_report is not None:
+            self.car.use_extended(choice)
+            self._car_extended()
+            r = self.car_report
+            self.toast(f"Extended live data: {r.extended or 'none'}")
+
+    def car_set_unconfirmed(self, on: bool):
+        """Also show the OBDb values still being checked for the car's year (marked ?), or not."""
+        self.settings.set("car.extended_unconfirmed", bool(on))
+        if self.car is not None and self.car_report is not None:
+            self.car.use_extended(self.settings.get("car.extended") or "", bool(on))
+            self._car_extended()
+            self.toast(self.car_report.extended_why.split("; ")[1] if "; " in self.car_report.extended_why
+                       else self.car_report.extended_why)
+
     def _car_extended(self):
         """An installed OBDb signalset's values: decoded in Live, asked for while streaming."""
-        from ..core import obdb
         cmds = list(self.car.obdb_commands) if self.car is not None else []
-        self.obd_live.use_obdb(obdb.Decoder(cmds) if cmds else None)
+        self.obd_live.use_obdb(self.car.obdb_decoder() if cmds else None)
         if self.obd_streamer is not None:
             self.obd_streamer.extra = cmds
 

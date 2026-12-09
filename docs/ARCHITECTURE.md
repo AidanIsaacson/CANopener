@@ -176,12 +176,21 @@ words) and `watch.py` (`ToolWatch`: a passive decoder of any tester's requests a
 the capture report uses to say what a recorded scan tool asked). `obd/codebook.py` serves the obdex
 titles (loaded on first use) and the full help (loaded only when asked).
 
-**Extended live data** (`core/obdb.py`): OBDb signalsets the user imports
-(`~/.config/canopener/obdb/`; not shipped today. CC BY-SA: OBDb's files may ship unchanged and
-kept apart, never edited or merged into our data; CLAUDE.md has the rule). `pick()` chooses one for the scanned make
-(or the user's `car.extended` choice); its commands (reads only: 0x22, 0x21, 0x01, 0x09) are
-polled by `core/obd_stream.py` and decoded passively by `obdb.Decoder`, feeding
-`ObdLiveData.use_obdb` rows keyed `OBDB:<id>`.
+**Extended live data** (`core/obdb.py`): OBDb signalsets read in OBDb's own format, unchanged
+(the schema is `signals.json` in github.com/OBDb/.schemas; the module's docstring says how each
+field is used, and where it follows our reading because OBDb's files don't say). They come from the
+user's folder (`~/.config/canopener/obdb/`: single files, or a model's `signalsets/v3` folder with
+its year files and LICENSE) or a plugin's (`obdb_dirs()`). Not shipped in this repo today
+(CC BY-SA: OBDb's files may ship unchanged and kept apart, never edited or merged into our data;
+CLAUDE.md has the rule). `pick()` chooses one for the scanned make (or the user's `car.extended`
+choice) and `load(path, year)` the year's file; `for_year()` drops OBDb's still-checked commands
+(`dbg`, `dbgfilter`) and K-line ones. The commands (OBDb's format only has reads: services 01, 21,
+22) are polled by `core/obd_stream.py`, each at its own `freq`, through `obdb.ask()` (its
+`din` / `dout` session, a longer `tmo` wait, `fcm1` flow control on an ELM adapter), and decoded
+passively by `obdb.Decoder` with the synthetics, feeding `ObdLiveData.use_obdb` rows keyed
+`OBDB:<id>`. `scripts/obdb_conformance.py` decodes an OBDb model repository's own test cases
+(`tests/test_cases/<year>/commands/*.yaml`) with this code and compares: all 7,491 values for the
+Toyota Sienna, Subaru Impreza and Chevrolet Silverado 2500 match (2026-12-09).
 
 The ELM backend switches between 11- and 29-bit IDs by moving to the partner protocol (ATSP 6<->7,
 8<->9), and where a module answers on an ID other than request + 8 (GM's 0x241 -> 0x641, say) it
@@ -517,9 +526,9 @@ in order within each group. Other docs refer to these by name.
   `canopener-cli car` (the whole-car scan above). Still to do: check the scan on real cars (a
   2016 Duramax, a 2014 Impreza; the 1999 Sienna only has the K-line path), and the ELM width
   switch and flow-control header on a real adapter; confirm vehicle-library addresses from our
-  captures (`"sure": true`); a maker's own codes and DIDs from public sources; picking an OBDb
-  signalset on the handheld (today: the desktop combo or `car --extended`); each OBDb command's
-  own polling rate (`freq`) in Stream; KWP2000 snapshots; UDS on the K-line for non-CAN cars.
+  captures (`"sure": true`); a maker's own codes and DIDs from public sources; OBDb's K-line
+  commands and extended addressing (`eax`) through an ELM adapter; OBDb's generic signalset (the
+  standard PIDs its tests also cover); KWP2000 snapshots; UDS on the K-line for non-CAN cars.
 * **Shared settings.** *Partly done:* `core/settings.py` (`~/.config/canopener/settings.json`)
   holds what both UIs share and the handheld uses it. The desktop GUI still keeps interface,
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once

@@ -483,6 +483,7 @@ class ElmBackend(CanBackend):
         self._header: tuple | None = None   # (can_id, extended) currently set with ATSH
         self._filter: str | None = None     # ATCRA argument currently set ("" = automatic)
         self._answers: dict[tuple, int] = {}    # (request id, extended) -> the ID its answer comes on
+        self._own_fc: set = set()               # (request id, extended): we set the flow control (OBDb 'fcm1')
         self._fc: int | None = None         # the flow-control header set with ATFCSH (None: automatic)
         self.home_protocol = ""             # the protocol the vehicle answered OBD-II on (before any switch)
         self._search_failed = 0.0           # when the last protocol search found no vehicle
@@ -844,6 +845,16 @@ class ElmBackend(CanBackend):
                            "Bluetooth OBD adapter yet: use a CAN adapter.")
         self._answers[(target.request_id, target.extended)] = target.response_id
 
+    def force_flow_control(self, target):
+        """Send the flow control for this module's answers to its request ID ourselves (ATFCSH /
+        ATFCSD / ATFCSM1), whatever ID it answers on: an OBDb command's ``fcm1``."""
+        self.expect_response(target)
+        key = (target.request_id, target.extended)
+        if key not in self._own_fc:
+            self._own_fc.add(key)
+            if self._header == key:
+                self._header = None             # set it again with the next request
+
     def _switch_width(self, extended: bool):
         """Some cars keep modules on 29-bit IDs beside 11-bit OBD-II (Honda's chassis modules, say):
         an adapter speaks one width at a time, so it moves to the other CAN protocol at the same
@@ -880,7 +891,8 @@ class ElmBackend(CanBackend):
             self._filter = want
         # The adapter sends its flow control to the answer's ID - 8 (11-bit) or to 18DAxxF1
         # (29-bit). A module answering elsewhere (GM's 0x241 -> 0x641, say) needs it set.
-        fc = can_id if answer is not None and default_flow_control(answer, extended) != can_id else None
+        fc = can_id if (answer is not None and default_flow_control(answer, extended) != can_id) or \
+            (can_id, extended) in self._own_fc else None
         if fc != self._fc:
             if fc is None:
                 self._at("ATFCSM0")

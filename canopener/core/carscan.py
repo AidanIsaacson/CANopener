@@ -238,7 +238,7 @@ class CarScan:
 
     def __init__(self, session, *, full: bool = False, obd_client=None, makers: list | None = None,
                  on_step=None, timeout: float | None = None, read_codes: bool = True,
-                 extended_choice: str = "", obdb_dir: str | None = None):
+                 extended_choice: str = "", obdb_dir: str | None = None, extended_unconfirmed: bool = False):
         self.session = session
         self.full = full
         self.obd_client = obd_client
@@ -254,6 +254,7 @@ class CarScan:
         self._stop = threading.Event()
         self.extended_choice = extended_choice    # an OBDb signalset the user picked ('' : by make)
         self.obdb_dir = obdb_dir
+        self.extended_unconfirmed = extended_unconfirmed   # also OBDb's values still being checked (marked ?)
         self.obdb = None                    # core.obdb.Signalset in use
         self.obdb_commands: list = []       # its commands for this car's model year
 
@@ -610,9 +611,12 @@ class CarScan:
         elif letters == {"B"}:
             m.kind, m.kind_why = "body", "its codes are all body (B) codes"
 
-    def use_extended(self, choice: str = "") -> str:
+    def use_extended(self, choice: str = "", unconfirmed: bool | None = None) -> str:
         """Pick the OBDb signalset for extended live data (``core.obdb``): the user's ``choice``,
-        else the one installed for this make. Says what it picked and why, as a step."""
+        else the one installed for this make; ``unconfirmed``: also the values OBDb is still
+        checking for this year, marked as such. Says what it picked and why, as a step."""
+        if unconfirmed is not None:
+            self.extended_unconfirmed = unconfirmed
         from . import obdb
         r = self.report
         make = r.vin_info.make if r.vin_info is not None else ""
@@ -624,17 +628,37 @@ class CarScan:
         self.obdb, self.obdb_commands = None, []
         if name:
             try:
-                self.obdb = obdb.load(obdb.path_of(name, self.obdb_dir))
                 year = r.vin_info.year if r.vin_info is not None else None
-                self.obdb_commands = self.obdb.for_year(year)
-                why += f"; {sum(len(c.signals) for c in self.obdb_commands)} values" + \
-                    (f" for {year}" if year else "")
+                self.obdb = obdb.load(obdb.path_of(name, self.obdb_dir), year)
+                self.obdb_commands = self.obdb.pick_commands(year, self.extended_unconfirmed)
+                sigs = [s for c in self.obdb_commands for s in c.signals if not s.hidden]
+                sigs += self.obdb.synthetics_for(self.obdb_commands)
+                unsure = sum(1 for s in sigs if s.unconfirmed)
+                why += f"; {len(sigs) - unsure} values OBDb has confirmed" + (f" for {year}" if year else "") + \
+                    f" ({os.path.basename(self.obdb.path)})"
+                if unsure:
+                    why += f", and {unsure} it's still checking, marked ?"
+                else:
+                    left = self.obdb.count(year, debug=True) - self.obdb.count(year)
+                    if left:
+                        why += f"; {left} more it's still checking" + (" for this year" if year else "") + \
+                            " left out (they can be shown, marked ?)"
+                if self.obdb.skipped:
+                    why += f"; {len(self.obdb.skipped)} not asked ({self.obdb.skipped[0][1]}" + \
+                        (", ..." if len(self.obdb.skipped) > 1 else "") + ")"
             except (OSError, ValueError) as e:
                 name, why = "", f"{name} couldn't be read: {e}"
         r.extended, r.extended_why = name, why
         if name or names:
             self.step(NOTE, f"Extended live data: {name or 'none'}", f"{why}; {obdb.CREDIT}" if name else why)
         return name
+
+    def obdb_decoder(self):
+        """A passive decoder for the extended live data in use (values and synthetics), or None."""
+        from . import obdb
+        if not self.obdb_commands:
+            return None
+        return obdb.Decoder(self.obdb_commands, self.obdb.synthetics_for(self.obdb_commands) if self.obdb else [])
 
     # --- actions on a finished scan ---
     def read_snapshot(self, m: Module, code: str) -> dict:

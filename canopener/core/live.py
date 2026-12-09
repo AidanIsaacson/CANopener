@@ -240,7 +240,7 @@ class ObdbSignal:
 
     @property
     def name(self) -> str:
-        return self.sdef.name
+        return self.sdef.name + (" ?" if getattr(self.sdef, "unconfirmed", False) else "")
 
     @property
     def unit(self) -> str:

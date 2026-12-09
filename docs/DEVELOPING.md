@@ -169,9 +169,13 @@ The car scan's built-in knowledge is data files, each with its source:
 * **`canopener/obd/data/`**: the obdex code book (`scripts/gen_obdex.py`, needs PyYAML at build
   time only) and the VIN maker table (`scripts/gen_wmi.py`, from NHTSA vPIC's download). Generated:
   rerun the script, don't hand-edit.
-* **OBDb signalsets** (CC BY-SA 4.0) aren't in the repo today: `canopener-cli car obdb import FILE MAKE-MODEL`
-  copies one into `~/.config/canopener/obdb/`. They may ship as OBDb's own files, unchanged and kept
-  apart with their licence; never edit them or merge them into our data (CLAUDE.md, "Codes and names").
+* **OBDb signalsets** (CC BY-SA 4.0) aren't in the repo today: `canopener-cli car obdb import PATH`
+  copies a model's file, or its whole checkout (year files and LICENSE too), into
+  `~/.config/canopener/obdb/`, unchanged; a plugin can bring a folder of them (`obdb_dirs()`). They
+  may ship as OBDb's own files, unchanged and kept apart with their licence; never edit them or
+  merge them into our data (CLAUDE.md, "Codes and names"). After changing `core/obdb.py`, run
+  `scripts/obdb_conformance.py` on a few OBDb model checkouts (needs PyYAML): it decodes their own
+  test cases and lists anything that comes out differently.
 
 **Keep OEM data private.** Profiles generated from dealer-tool data, paid or licensed manuals or
 anything under NDA belong in `~/.config/canopener/profiles/` or a private plugin, never in this
@@ -181,7 +185,7 @@ public repository, however they're reworded (a test fails if dealer-tool files a
 
 Separately installed Python packages can extend CANopener without changing this repository: a
 package declares an entry point in the `canopener.plugins` group and can then add tabs and menu
-actions, `canopener-cli` commands, folders of profiles, transmit actions and bus setups for
+actions, `canopener-cli` commands, folders of profiles or OBDb signalsets, transmit actions and bus setups for
 Bluetooth OBD adapters (`adapter_buses()`: adapter commands only). See
 [`canopener/plugins.py`](../canopener/plugins.py) for the hooks. Anything a plugin sends that
 changes a machine must confirm with the user first, and `Session.send_frame` refuses in
