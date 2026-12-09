@@ -5,6 +5,16 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Auto tells Zapi controllers apart:** traction, hydraulic pump, steering, CAN I/O and display each
+  get their own name (*Zapi ACE2 hydraulic pump controller*) instead of all being "2uC / ACE3
+  family". They say which they are in their hardware version, which some trucks keep at sub-index 1:
+  Auto now asks there when sub-index 0 is refused. Checked on a Hyster R30XM3 by unplugging each
+  controller in turn, and against a Yale NR045's recorded answers.
+- **Zapi's own alarm numbers in a controller's stored errors are named** (*Vmn High?* for 1F), marked
+  as a guess. A bare fault number anywhere else is said to be the machine maker's own
+  (*Fault 60 in the machine maker's own list*), because the same number means something else there.
+- **Auto's report:** a node only heard answering a read is no longer said to have a heartbeat, and
+  empty slots in an error history aren't counted as stored errors.
 - **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop
   and handheld). An oil pressure code shows oil pressure, oil temperature and level, coolant
   temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration

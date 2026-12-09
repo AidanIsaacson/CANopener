@@ -25,6 +25,13 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
          "clear": "how its fault history is cleared, in words",
          "unconfirmed": ["what isn't checked against a capture yet"]}]}
 
+``"match": {"hardware": ["ACE0"]}`` goes by the hardware version text (0x1009), the whole of it:
+Zapi's says which controller it is. A node that gives no vendor ID still matches when its device
+name is one of the file's ``"anonymous"`` names (what that maker's nodes answer when they don't say).
+``"like": "zapi-2uc"`` takes the faults, EMCY format and clear method of an earlier entry in the same
+file. ``"own_numbers": "zapi"`` says the node's own history may hold the maker's bare alarm number
+(the fault entries' ``"zapi"`` field) twice over, instead of an EMCY code: named with a ``?``.
+
 ``"match": {"any": true}`` makes an entry the maker's fallback: a node with that vendor ID that no
 other entry matches gets it (Zapi nodes answer "NA" as their name, so only the vendor tells).
 
@@ -61,6 +68,9 @@ class Device:
     source: str
     names: tuple[str, ...] = ()           # 0x1008 device names that identify it (case-insensitive, prefix)
     products: tuple[int, ...] = ()        # 0x1018 sub 2 product codes
+    hardware: tuple[str, ...] = ()        # 0x1009 hardware version texts (case-insensitive, the whole text)
+    anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
+    own_numbers: str = ""                 # the fault entries' field with the maker's bare alarm number
     objects: dict = field(default_factory=dict)     # (index, sub) -> {"name", "unit", "scale", ...}
     emcy: str = ""
     clear: str = ""
@@ -74,21 +84,29 @@ class Device:
     def object(self, index: int, sub: int) -> dict | None:
         return self.objects.get((index, sub)) or self.objects.get((index, -1))
 
-    def fault(self, code: int) -> dict | None:
+    def fault(self, code: int, extra: int | None = None) -> dict | None:
         """What an EMCY / error-history code means on this device: its own entry for the code, or
-        for 0xFFxx codes the entry for xx (the maker's code: Curtis flash codes as hex digits)."""
+        for 0xFFxx codes the entry for xx (the maker's code: Curtis flash codes as hex digits).
+
+        ``extra`` is a history entry's high 16 bits. A bare number under 0x100 is only looked up
+        as the maker's own alarm number when the entry holds it twice (``own_numbers``): the same
+        bare number in an EMCY is the *machine* maker's, and can mean something else entirely."""
         f = self.faults.get(f"0x{code:04X}")
         if f is None and code >> 8 == 0xFF:
             f = self.faults.get(f"{code & 0xFF:02X}")
+        if f is None and self.own_numbers and 0 < code < 0x100 and extra == code:
+            f = next((x for x in self.faults.values() if x.get(self.own_numbers) == code), None)
+            if f is not None:
+                f = {**f, "name": f"{f.get('name', '')}?"}
         return f
 
-    def fault_text(self, code: int) -> str | None:
-        f = self.fault(code)
+    def fault_text(self, code: int, extra: int | None = None) -> str | None:
+        f = self.fault(code, extra)
         return str(f.get("name") or "") or None if f else None
 
-    def fault_detail(self, code: int) -> str:
+    def fault_detail(self, code: int, extra: int | None = None) -> str:
         """The longer form, for a report or a details page: name, what it does, how it clears."""
-        f = self.fault(code)
+        f = self.fault(code, extra)
         if not f:
             return ""
         bits = [str(f.get("name", ""))]
@@ -116,16 +134,23 @@ class Library:
         v = self.vendors.get(vendor) if vendor is not None else None
         return v.maker if v else ""
 
-    def match(self, vendor: int | None, product: int | None = None, name: str = "") -> tuple[Device | None, str]:
+    def match(self, vendor: int | None, product: int | None = None, name: str = "",
+              hardware: str = "") -> tuple[Device | None, str]:
         """(device, how it matched) for an identity, or (None, ""). The product code is the
-        strongest match, then the device name; both only within the same vendor when the
-        vendor is known."""
+        strongest match, then the hardware version, then the device name; all only within the same
+        vendor when the vendor is known. A hardware version is a short text anyone could use, so
+        without a vendor ID it only counts beside one of that maker's ``anonymous`` names."""
         name = (name or "").strip().lower()
         same = [d for d in self.devices if vendor is None or d.vendor is None or d.vendor == vendor]
         if product:
             for d in same:
                 if product in d.products:
                     return d, f"product code {product:08X}"
+        hw = (hardware or "").strip().upper()
+        if hw:
+            for d in same:
+                if hw in d.hardware and (vendor is not None and d.vendor == vendor or name in d.anonymous):
+                    return d, f"hardware version '{hw}'"
         if name:
             for d in same:
                 if any(name.startswith(n.lower()) for n in d.names):
@@ -166,8 +191,12 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     vendor = _int(doc.get("vendor"))
     maker = str(doc.get("maker") or "")
     source = str(doc.get("source") or "")
-    out = []
+    anonymous = tuple(str(n).strip().lower() for n in doc.get("anonymous", []))
+    out, raw = [], {}
     for d in doc.get("devices", []):
+        like = raw.get(str(d.get("like") or ""), {})
+        d = {**{k: like[k] for k in ("faults", "emcy", "clear", "own_numbers") if k in like}, **d}
+        raw[str(d.get("id") or "")] = d
         m = d.get("match") or {}
         out.append(Device(
             id=str(d.get("id") or ""), name=str(d.get("name") or d.get("id") or "?"), maker=maker,
@@ -175,6 +204,8 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             source=str(d.get("source") or source),
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
+            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous,
+            own_numbers=str(d.get("own_numbers") or ""),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},

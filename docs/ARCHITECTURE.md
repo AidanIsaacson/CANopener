@@ -282,7 +282,8 @@ exercise the real backend.
   Device knowledge comes from `core/devices.py` (`canopener/devices/*.json`, then
   `~/.config/canopener/devices/`): fault text (`Device.fault`, put on the Codes screen per node
   through `canopen.NODE_FAULTS` by `devices.assign` or a profile's `"devices"`), object names and
-  scales, and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
+  scales, matching by vendor ID, product code, hardware version (0x1009: which Zapi it is; texts are
+  also tried at sub-index 1, `CanopenClient.read_identity`) or device name, and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
   the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text.
   `core/classify.py` guesses a module's kind (`Kind`, never `sure` unless a CiA device type said it):
   from identity (device type, names), J1939 address / function, and the data's shape

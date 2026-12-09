@@ -66,6 +66,9 @@ def warning_clear(node: int) -> str:
             "is still there.")
 
 
+NO_SUCH_SUB = 0x06090011        # SDO abort: the object is there, that sub-index isn't
+
+
 class CanopenClient:
     """SDO reads (expedited and segmented), error history, node discovery, and the two
     confirm-first commands. One request at a time; answers come from a Session listener."""
@@ -169,13 +172,24 @@ class CanopenClient:
             (objects.IDENTITY, 3), (objects.IDENTITY, 4), (objects.ERROR_REGISTER, 0),
             (objects.HEARTBEAT_TIME, 0)]
 
+    def read_identity(self, node: int, index: int, sub: int = 0) -> bytes:
+        """``upload``, for an ``INFO`` object. Some nodes keep their name and versions as arrays:
+        sub 0 is refused with "sub-index does not exist" and the text is at sub 1 (Zapi's on a
+        Hyster R30XM3, whose own display asks for sub 1), so that's asked next."""
+        try:
+            return self.upload(node, index, sub)
+        except SdoAbort as e:
+            if index in objects.TEXT_OBJECTS and sub == 0 and e.code == NO_SUCH_SUB:
+                return self.upload(node, index, 1)
+            raise
+
     def node_info(self, node: int) -> list[tuple[str, str]]:
         """(label, text) for the standard identity objects the node has; ones it refuses are
         left out. Raises ``SdoError`` only if it doesn't answer at all."""
         out, answered = [], False
         for index, sub in self.INFO:
             try:
-                v = self.upload(node, index, sub)
+                v = self.read_identity(node, index, sub)
             except SdoAbort:
                 answered = True
                 continue
@@ -295,7 +309,8 @@ class CanopenCode:
 
     @property
     def text(self) -> str:
-        return canopen.fault_text(self.node, self.code)
+        extra = int.from_bytes(self.extra, "little") if self.status == "Stored" else None
+        return canopen.fault_text(self.node, self.code, extra)
 
     @property
     def register_text(self) -> str:

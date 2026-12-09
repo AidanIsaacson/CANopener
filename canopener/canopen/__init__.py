@@ -32,8 +32,9 @@ NODE_OVERRIDES: dict[int, str] = {}
 NODE_FAULTS: dict = {}
 
 
-def fault_text(node: int, code: int) -> str:
-    """An EMCY / error-history code in words: the node's device first, then the CiA 301 class."""
+def fault_text(node: int, code: int, extra: int | None = None) -> str:
+    """An EMCY / error-history code in words: the node's device first, then the CiA 301 class.
+    ``extra``: a history entry's high 16 bits, which some makers' numbers need (``core.devices``)."""
     fn = NODE_FAULTS.get(node)
-    text = fn(code) if fn is not None else None
+    text = fn(code, extra) if fn is not None else None
     return text or emcy.describe(code)

@@ -397,8 +397,15 @@ class AutoScan:
                 m.gaps.append(NOT_ASKED)
             return
         for n in heard.values():
-            m.modules.append(Module("canopen", n.node, how="heartbeat", state=n.state_text))
-        self.step(FOUND, f"CANopen node(s) {_nodes(heard)} confirmed by their heartbeat")
+            beats = n.heartbeat.count or n.state is not None
+            m.modules.append(Module("canopen", n.node, state=n.state_text if beats else "",
+                                    how="heartbeat" if beats else "heard answering a read (no heartbeat)"))
+        beating = [n.node for n in heard.values() if n.heartbeat.count or n.state is not None]
+        if beating:
+            self.step(FOUND, f"CANopen node(s) {_nodes(beating)} confirmed by their heartbeat")
+        if len(beating) < len(heard):
+            self.step(FOUND, f"CANopen node(s) {_nodes(set(heard) - set(beating))} heard answering a read",
+                      "something on the machine asks them; they sent no heartbeat")
         if s.listen_only:
             self.step(WARN, "Listen-only: the nodes can't be asked what they are",
                       "connect without listen-only to read their identity and PDO maps")
@@ -458,7 +465,7 @@ class AutoScan:
             if self.stopping:
                 return
             try:
-                vals[(index, sub)] = client.upload(n, index, sub)
+                vals[(index, sub)] = client.read_identity(n, index, sub)
                 mod.answered = True
             except SdoAbort:
                 mod.answered = True
@@ -505,9 +512,9 @@ class AutoScan:
             hist = client.error_history(n)
         except SdoError:
             hist = []
-        mod.history = [_history_text(mod, v) for v in hist]
-        if hist:
-            self.step(FOUND, f"Node {n:02X}: {len(hist)} stored error(s)", mod.history[0])
+        mod.history = [_history_text(mod, v) for v in hist if v]       # 0: an empty slot
+        if mod.history:
+            self.step(FOUND, f"Node {n:02X}: {len(mod.history)} stored error(s)", mod.history[0])
 
     def _clone_check(self, client: CanopenClient, mod: Module):
         """A node no entry names: does it answer at a known device's object numbers? Copies and
@@ -540,13 +547,16 @@ class AutoScan:
         mod.product = u(objects.IDENTITY, 2)
         name = vals.get((objects.DEVICE_NAME, 0))
         mod.device_name = objects.as_text(name).strip() if name else ""
+        said = mod.device_name
         if mod.device_name.upper() in NO_NAME:
             mod.device_name = ""
+        hw = vals.get((objects.HARDWARE_VERSION, 0))
+        hardware = objects.as_text(hw).strip() if hw else ""
         mod.identity = [(objects.name(i, s), text) for (i, s), v in vals.items()
                         if v and (text := objects.show(i, s, v).strip())]
         if mod.vendor == 0:
             mod.vendor = None               # 0: no vendor ID assigned (simulators, some small makers)
-        mod.device, mod.matched_by = self.library.match(mod.vendor, mod.product, mod.device_name)
+        mod.device, mod.matched_by = self.library.match(mod.vendor, mod.product, said, hardware)
         devices.assign(mod.address, mod.device)     # the Codes screen describes its codes from now on
         maker = self.library.maker(mod.vendor)
         if mod.device is not None:
@@ -812,7 +822,7 @@ def _nodes(ns) -> str:
 
 def _history_text(mod: Module, value: int) -> str:
     code, extra = value & 0xFFFF, value >> 16
-    detail = mod.device.fault_detail(code) if mod.device is not None else ""
+    detail = mod.device.fault_detail(code, extra) if mod.device is not None else ""
     flash = (mod.device.fault(code) or {}).get("flash") if mod.device is not None else None
     text = f"{code:04X} " + (detail or emcy.describe(code)) + (f" (flash code {flash})" if flash else "")
     return text + (f", extra {extra:04X}" if extra else "")

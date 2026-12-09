@@ -1,7 +1,7 @@
 {
  "vendor": "0x4950415A",
  "maker": "Zapi",
- "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words.",
+ "source": "Zapi's user manuals: 'ACE2 2uC User Manual' (AF2ZP0DA), 'ACE0 2uC & COMBIAC0 2uC User Manual' and 'ACE3 Inverter User Manual' (their alarm tables, which give each alarm's CANopen EMCY code); and our own capture of a Yale NR045 reach truck's nodes answering their identity (CANopener-PCST captures 20261125_123351 and 20261125_131452: vendor ID 0x4950415A, ASCII 'ZAPI', on nodes 18, 19, 20 and 40; device names 'NA'). Alarm names are Zapi's display names; what each does and how it clears are composed from the tables' effect and restart columns (scripts/devices_from_manual.py), in our words. Which controller a node is: the hardware version it answers (0x1009), from our own captures. Hyster R30XM3 order picker, 2026-12-09 (captures 20261209_112109, 112629 and 113028): node 08 'ACE0', 14 'AE2P', 18 'EPS', 19 'EPSS', 20 'CIOM', 07 'CIOS', 40 'DISP', all at sub-index 1 (sub 0 refused); confirmed by unplugging the hydraulic, traction and steer controllers one at a time (113028), which silenced 14, 08, and 18 with 19. Yale NR045 reach truck, 2026-11-25: node 08 'AET2', 10 'AE3M', 11 'AE3S', 18 and 19 'EPSW', 20 'CIO', 40 'DISP', at sub-index 0.",
  "devices": [
   {
    "id": "zapi-2uc",
@@ -9,6 +9,13 @@
    "match": {
     "any": true
    },
+   "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
+   "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
+   "own_numbers": "zapi",
+   "unconfirmed": [
+    "which Zapi model a node is, when its hardware version isn't one of the entries here: it gets this family's alarm list",
+    "a bare number stored twice in a node's own history (0x001F001F on the R30XM3's ACE0) read as Zapi's alarm number: shown with a '?'"
+   ],
    "faults": {
     "zapi:224": {
      "name": "Waiting For Node",
@@ -593,12 +600,128 @@
      "does": "stops traction",
      "clears": "let go of the traction or pump request"
     }
+   }
+  },
+  {
+   "id": "zapi-ace0",
+   "name": "Zapi ACE0 controller (traction?)",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "ACE0"
+    ]
    },
-   "emcy": "Error code: a standard CiA 301 code where one fits (0x6010 watchdog, 0x3610 EEPROM), else 0xFF00 plus Zapi's own alarm number (alarm 239 is 0xFFEF).",
-   "clear": "Zapi's alarm log is cleared from its console or display; the CiA 301 0x1003 clear is the fallback.",
    "unconfirmed": [
-    "which Zapi model a node is: Zapi nodes we've seen answer 'NA' as their name, so every Zapi node gets this family's alarm list"
+    "that it's traction: it is on a Hyster R30XM3, but the name gives only the model"
    ]
+  },
+  {
+   "id": "zapi-ace2-pump",
+   "name": "Zapi ACE2 hydraulic pump controller",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "AE2P"
+    ]
+   }
+  },
+  {
+   "id": "zapi-ace2-traction",
+   "name": "Zapi ACE2 traction controller?",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "AET2"
+    ]
+   },
+   "unconfirmed": [
+    "read from the name and one truck (a Yale NR045, where its speed follows the travel input)"
+   ]
+  },
+  {
+   "id": "zapi-ace3",
+   "name": "Zapi ACE3 controller",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "AE3M"
+    ]
+   },
+   "unconfirmed": [
+    "what it drives isn't in the name (the pump on a Yale NR045)"
+   ]
+  },
+  {
+   "id": "zapi-ace3-second",
+   "name": "Zapi ACE3 controller, second processor",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "AE3S"
+    ]
+   }
+  },
+  {
+   "id": "zapi-eps",
+   "name": "Zapi EPS steering controller",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "EPS",
+     "EPSW"
+    ]
+   }
+  },
+  {
+   "id": "zapi-eps-second",
+   "name": "Zapi EPS steering controller, second processor",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "EPSS"
+    ]
+   }
+  },
+  {
+   "id": "zapi-cio",
+   "name": "Zapi CAN I/O module?",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "CIO",
+     "CIOM"
+    ]
+   },
+   "unconfirmed": [
+    "the meaning of 'CIO', read from the name and the switch states it sends"
+   ]
+  },
+  {
+   "id": "zapi-cio-second",
+   "name": "Zapi CAN I/O module?, second processor",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "CIOS"
+    ]
+   },
+   "unconfirmed": [
+    "the meaning of 'CIO', as above"
+   ]
+  },
+  {
+   "id": "zapi-display",
+   "name": "Zapi display",
+   "like": "zapi-2uc",
+   "match": {
+    "hardware": [
+     "DISP"
+    ]
+   }
   }
+ ],
+ "anonymous": [
+  "NA",
+  "ZAPI"
  ]
 }
