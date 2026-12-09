@@ -529,6 +529,29 @@ in order within each group. Other docs refer to these by name.
   captures (`"sure": true`); a maker's own codes and DIDs from public sources; OBDb's K-line
   commands and extended addressing (`eax`) through an ELM adapter; OBDb's generic signalset (the
   standard PIDs its tests also cover); KWP2000 snapshots; UDS on the K-line for non-CAN cars.
+* **Bi-directional tests (cars).** *Planned.* Commanding a part to test it (cycle the cooling fan,
+  pulse an injector, run the ABS pump, a DPF regeneration, a TPMS relearn). OBDb has none of this
+  (its commands are reads only: services 01, 21, 22), so the definitions are ours. The design:
+  * **Wire:** standard UDS, in `core/uds.py`: InputOutputControlByIdentifier (0x2F: take control
+    with a value, then *ReturnControlToECU*, 00) and RoutineControl (0x31: start, stop, results),
+    inside an extended session (0x10 03) held open by TesterPresent (0x3E 80), so a module drops
+    the test by itself if the tool goes quiet; KWP2000 equivalents (0x30, 0x31) for older cars.
+    SecurityAccess (0x27) only where the key method is public or worked out by us.
+  * **Definitions:** a file per model of our own, in OBDb's shape (header, request, and a `"tests"`
+    list: name, kind `io` / `routine`, DID or routine ID, the control bytes, how long it may run,
+    preconditions, what to watch), so it can sit next to an OBDb signalset and be offered upstream.
+    Each one names its evidence (our capture of our own scan tool doing the test, or a maker's
+    public document) and stays unconfirmed until we've run it ourselves. `uds/watch.py` already
+    marks the requests that change a vehicle in a capture, so a recording of a scan tool running
+    a test can draft the entry. Dealer-tool data stays in the private plugin, as for any command.
+  * **Safety:** each test states what it does and its preconditions (engine off / running, in
+    park, speed 0: checked live from the car's own values before and during the test, and the test
+    stops if one fails); confirm every run (default No); a visible countdown with **Stop** that
+    sends *ReturnControlToECU* / routine stop and leaves the session; never in listen-only; every
+    request and answer in the log.
+  * **Front-ends:** a **Tests...** list per module on Vehicle Scan and the handheld's module page,
+    showing the live values the test names while it runs (fan speed, rail pressure ...), so the
+    result is seen, not assumed.
 * **Shared settings.** *Partly done:* `core/settings.py` (`~/.config/canopener/settings.json`)
   holds what both UIs share and the handheld uses it. The desktop GUI still keeps interface,
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once
