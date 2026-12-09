@@ -21,6 +21,7 @@ import pygame
 
 from ...core import profiles, units
 from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, sections
+from ...obd import pid_name
 from .. import input as inp
 from ..ui import GridView, ListView
 from .base import Screen, SoftKey, empty_state
@@ -274,6 +275,12 @@ class LivePage(Screen):
         ctx = self.ctx
         if not ctx.focus_pids:
             return
+        if ctx.obd_offered is not None:         # don't wait for values this car doesn't have
+            has = {pid for _, pid in ctx.obd_offered}
+            gone = [p for p in ctx.focus_pids if p not in has]
+            if gone:
+                ctx.focus_pids = [p for p in ctx.focus_pids if p in has]
+                ctx.toast("This car doesn't report " + ", ".join(pid_name(p) for p in gone))
         found = ctx.obd_live.find_pids(ctx.focus_pids)
         for k in found:
             ctx.obd_live.select(k, True)
@@ -368,6 +375,7 @@ class LivePage(Screen):
     def draw(self, ui, rect):
         self._take_obd_focus()
         self._keep()
+        self.ctx.live_picks_first = self.big or self.only_picked
         system = self.ctx.units
         self.entries = self._entries()
         if self.big:

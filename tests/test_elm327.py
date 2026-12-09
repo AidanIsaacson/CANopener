@@ -212,6 +212,48 @@ def test_non_can_cars_read_like_can_ones(vehicle, protocol):
         conn.close()
 
 
+def test_one_module_on_a_k_line_is_asked_for_one_answer():
+    """The adapter's timeout on every value adds up: with a single module the adapter stops at its answer. With
+    two, the first answer may be the other one's, so it has to wait for both."""
+    conn = connection.open_connection(connection.ELM_SIM, "sim:iso9141")
+    c = ObdClient(conn.session)
+    try:
+        b, sim = conn.session.backend, conn.simulator.adapter
+        c.detect_addressing()
+        assert len(b.ids.by_address) == 2
+        c.read_pid(ECM, 0x0C)
+        assert sim.commands[-1] == "010C"
+        b.ids.by_address = {0x10: ECM}
+        c.read_pid(ECM, 0x0C)
+        assert sim.commands[-1] == "010C1"
+        c.query_all(0x01, 0x0C)                             # to everyone: never cut short
+        assert sim.commands[-1] == "010C"
+        c.read_dtcs_by_ecu()
+        assert sim.commands[-3:] == ["03", "07", "0A"]
+    finally:
+        c.close()
+        conn.close()
+
+
+def test_scan_of_a_car_from_before_can():
+    from canopener.core import carscan
+    conn = connection.open_connection(connection.ELM_SIM, "sim:iso9141")
+    try:
+        scan = carscan.CarScan(conn.session, full=True)
+        r = scan.run()
+        assert scan.old_line == "K-line, ISO 9141-2" and "ISO 9141-2" in r.obd
+        assert [m.where() for m in r.modules] == ["engine (0x10)", "transmission (0x18)"]
+        assert r.modules[0].codes and r.asked == 0          # no CAN addresses tried
+        assert not [c for c in conn.simulator.adapter.commands if c.startswith(("22", "19", "3E", "18"))]
+        assert any("before CAN" in g for g in r.gaps)
+        # no answer to the code read isn't "no codes"
+        scan.obd_client.read_dtcs_by_ecu = lambda: {}
+        scan.reread(r.modules[0])
+        assert r.modules[0].codes is None and r.modules[0].codes_error == "no answer"
+    finally:
+        conn.close()
+
+
 def test_noncan_messages_become_can_answers():
     from canopener.obd import noncan
     assert noncan.parse_message("48 6B 10 41 0C 1A F8 C3") == (0x10, bytes.fromhex("410C1AF8"))

@@ -54,3 +54,31 @@ def test_obd_streamer_keeps_the_car_talking():
         assert len(live.order) == len(todo) and not st.running
     finally:
         conn.close()
+
+
+def test_the_poll_plan_never_drops_a_value():
+    from canopener.core.obd_stream import plan
+    offered = [(1, 5), (1, 12), (1, 6), (1, 20)]
+    assert plan(offered, [], False) == (offered, [])
+    assert plan(offered, [(1, 20)], False) == ([(1, 20), (1, 5), (1, 12), (1, 6)], [])       # leading, all asked
+    assert plan(offered, [(1, 20), (1, 20)], True) == ([(1, 20)], [(1, 5), (1, 12), (1, 6)])  # shown big: most often
+    assert plan(offered, [], True) == (offered, [])
+
+
+def test_background_values_are_asked_between_the_watched_ones():
+    asked = []
+
+    class Client:
+        available = True
+
+        def read_pid(self, ecu, pid):
+            asked.append(pid)
+            return object()
+    st = ObdStreamer(Client(), gap=0.0005)
+    st.background = [(1, p) for p in (5, 6, 7)]
+    st.start([(1, 20)])
+    end = time.time() + 5
+    while time.time() < end and len(asked) < 80:
+        time.sleep(0.01)
+    st.stop()
+    assert {5, 6, 7} <= set(asked) and asked.count(20) > 3 * len([p for p in asked if p != 20])

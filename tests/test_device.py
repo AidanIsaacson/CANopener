@@ -459,6 +459,54 @@ def test_obd_car_codes_to_live_data(app_for):
         app.step([])
         time.sleep(0.05)
     assert can.page.picked() and ctx.obd_streamer.running
+    # ... and everything else the car offers comes in too, though only the code's values were asked for first
+    live = can.page
+    offered = {pid for _, pid in ctx.obd_offered}
+    end = time.time() + 20
+    while time.time() < end and {ctx.obd_live.rows[k].sig.pid for k in ctx.obd_live.order} < offered:
+        app.step([])
+        time.sleep(0.02)
+    got = {ctx.obd_live.rows[k].sig.pid for k in ctx.obd_live.order}
+    assert len(got) > 8 and len(got) >= len(offered) - 2
+    assert live.big and ctx.obd_streamer.background       # shown big: those most often
+    live.toggle_big()
+    app.step([])
+    time.sleep(0.2)
+    app.step([])
+    assert not ctx.obd_streamer.background and len(ctx.obd_streamer.todo) == len(ctx.obd_offered)
+    # a value this car doesn't have is said, not waited for
+    ctx.focus_pids = [0x5C if 0x5C not in offered else 0xA2]
+    app.step([])
+    assert not ctx.focus_pids and "doesn't report" in ctx.current_toast()
+
+
+def test_a_car_that_lists_no_values_says_so(app_for):
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    ctx.obd_client.live_pids = lambda: []
+    app.open_mode("can")
+    app.top.show_page_titled("Live")
+    app.step([])
+    assert ctx.wait_idle()
+    app.step([])
+    assert "no live values" in ctx.current_toast() and not ctx.obd_streamer.running and not ctx.busy
+
+
+def test_readiness_in_words_on_the_codes_page(app_for):
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    app.top.show_page_titled("Codes")
+    app.step([])
+    assert ctx.wait_idle()
+    app.top.page.readiness()
+    assert ctx.wait_idle()
+    app.step([])
+    assert "emissions test" in app.top.title and any("Check-engine light" in x for x in app.top.lines)
 
 
 @pytest.mark.parametrize("size", [(800, 480), (1280, 720), (1280, 800)])
@@ -1356,6 +1404,7 @@ def test_kline_deep_probe_runs_from_the_codes_page_and_lands_in_a_saved_log(app_
     assert ctx.wait_idle(30)
     press(app, pygame.K_F2)                               # More...
     assert isinstance(app.top, ChoiceDialog)
+    app.action(inp.ROTATE, 1)                             # past the readiness check
     app.action(inp.SELECT)
     assert isinstance(app.top, ConfirmDialog) and "doesn't clear codes" in app.top.text
     app.action(inp.ROTATE, 1)

@@ -972,11 +972,19 @@ class ElmBackend(CanBackend):
         if service == 0x06:
             raise ElmError("On-board test results (Mode 06) use an older layout on this protocol, which "
                            "CANopener doesn't decode yet.")
+        only = frame.can_id + isotp.RESPONSE_OFFSET if 0x7E0 <= frame.can_id <= 0x7E7 else None
+        # A live value is one message, so with only one module on the line the adapter can stop at the
+        # first answer instead of waiting out its timeout. With two, the first may be the other one's.
+        alone = only is not None and list(self.ids.by_address) == [self.ids.address(only)]
+        single = self.fast_single and alone and service == 0x01 and len(payload) == 2
+        cmd = payload.hex().upper()
         t0 = time.time()
-        lines = self.command(payload.hex().upper(), NONCAN_TIMEOUT)
+        lines = self.command(cmd + ("1" if single else ""), NONCAN_TIMEOUT)
+        if single and classify(lines) == "?":
+            self.fast_single = False            # an adapter without the response-count digit
+            lines = self.command(cmd, NONCAN_TIMEOUT)
         self.last_round_trip = time.time() - t0
         self.requests += 1
-        only = frame.can_id + isotp.RESPONSE_OFFSET if 0x7E0 <= frame.can_id <= 0x7E7 else None
         self._deliver(lines, payload, only)
 
     def _deliver(self, lines: list[str], request: bytes = b"", only: int | None = None):

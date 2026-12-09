@@ -4,6 +4,10 @@ A car's diagnostic port only carries live values when a tester asks, so a live v
 capture that's recording) needs a loop asking for them. The answers are decoded passively by
 ``core.live.ObdLiveData`` from the frames on the bus, so this only sends requests.
 
+``todo`` is asked round and round. ``background`` holds values that only need to stay fresh: one of
+them is asked after every ``BACKGROUND_EVERY`` from ``todo``, so watching a few values is fast (a
+K-line car answers about four to eight questions a second) and nothing on the list stands still.
+
 Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``),
 each asked at its own interval (its ``freq``).
 """
@@ -14,6 +18,16 @@ import time
 from .obdb import due as obdb_due
 
 POLL_GAP = 0.01         # between requests: ~100/s at most, polite to a busy gateway
+BACKGROUND_EVERY = 4    # one background value per this many from the main list
+
+
+def plan(offered: list, first: list, only_first: bool) -> tuple[list, list]:
+    """(todo, background) from what the car offers and the values wanted first. ``only_first``:
+    the wanted ones are what's on screen, so the rest go in the background; else everything is
+    asked alike, the wanted ones leading each round."""
+    first = list(dict.fromkeys(first))
+    rest = [x for x in dict.fromkeys(offered) if x not in first]
+    return (first, rest) if first and only_first else (first + rest, [])
 
 
 class ObdStreamer:
@@ -21,6 +35,8 @@ class ObdStreamer:
         self.client = client            # core.obd.ObdClient
         self.gap = gap
         self.todo: list[tuple[int, int]] = []     # (module response id, PID); replace it any time
+        self.background: list[tuple[int, int]] = []    # kept fresh, one at a time, between todo's
+        self._bg_i = self._bg_wait = 0
         self.extra: list = []           # core.obdb.Command: an installed signalset's values, asked too
         self._clients: dict = {}
         self._last: dict = {}           # id(OBDb command) -> when it was last asked (each has its own interval)
@@ -57,6 +73,21 @@ class ObdStreamer:
         except Exception:               # noqa: BLE001 - unanswered or refused: try again next round
             return False
 
+    def _read(self, item) -> int:
+        got = self.client.read_pid(*item) is not None
+        time.sleep(self.gap)
+        return int(got)
+
+    def _read_background(self) -> int:
+        """The next background value, when its turn has come."""
+        bg = list(self.background)
+        self._bg_wait += 1
+        if not bg or self._bg_wait < BACKGROUND_EVERY:
+            return 0
+        self._bg_wait = 0
+        self._bg_i = (self._bg_i + 1) % len(bg)
+        return self._read(bg[self._bg_i])
+
     def _loop(self):
         n, t0 = 0, time.time()
         try:
@@ -64,12 +95,10 @@ class ObdStreamer:
                 todo, extra = list(self.todo), obdb_due(list(self.extra), self._last)
                 if not todo and not extra:
                     time.sleep(0.05 if self.extra else 0.2)
-                for ecu, pid in todo:
+                for item in todo:
                     if not self._running:
                         break
-                    if self.client.read_pid(ecu, pid) is not None:
-                        n += 1
-                    time.sleep(self.gap)
+                    n += self._read(item) + self._read_background()
                 for cmd in extra:
                     if not self._running:
                         break

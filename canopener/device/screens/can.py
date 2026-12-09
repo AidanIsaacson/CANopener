@@ -12,7 +12,7 @@ import pygame
 
 from ...core import canopen, j1939_clear, profiles, roster
 from ...j1939.addresses import sa_name
-from ...obd import describe_dtc, pids_for_dtc
+from ...obd import describe_dtc, pids_for_dtc, readiness
 from .. import input as inp
 from .. import ui as icons
 from ..context import bitrate_label
@@ -147,7 +147,9 @@ class CodesPage(Screen):
 
     def more_obd(self):
         def pick(what):
-            if what in ("kline", "kline-full"):
+            if what == "ready":
+                self.readiness()
+            elif what in ("kline", "kline-full"):
                 self.kline_probe(full=what == "kline-full")
             elif what == "kline-values":
                 self.kline_values()
@@ -155,10 +157,12 @@ class CodesPage(Screen):
                 from ...core.obd import THIN_NOTE
                 self.app.push(InfoDialog(self.app, "No codes, but is that right?", [THIN_NOTE]))
         thin = [("Why 'no codes' may be wrong on this machine", "thin")] if self.ctx.obd_thin else []
-        choose(self.app, "Codes", thin + [("Deep probe (older K-line vehicles): what else answers? 2 min", "kline"),
-                                   ("Deep probe + full scan (ENGINE OFF only): up to 8 min", "kline-full"),
-                                   ("Read the values the last full scan found: 1 min", "kline-values")],
-               None, pick)
+        opts = thin + [
+            ("Ready for an emissions test?", "ready"),
+            ("Deep probe (older K-line vehicles): what else answers? 2 min", "kline"),
+            ("Deep probe + full scan (ENGINE OFF only): up to 8 min", "kline-full"),
+            ("Read the values the last full scan found: 1 min", "kline-values")]
+        choose(self.app, "Codes", opts, None, pick)
 
     def kline_values(self):
         from ...can.kline_probe import WARNING_VALUES
@@ -171,6 +175,22 @@ class CodesPage(Screen):
         confirm(self.app, "Read the known values?", WARNING_VALUES, "Read",
                 lambda: ctx.kline_values(then=lambda title, lines: self.app.push(InfoDialog(self.app, title, lines))),
                 danger=False)
+
+    def readiness(self):
+        """Whether the car's self-tests have finished (Mode 01 PID 01), in words. A read."""
+        ctx = self.ctx
+        if ctx.obd_client is None or not ctx.obd_client.available:
+            ctx.toast("Reading readiness needs a connection that can transmit (not listen-only)")
+            return
+
+        def show(by_ecu):
+            lines = []
+            for ecu, s in by_ecu.items():
+                head = [ctx.obd_label(ecu)] if len(by_ecu) > 1 else []
+                lines += ([""] if lines else []) + head + readiness.words(s)
+            self.app.push(InfoDialog(self.app, "Ready for an emissions test?",
+                                     lines or ["No module answered. Is the key on?"]))
+        ctx.run_job("Reading readiness", ctx.obd_client.read_readiness, show, expect=1.0)
 
     def kline_probe(self, full: bool = False):
         """The read-only K-line deep probe: says what it does first, since it takes a while."""
@@ -242,14 +262,7 @@ class CodesPage(Screen):
             return
         ctx = self.ctx
         if item[0] == "obd":
-            _, ecu, _, code = item
-            pids = pids_for_dtc(code)
-            ctx.focus_pids = list(pids)
-            st = ctx.obd_streamer
-            if st is not None:
-                todo = list(dict.fromkeys(list(st.todo if st.running else []) + [(ecu, p) for p in pids]))
-                st.stop()
-                st.start(todo)
+            ctx.focus_pids = list(pids_for_dtc(item[3]))    # Live streams everything, these first
         else:
             ctx.focus_code = self._code(item)       # the code's own value and the ones that go with it
         self.parent.show_page(LivePage)

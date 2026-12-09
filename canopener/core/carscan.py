@@ -147,6 +147,7 @@ class Module:
     obd_ecu: int | None = None  # its OBD-II answer ID, when it's an emissions module
     probe_reply: bytes = b""
     snapshots: dict = field(default_factory=dict)     # code -> snapshot lines, once read
+    place: str = ""             # its address in words, where the CAN ID is only a stand-in (a non-CAN car)
 
     def title(self) -> str:
         """'ABS / stability control', 'ABS / stability control?' (a guess), else its address."""
@@ -156,7 +157,7 @@ class Module:
         return self.name or f"Module {self.target.label()}"
 
     def where(self) -> str:
-        return self.target.label()
+        return self.place or self.target.label()
 
     def active_codes(self) -> list:
         return [c for c in self.codes or [] if c.state in ("Active", "Stored", "Pending", "Permanent", "Intermittent")]
@@ -246,6 +247,7 @@ class CarScan:
         self.on_step = on_step
         backend = getattr(session, "backend", None)
         self.slow = bool(getattr(backend, "answers_only", False))        # a Bluetooth OBD adapter
+        self.backend = backend
         self.timeout = timeout if timeout is not None else (0.6 if self.slow else 0.12)
         self.read_codes = read_codes
         self.report = CarReport(full=full)
@@ -275,6 +277,15 @@ class CarScan:
     @property
     def stopping(self) -> bool:
         return self._stop.is_set()
+
+    @property
+    def old_line(self) -> str:
+        """'K-line, ISO 9141-2' or 'SAE J1850 PWM' on a car from before CAN, '' on a CAN one. Only
+        OBD-II works there: CANopener asks its UDS / KWP questions on CAN."""
+        if not getattr(self.backend, "noncan", False):
+            return ""
+        name = self.backend.protocol_name.split(" (")[0]
+        return name if "J1850" in name else f"K-line, {name}"
 
     # --- the run ---
     def run(self) -> CarReport:
@@ -328,10 +339,11 @@ class CarScan:
             self.step(WARN, "No module answered OBD-II", "key on? Plugged into the OBD port? The module search goes on")
             return
         style = "OBD on UDS, SAE J1979-2" if c.on_uds else "classic"
-        self.report.obd = f"{style} ({addr.name})"
+        how = self.old_line or addr.name
+        self.report.obd = f"{style} ({how})"
         names = dict(c.ecu_names)
         ecus = sorted(c.known_ecus)
-        self.step(FOUND, f"{len(ecus)} emissions module(s) answered OBD-II ({style}, {addr.name})",
+        self.step(FOUND, f"{len(ecus)} emissions module(s) answered OBD-II ({style}, {how})",
                   ", ".join(c.ecu_label(e) for e in ecus))
         for ecu in ecus:
             if addr.extended:
@@ -339,6 +351,8 @@ class CarScan:
             else:
                 t = normal(addr.request_id(ecu))
             m = Module(t, "obd", "OBD-II", obd_ecu=ecu)
+            if self.old_line:
+                m.place = self.backend.module_label(ecu)
             nm = (names.get(ecu) or "").strip()
             if nm:
                 m.name = nm
@@ -358,7 +372,7 @@ class CarScan:
                 v = c.read_vin() or ""
             except OSError:
                 v = ""
-        if not v:
+        if not v and not self.old_line:
             for m in self.report.modules[:2] or [Module(normal(0x7E0))]:
                 try:
                     v = uds.did_text(self._client(m.target).read_data_by_identifier(0xF190))
@@ -368,8 +382,14 @@ class CarScan:
                     break
         r = self.report
         if not v or len(vinlib.clean(v)) < 11:
-            self.step(WARN, "No VIN", "the make can't be known: only the standard addresses and a sweep find modules")
-            r.gaps.append("no VIN: the vehicle library wasn't used")
+            if self.old_line:
+                self.step(WARN, "No VIN",
+                          "many cars from before CAN don't report it; it's on the dash and the door frame")
+                r.gaps.append("no VIN: many cars from before CAN don't report it")
+            else:
+                self.step(WARN, "No VIN",
+                          "the make can't be known: only the standard addresses and a sweep find modules")
+                r.gaps.append("no VIN: the vehicle library wasn't used")
         else:
             r.vin = vinlib.clean(v)
             r.vin_info = vinlib.decode(r.vin)
@@ -431,8 +451,13 @@ class CarScan:
         return plan
 
     def _find(self):
-        plan = self._plan()
         r = self.report
+        if self.old_line:
+            self.step(NOTE, f"This car is from before CAN ({self.old_line}): only the emissions modules can be asked")
+            r.gaps.append("ABS, airbags and the rest: this car is from before CAN, and those modules only "
+                          "speak the maker's own protocol")
+            return
+        plan = self._plan()
         if not plan:
             return
         self.step(ASK, f"Asking {len(plan)} address(es) 'are you there'",
@@ -525,6 +550,10 @@ class CarScan:
     def _codes(self, m: Module, client):
         codes: list[Code] = []
         errors = []
+        if self.old_line:
+            m.codes = self._obd_codes(m, codes)
+            m.codes_error = "" if m.codes is not None else "no answer"
+            return
         # UDS first, unless the library says the module speaks KWP2000
         order = ("kwp", "uds") if m.protocol == "kwp" else ("uds", "kwp")
         for proto in order:
@@ -546,20 +575,27 @@ class CarScan:
                 if "no answer" in str(e):
                     break
         if m.obd_ecu is not None and self.obd_client is not None:
-            codes = self._obd_codes(m, codes)
-            if not m.protocol or m.protocol not in ("uds", "kwp"):
+            got = self._obd_codes(m, codes)
+            if m.protocol not in ("uds", "kwp"):
                 m.protocol = "obd"
+                if got is None:             # neither way answered: "no codes" would be a false all-clear
+                    m.codes, m.codes_error = None, "; ".join(errors) or "no answer"
+                    return
+            codes = codes if got is None else got
         if codes or m.protocol:
             m.codes = codes
         else:
             m.codes_error = "; ".join(errors) or "no answer"
 
-    def _obd_codes(self, m: Module, codes: list) -> list:
-        """The emissions module's OBD-II codes (stored, pending, permanent), beside its UDS ones."""
+    def _obd_codes(self, m: Module, codes: list) -> list | None:
+        """The emissions module's OBD-II codes (stored, pending, permanent), beside its UDS ones.
+        None: it didn't answer, which isn't the same as no codes."""
         try:
-            per = self.obd_client.read_dtcs_by_ecu().get(m.obd_ecu, {})
+            per = self.obd_client.read_dtcs_by_ecu().get(m.obd_ecu)
         except OSError:
-            return codes
+            return None
+        if per is None:
+            return None
         have = {c.base for c in codes}
         states = {"stored": "Stored", "pending": "Pending", "permanent": "Permanent"}
         for kind, label in states.items():
@@ -579,6 +615,8 @@ class CarScan:
         return uds.describe_code(code) if "-" in code else obd.describe_dtc(code)
 
     def _identify(self, m: Module, client):
+        if self.old_line:
+            return
         if m.protocol == "kwp":
             for opt, text in client.kwp_identification(KWP_IDENT):
                 m.identity.append((kwp.option_name(opt), text))
@@ -603,7 +641,8 @@ class CarScan:
             return                                  # the library's guess stands
         if m.target.address is None and not m.target.extended and m.target.request_id in STANDARD_PLACES:
             m.kind = STANDARD_PLACES[m.target.request_id]
-            m.kind_why = f"the standard OBD-II {m.kind} address ({m.target.request_id:03X})"
+            m.kind_why = f"the standard OBD-II {m.kind} address" + \
+                ("" if m.place else f" ({m.target.request_id:03X})")
             return
         letters = {c.code[0] for c in m.codes or []}
         if letters == {"C"}:

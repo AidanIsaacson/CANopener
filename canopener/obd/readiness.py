@@ -49,6 +49,20 @@ class MonitorStatus:
         return not self.incomplete
 
 
+def words(s: MonitorStatus) -> list[str]:
+    """The status in plain words, for a list on a small screen: the verdict, why, then each monitor."""
+    left = s.incomplete
+    if s.mil or s.dtc_count:
+        out = ["Not ready for an emissions test: " + ("the check-engine light is on" if s.mil else "codes are stored")]
+    elif left:
+        out = [f"Not ready yet: {len(left)} self-test(s) haven't finished since the codes were last cleared or "
+               "the battery was disconnected. Normal driving finishes them"]
+    else:
+        out = ["Ready: every self-test has finished and the check-engine light is off"]
+    out += [f"Check-engine light: {'ON' if s.mil else 'off'}, {s.dtc_count} confirmed code(s)", ""]
+    return out + [f"{m.name}: {'finished' if m.complete else 'NOT FINISHED'}" for m in s.monitors if m.supported]
+
+
 def decode_monitor_status(data: bytes) -> MonitorStatus:
     a, b, c, d = (bytes(data) + b"\x00" * 4)[:4]
     s = MonitorStatus(mil=bool(a & 0x80), dtc_count=a & 0x7F, compression=bool(b & 0x08))

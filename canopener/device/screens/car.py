@@ -214,9 +214,10 @@ class ScanPage(Screen):
         can = ctx.can_transmit and not ctx.busy
         scanning = ctx.car is not None and bool(ctx.busy) and ctx.car_report is None
         has = bool(self._modules())
+        old = ctx.car is not None and bool(ctx.car.old_line)    # before CAN: nothing more to find
         return [SoftKey("Stop", ctx.car_stop) if scanning else SoftKey("Scan", lambda: ctx.car_scan(False),
                                                                         enabled=can),
-                SoftKey("Full scan", lambda: ctx.car_scan(True), enabled=can),
+                SoftKey("Full scan", lambda: ctx.car_scan(True), enabled=can and not old),
                 SoftKey("Clear all...", self.clear_all, enabled=can and has),
                 SoftKey("More...", self.more)]
 
@@ -357,7 +358,8 @@ class ScanPage(Screen):
         y += t.touch * .55
         n = r.code_count()
         line = f"{len(r.modules)} module(s), {n} code(s)" + (" · stopped early" if r.stopped else "") + \
-            ("" if r.full else " · quick scan (Full scan asks every address)")
+            (f" · {ctx.car.old_line}" if ctx.car is not None and ctx.car.old_line else
+             "" if r.full else " · quick scan (Full scan asks every address)")
         ui.text(line, (rect.x + t.pad, y), "small", "bad" if n else "dim", max_w=rect.w - 2 * t.pad)
         top = round(y + t.touch * .45)
         area = pygame.Rect(rect.x, top, rect.w, rect.bottom - top)

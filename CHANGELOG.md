@@ -5,6 +5,20 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Live data on a car shows every value it offers, always** (handheld). After a code's **Live
+  data** button, or with values ticked, only those were asked for and the rest never appeared. Now
+  the car is asked once what it offers, and all of it keeps coming: the code's and the ticked
+  values first, and most often while **Grid** or **Picked** shows only them. A value that goes with
+  the code but that the car doesn't have is named instead of waited for, and a car that lists
+  nothing says so.
+- **Cars from before CAN (K-line, J1850):** live data about a third faster with one computer on the
+  line (a real ISO 9141-2 van: about 190 ms a value, from 250-280). The scan says which line the car
+  uses and that ABS, airbags and the like can't be asked there, shows the module's own address, and
+  no longer tries CAN addresses that can't answer.
+- **A module that doesn't answer the code read** is shown as not read in the car scan. It showed
+  as "OK, no codes" before.
+- **Ready for an emissions test?** on the handheld (a car's **Codes > More...**): the check-engine
+  light and each self-test, finished or not, in plain words.
 - **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop
   and handheld). An oil pressure code shows oil pressure, oil temperature and level, coolant
   temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration

@@ -179,6 +179,8 @@ class DeviceContext:
         self._traffic_checked = False
         self.focus_code = None              # a fault code (core.code_live.Code) whose values Live Data shows
         self.focus_pids: list[int] = []     # the OBD-II equivalent
+        self.obd_offered: list | None = None    # (module, PID) of every live value the car offers (None: not asked yet)
+        self.live_picks_first = False       # Live shows only the picked values: ask for those most often
         self.python_can_found: list[str] = []
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)
         self.bt_paired: list[bt.Device] = []
@@ -616,6 +618,7 @@ class DeviceContext:
         self.obd_live.use_obdb(None)
         self.j1939_live.clear()
         self.obd_live.clear()
+        self.obd_offered, self.focus_pids, self.live_picks_first = None, [], False
         self._bus_level, self._bus_was_ok = link.OFF, False
         self._traffic_checked, self.traffic_hint = False, ""
         self.fieldwatch.clear()
@@ -662,6 +665,7 @@ class DeviceContext:
         self.result, self.obd_codes, self._auto_read_done = None, None, False
         self.j1939_live.clear()
         self.obd_live.clear()
+        self.obd_offered = None
 
     def disconnect(self, quiet: bool = True):
         """Close the connection. ``quiet``: also take a real CAN interface down (where that needs
@@ -1240,21 +1244,35 @@ class DeviceContext:
             st.stop()
             self._stream_wanted = False         # stopped by hand: the Live page doesn't start it again
             return
-        model = self.obd_live
-        if model.order:
-            st.start(self._obd_poll_list())
+        if self.obd_offered is not None:
+            self._obd_plan()
+            st.start()
             return
-        client = self.obd_client
 
+        # What the car offers is asked once per connection. The rows on screen can't stand in for it:
+        # they're only what has been asked for so far (a code's own values, say).
         def found(pids):
-            st.start(pids)
-        self.run_job("Finding live values", client.live_pids, found, expect=4.0)
+            if self.obd_streamer is not st:
+                return                          # disconnected meanwhile
+            if not pids and not st.extra:
+                self._stream_wanted = False     # don't ask again every tick: Stream does
+                self.toast("The car listed no live values. Key on? Press Stream to ask again")
+                return
+            self.obd_offered = pids or None
+            self._obd_plan()
+            st.start()
+        self.run_job("Finding live values", self.obd_client.live_pids, found, expect=4.0)
 
-    def _obd_poll_list(self) -> list[tuple[int, int]]:
-        m = self.obd_live
-        picked = [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
+    def _obd_plan(self):
+        """What the streamer asks for: everything the car offers, always. The values a code's Live
+        data button asked for and the picked ones come first, and most often while they're all
+        that's on screen."""
+        from ..core.obd_stream import plan
+        m, offered = self.obd_live, self.obd_offered or []
+        first = [x for pid in self.focus_pids for x in offered if x[1] == pid]
+        first += [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
                   if k in m.rows and m.rows[k].sig.pid is not None]
-        return list(dict.fromkeys(picked)) or m.polled()
+        self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, self.live_picks_first)
 
     # ------------------------------------------------------------------
     # the data log
@@ -1550,8 +1568,8 @@ class DeviceContext:
             if s is not None:
                 if self.protocol == profiles.OBD2:
                     self.obd_live.sample(s)
-                    if self.obd_streamer is not None and self.obd_streamer.running and self.obd_live.selected:
-                        self.obd_streamer.todo = self._obd_poll_list()
+                    if self.obd_streamer is not None and self.obd_streamer.running:
+                        self._obd_plan()
                 else:
                     self.j1939_live.sample(s)
             self.meter_live.sample(self.hub)
