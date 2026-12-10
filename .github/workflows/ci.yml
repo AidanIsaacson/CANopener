@@ -26,4 +26,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           SDL_VIDEODRIVER: dummy
-        run: pytest -q
+        run: pytest -q -n 4

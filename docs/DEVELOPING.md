@@ -15,7 +15,7 @@ pip install -e ".[gui,dev]"
 
 canopener --sim            # desktop GUI connected to the simulated telehandler
 canopener-cli scan --sim --full
-pytest                     # the tests, including headless GUI tests (batches: see Tests below)
+pytest -n 4                # the tests, including headless GUI tests (batches: see Tests below)
 ruff check .               # lint
 ```
 
@@ -37,8 +37,9 @@ broadcasts a profile's signals (below).
 ### Tests
 
 The whole suite (`pytest`, about 800 tests) takes about 8 minutes, nearly all of it waiting on the
-simulators; CI runs it on every push. While working, run the part you changed: each test file is in
-one batch (`tests/conftest.py`), picked with `-m`.
+simulators; `pytest -n 4` runs it on four workers in about 2½ (pytest-xdist, in the `dev` extra), as
+CI does on every push. While working, run the part you changed: each test file is in one batch
+(`tests/conftest.py`), picked with `-m`.
 
 | Batch | Run it after changing |
 |---|---|
@@ -60,7 +61,9 @@ pytest -m checks                       # before any commit
 pytest -m "car or handheld"            # a change to the car side and its handheld screens
 pytest -m "not slow"                   # every batch without the ~120 slowest tests: about a minute
 pytest -m "car and not slow"           # combine them
-pytest --record-slow                   # a whole run that also rewrites tests/slow_tests.txt
+pytest -n 4 -m "car or handheld"       # -n 4 works with any of these
+pytest --record-slow                   # a whole run that also rewrites tests/slow_tests.txt (without -n:
+                                       # on four workers each test takes longer)
 ```
 
 A change in `core/` shared by both front-ends wants its batch plus `handheld` and `desktop`. Run the

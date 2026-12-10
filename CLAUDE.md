@@ -42,7 +42,7 @@ first. Judge every change by whether it serves that.
 ```bash
 pip install -e ".[gui,dev]"      # PySide6 + pytest + ruff
 pip install -e ".[device]"       # Pygame, for the handheld UI
-pytest                           # full suite, incl. headless GUI tests (QT_QPA_PLATFORM=offscreen), ~8 min
+pytest -n 4                      # full suite on 4 workers (~2.5 min; ~8 without -n), incl. headless GUI tests
 pytest -m checks                 # seconds: doc links, repo hygiene; run before every commit
 pytest -m "car or handheld"      # the batches for what changed (docs/DEVELOPING.md#tests); -m "not slow": ~1 min
 ruff check .                     # lint (config in pyproject.toml)
