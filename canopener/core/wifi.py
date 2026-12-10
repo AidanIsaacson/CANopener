@@ -98,7 +98,7 @@ class Wifi:
     def __init__(self, run=_run):
         self.run = run
 
-    def _lines(self, *args, timeout: float = TIMEOUT) -> list[list[str]]:
+    def _ask(self, *args, timeout: float = TIMEOUT) -> str:
         try:
             r = self.run(list(args), None, timeout)
         except FileNotFoundError:
@@ -108,7 +108,14 @@ class Wifi:
         if r.returncode:
             raise WifiError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip()
                             else "NetworkManager refused that.")
-        return [fields(x) for x in r.stdout.splitlines() if x]
+        return r.stdout
+
+    def _lines(self, *args, timeout: float = TIMEOUT) -> list[list[str]]:
+        return [fields(x) for x in self._ask(*args, timeout=timeout).splitlines() if x]
+
+    def _value(self, uuid: str, key: str) -> str:
+        """One setting of a saved profile, exactly as it is (nmcli's other forms escape it, or don't)."""
+        return self._ask("-s", "-e", "no", "-g", key, "connection", "show", "uuid", uuid).removesuffix("\n")
 
     # --- looking ---
     def _address(self, device: str) -> tuple[str, str]:
@@ -121,9 +128,9 @@ class Wifi:
         out = {}
         for f in self._lines("-t", "-f", "UUID,TYPE", "connection", "show"):
             if len(f) > 1 and f[1] == "802-11-wireless":
-                got = self._lines("-t", "-f", "802-11-wireless.ssid", "connection", "show", "uuid", f[0])
-                if got and len(got[0]) > 1 and got[0][1].isprintable():
-                    out[f[0]] = got[0][1]
+                ssid = self._value(f[0], "802-11-wireless.ssid")
+                if ssid and ssid.isprintable():
+                    out[f[0]] = ssid
         return out
 
     def _active(self, device: str) -> str:
@@ -132,7 +139,8 @@ class Wifi:
                      if len(f) > 1 and f[1] == device), "")
 
     def state(self, scan: bool = False) -> State:
-        """Everything the page shows. ``scan``: listen for networks afresh (a few seconds)."""
+        """Everything the page shows. ``scan``: listen for networks afresh (up to 10
+        seconds); without it this is quick and lists what was heard last."""
         s = State()
         try:
             for f in self._lines("-t", "-f", "DEVICE,TYPE,STATE", "device"):
@@ -149,7 +157,7 @@ class Wifi:
             found: dict[str, Network] = {}
             if s.on:
                 for f in self._lines("-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list",
-                                     "--rescan", "yes" if scan else "auto", timeout=30.0):
+                                     "--rescan", "yes" if scan else "no", timeout=30.0):
                     ssid = f[3] if len(f) > 3 else ""
                     if not ssid or not ssid.isprintable():      # a hidden one, or a name made to cause trouble
                         continue
@@ -246,8 +254,7 @@ class Wifi:
         """Typed into nmcli's editor, then read back: its editor isn't made for every character."""
         key = "802-11-wireless-security.psk"
         self.run(["connection", "edit", "uuid", uuid], f"set {key} {password}\nsave\nquit\n", TIMEOUT)
-        got = self._lines("-s", "-t", "-f", key, "connection", "show", "uuid", uuid)
-        if not got or got[0][1:] != [password]:
+        if self._value(uuid, key) != password:
             raise WifiError("NetworkManager didn't take that password as typed.")
 
 

@@ -188,6 +188,8 @@ class DeviceContext:
         self.bt_found: list[bt.Device] = []
         self.wifi: wifi.State | None = None     # System > Wi-Fi (core.wifi); None: not looked at yet
         self.wifi_link = wifi.Wifi()
+        self.wifi_looking = False               # a look around is running (not a job: nothing waits for it)
+        self._wifi_turn = 0                     # goes up with every change: an older look is thrown away
         self.bt_scanned = False
         self.speaker = None                 # (tone, volume 0-1) -> bool: the UI's own player (Pygame's mixer)
         self._jobs: queue.Queue = queue.Queue()
@@ -749,28 +751,48 @@ class DeviceContext:
         self.run_job("Turning Bluetooth on", bt.power_on, lambda ok: self.bt_refresh())
 
     # --- Wi-Fi (core.wifi) ---
-    def _wifi_job(self, label: str, change=None, said: str = "", scan: bool = False, expect: float = 2.0) -> bool:
-        """Make a change (or none), then look again. What went wrong is said, never just logged."""
+    def _wifi_job(self, label: str, change, said: str = "", expect: float = 2.0) -> bool:
+        """Make a change, then look again. What went wrong is said, never just logged."""
         link = self.wifi_link
 
         def work():
             why = ""
             try:
-                if change is not None:
-                    change()
+                change()
             except wifi.WifiError as e:
                 why = str(e)
-            return why, link.state(scan)
+            return why, link.state()
 
         def done(result):
+            self._wifi_turn += 1
             why, self.wifi = result
             if why or said:
                 self.toast(why or said)
-        return self.run_job(label, work, done, expect=expect)
+        if not self.run_job(label, work, done, expect=expect):
+            return False
+        self._wifi_turn += 1
+        return True
 
-    def wifi_refresh(self, scan: bool = False) -> bool:
-        return self._wifi_job("Looking for networks" if scan else "Checking Wi-Fi", scan=scan,
-                              expect=5.0 if scan else 2.0)
+    def wifi_refresh(self):
+        """What's known now, at once; then what a scan hears, some seconds later."""
+        if self.wifi_looking:
+            return
+        self.wifi_looking, link, turn = True, self.wifi_link, self._wifi_turn
+
+        def seen(state):
+            if turn == self._wifi_turn:
+                self.wifi = state
+
+        def work():
+            try:
+                state = link.state()
+                self.post(lambda: seen(state))
+                if state.on:
+                    heard = link.state(scan=True)
+                    self.post(lambda: seen(heard))
+            finally:
+                self.post(lambda: setattr(self, "wifi_looking", False))
+        threading.Thread(target=work, name="wifi-look", daemon=True).start()
 
     def wifi_power(self, on: bool) -> bool:
         return self._wifi_job(f"Turning Wi-Fi {'on' if on else 'off'}", lambda: self.wifi_link.power(on))

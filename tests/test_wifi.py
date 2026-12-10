@@ -13,14 +13,13 @@ NEW = "33333333-3333-3333-3333-333333333333"
 class Nmcli:
     """Enough of nmcli: two saved networks, on the phone's; ``works``: passwords that connect."""
 
-    def __init__(self, works=("right password",)):
+    def __init__(self, works=("right password", "a b:c\\d\"'$x #9!")):
         self.saved = {HOME: ["Home: net", "home pass"], PHONE: ["Phone", "phone pass"]}
         self.active, self.works, self.calls, self.auto = PHONE, works, [], {HOME, PHONE}
 
     def __call__(self, args, stdin=None, timeout=0):
         self.calls.append((args, stdin))
         out, code, err = "", 0, ""
-        esc = lambda x: x.replace("\\", "\\\\").replace(":", "\\:")      # noqa: E731
         a = " ".join(args)
         if a == "-t -f DEVICE,TYPE,STATE device":
             out = "can0:can:unmanaged\nwlan0:wifi:connected\neth0:ethernet:unavailable"
@@ -30,8 +29,8 @@ class Nmcli:
             out = "\n".join(f"{u}:802-11-wireless" for u in self.saved) + "\nabc:loopback"
         elif a == "-t -f UUID,DEVICE connection show --active":
             out = f"abc:lo\n{self.active}:wlan0"
-        elif a.startswith("-t -f 802-11-wireless.ssid"):
-            out = "802-11-wireless.ssid:" + esc(self.saved[args[-1]][0])
+        elif "-e no -g 802-11-wireless.ssid" in a:
+            out = self.saved[args[-1]][0] + "\n"
         elif "IP4.ADDRESS" in a:
             out = "IP4.ADDRESS[1]:192.168.0.12/24\nIP4.ADDRESS[2]:10.0.0.1/8\nIP4.GATEWAY:192.168.0.1"
         elif "wifi list" in a:
@@ -44,7 +43,7 @@ class Nmcli:
             self.saved[args[3]][1] = stdin.splitlines()[0].split(" ", 2)[2]
             out = stdin                                         # it echoes what's typed
         elif "-s" in args:
-            out = "802-11-wireless-security.psk:" + esc(self.saved[args[-1]][1])
+            out = self.saved[args[-1]][1] + "\n"
         elif "up" in args:
             u = args[-1]
             if u in (HOME, PHONE) or self.saved[u][1] in self.works:
@@ -74,6 +73,12 @@ def test_join_keeps_the_password_off_the_command_line():
     wifi.Wifi(n).join(wifi.Network("New", 50, "WPA2", near=True), "right password", "wlan0")
     assert n.active == NEW and n.saved[NEW] == ["New", "right password"] and NEW in n.auto
     assert not any("right password" in x for args, _ in n.calls for x in args)
+
+
+def test_a_password_with_every_kind_of_sign():
+    n = Nmcli()
+    wifi.Wifi(n).join(wifi.Network("New", 50, "WPA2", near=True), "a b:c\\d\"'$x #9!", "wlan0")
+    assert n.active == NEW
 
 
 def test_a_wrong_password_goes_back_and_leaves_nothing():

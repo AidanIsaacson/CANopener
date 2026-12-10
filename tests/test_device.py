@@ -2701,8 +2701,16 @@ def test_wifi_page_joins_a_network_with_the_on_screen_keyboard(app_for):
     app.home()
     app.open_mode("settings")
     next(r for r in app.top.rows.refresh() if r.label == "Wi-Fi").select()
-    app.step([])
-    assert ctx.wait_idle()
+
+    def look():
+        app.step([])
+        end = time.time() + 5
+        while ctx.wifi_looking and time.time() < end:
+            app.step([])
+            time.sleep(0.01)
+        app.step([])
+        assert not ctx.wifi_looking and not ctx.busy            # looking never blocks anything
+    look()
     app.step([])
     rows = {r.label: r for r in app.top.rows.refresh()}
     assert "Connected to Phone" in rows and rows["Address"].value == "192.168.0.12" and "ssh" in rows["Address"].hint

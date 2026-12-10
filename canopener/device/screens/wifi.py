@@ -35,7 +35,7 @@ class WifiScreen(Screen):
         if ctx.busy:
             rows.append(Row(f"{ctx.busy}…", kind="info", level=lambda: "wait"))
         if s is None:
-            return rows + ([] if ctx.busy else [Row("Not checked yet: press Scan", kind="info")])
+            return rows + [Row("Checking…", kind="info")]
         if s.problem:
             return rows + [Row("Wi-Fi can't be set here", kind="info", level=lambda: "bad", hint=s.problem)]
         rows.append(Row("Wi-Fi", select=lambda: self._power(not s.on), check=lambda: s.on))
@@ -51,12 +51,12 @@ class WifiScreen(Screen):
             return rows
         near = [n for n in s.networks if n.near or n.in_use]
         away = [n for n in s.networks if not (n.near or n.in_use)]
-        rows.append(Row("Networks in reach", kind="header"))
+        rows.append(Row("Networks in reach" + (": still listening…" if ctx.wifi_looking else ""), kind="header"))
         for n in near:
             rows.append(Row(n.ssid, "connected" if n.in_use else f"{n.signal}%", select=lambda n=n: self._menu(n),
                             hint=", ".join(x for x in ("saved" if n.uuid else "", n.security or "open: no password")
                                            if x)))
-        if not near:
+        if not near and not ctx.wifi_looking:
             rows.append(Row("None heard: press Scan", kind="info"))
         if away:
             rows.append(Row("Saved, not in reach", kind="header"))
@@ -123,8 +123,8 @@ class WifiScreen(Screen):
 
     def softkeys(self):
         s, busy = self.ctx.wifi, bool(self.ctx.busy)
-        return [SoftKey("Scan", lambda: self.ctx.wifi_refresh(scan=True),
-                        enabled=not busy and (s is None or s.on and not s.problem))]
+        return [SoftKey("Scan", self.ctx.wifi_refresh,
+                        enabled=not busy and not self.ctx.wifi_looking and s is not None and s.on)]
 
     def on_action(self, action, n=1):
         return self.rows.on_action(action, n)
