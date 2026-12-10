@@ -33,6 +33,7 @@ from ..core import (
     sound,
     units,
     upload,
+    wifi,
 )
 from ..core import battery as batt
 from ..core import bluetooth as bt
@@ -187,6 +188,10 @@ class DeviceContext:
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)
         self.bt_paired: list[bt.Device] = []
         self.bt_found: list[bt.Device] = []
+        self.wifi: wifi.State | None = None     # System > Wi-Fi (core.wifi); None: not looked at yet
+        self.wifi_link = wifi.Wifi()
+        self.wifi_looking = False               # a look around is running (not a job: nothing waits for it)
+        self._wifi_turn = 0                     # goes up with every change: an older look is thrown away
         self.bt_scanned = False
         self.speaker = None                 # (tone, volume 0-1) -> bool: the UI's own player (Pygame's mixer)
         self._jobs: queue.Queue = queue.Queue()
@@ -747,6 +752,67 @@ class DeviceContext:
 
     def bt_power_on(self):
         self.run_job("Turning Bluetooth on", bt.power_on, lambda ok: self.bt_refresh())
+
+    # --- Wi-Fi (core.wifi) ---
+    def _wifi_job(self, label: str, change, said: str = "", expect: float = 2.0) -> bool:
+        """Make a change, then look again. What went wrong is said, never just logged."""
+        link = self.wifi_link
+
+        def work():
+            why = ""
+            try:
+                change()
+            except wifi.WifiError as e:
+                why = str(e)
+            return why, link.state()
+
+        def done(result):
+            self._wifi_turn += 1
+            why, self.wifi = result
+            if why or said:
+                self.toast(why or said)
+        if not self.run_job(label, work, done, expect=expect):
+            return False
+        self._wifi_turn += 1
+        return True
+
+    def wifi_refresh(self):
+        """What's known now, at once; then what a scan hears, some seconds later."""
+        if self.wifi_looking:
+            return
+        self.wifi_looking, link, turn = True, self.wifi_link, self._wifi_turn
+
+        def seen(state):
+            if turn == self._wifi_turn:
+                self.wifi = state
+
+        def work():
+            try:
+                state = link.state()
+                self.post(lambda: seen(state))
+                if state.on:
+                    heard = link.state(scan=True)
+                    self.post(lambda: seen(heard))
+            finally:
+                self.post(lambda: setattr(self, "wifi_looking", False))
+        threading.Thread(target=work, name="wifi-look", daemon=True).start()
+
+    def wifi_power(self, on: bool) -> bool:
+        return self._wifi_job(f"Turning Wi-Fi {'on' if on else 'off'}", lambda: self.wifi_link.power(on))
+
+    def wifi_switch(self, net) -> bool:
+        device = self.wifi.device
+        return self._wifi_job(f"Connecting to {net.ssid}", lambda: self.wifi_link.switch(net.uuid, device),
+                              f"Connected to {net.ssid}", expect=10.0)
+
+    def wifi_join(self, net, password: str) -> bool:
+        device = self.wifi.device
+        return self._wifi_job(f"Connecting to {net.ssid}", lambda: self.wifi_link.join(net, password, device),
+                              f"Connected to {net.ssid}", expect=10.0)
+
+    def wifi_forget(self, net) -> bool:
+        return self._wifi_job(f"Forgetting {net.ssid}", lambda: self.wifi_link.forget(net.uuid),
+                              f"{net.ssid} is forgotten")
 
     def bt_scan(self):
         def done(found):

@@ -15,6 +15,8 @@ from ...core.connection import SIM_CARS
 from ..input import ACTION_NAMES
 from . import calibrate
 from .base import InfoDialog, Row, RowList, Screen, SoftKey, choose, confirm, cycle, label_of
+from .wifi import WifiScreen
+from .wifi import summary as wifi_summary
 
 
 def status(ctx) -> str:
@@ -173,6 +175,8 @@ class SettingsScreen(Screen):
             group("Installed options", "", "what this unit has fitted"),
             group("Storage", self._free_text, "logs folder, copy logs to USB"),
             group("Software", __version__, "updates, plugins, desktop app"),
+            Row("Wi-Fi", lambda: wifi_summary(ctx), select=lambda: self.app.push(WifiScreen(self.app)), kind="menu",
+                hint="which network it's on, its address, join another"),
             group("Remote help", self._remote_summary, "let someone you trust look at this unit from elsewhere"),
             Row("About this device", select=self._about, hint="temperature, network, screen"),
             Row("Power", kind="header"),

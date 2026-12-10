@@ -5,6 +5,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Wi-Fi settings on the handheld (System > Wi-Fi):** the network it's on and its address (to log in from
+  a computer on the same network), the networks in reach, joining one with an on-screen keyboard,
+  switching, forgetting, and Wi-Fi on or off. If joining fails, the unit goes back to the network it
+  was on. It says so first when a change would cut off remote help or the SSH tunnel.
 - **Live data on a car shows every value it offers, always** (handheld). After a code's **Live
   data** button, or with values ticked, only those were asked for and the rest never appeared. Now
   the car is asked once what it offers, and all of it keeps coming: the code's and the ticked
