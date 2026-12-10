@@ -36,7 +36,7 @@ broadcasts a profile's signals (below).
 
 ### Tests
 
-The whole suite (`pytest`, about 800 tests) takes 7-9 minutes, nearly all of it waiting on the
+The whole suite (`pytest`, about 800 tests) takes about 8 minutes, nearly all of it waiting on the
 simulators; CI runs it on every push. While working, run the part you changed: each test file is in
 one batch (`tests/conftest.py`), picked with `-m`.
 
@@ -58,7 +58,7 @@ one batch (`tests/conftest.py`), picked with `-m`.
 ```bash
 pytest -m checks                       # before any commit
 pytest -m "car or handheld"            # a change to the car side and its handheld screens
-pytest -m "not slow"                   # every batch, without the ~100 slowest tests: about a minute
+pytest -m "not slow"                   # every batch without the ~120 slowest tests: about a minute
 pytest -m "car and not slow"           # combine them
 pytest --record-slow                   # a whole run that also rewrites tests/slow_tests.txt
 ```
