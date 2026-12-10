@@ -113,7 +113,9 @@ def test_console_says_why_it_cant_listen(settings):
     con = zc.Console(empty)
     assert "No port set" in con.start() and con.state == zc.FAILED and con.status() == con.error
     missing = zc.Console(settings)                          # the real opener, a port that isn't there
-    assert "/dev/fake0" in missing.start() and missing.state == zc.FAILED
+    why = missing.start()                                   # without pyserial it says how to add it
+    assert ("/dev/fake0" in why) if sp.available() else why == sp.INSTALL_HINT
+    assert missing.state == zc.FAILED
     bad = zc.Console(settings, opener=lambda lines, framing: (_ for _ in ()).throw(sp.SerialError("busy")))
     assert bad.start() == "busy" and bad.status() == "busy"
 

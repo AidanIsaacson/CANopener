@@ -23,6 +23,18 @@ def _helper():
     return mod
 
 
+@pytest.fixture(autouse=True)
+def not_root(monkeypatch):
+    """The helper refuses --config as root, so tests run in a root container (CI, Docker) act as a user."""
+    monkeypatch.setattr(os, "geteuid", lambda: 1000)
+
+
+def test_the_test_only_config_is_refused_as_root(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert _helper().main(["--config", str(tmp_path / "config.txt"), "set", "adc_pi"]) == 2
+    assert "isn't allowed as root" in capsys.readouterr().err
+
+
 @pytest.fixture
 def cfg(tmp_path):
     p = tmp_path / "config.txt"

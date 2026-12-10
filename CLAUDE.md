@@ -42,7 +42,9 @@ first. Judge every change by whether it serves that.
 ```bash
 pip install -e ".[gui,dev]"      # PySide6 + pytest + ruff
 pip install -e ".[device]"       # Pygame, for the handheld UI
-pytest                           # full suite, incl. headless GUI tests (QT_QPA_PLATFORM=offscreen)
+pytest                           # full suite, incl. headless GUI tests (QT_QPA_PLATFORM=offscreen), ~8 min
+pytest -m checks                 # seconds: doc links, repo hygiene; run before every commit
+pytest -m "car or handheld"      # the batches for what changed (docs/DEVELOPING.md#tests); -m "not slow": ~1 min
 ruff check .                     # lint (config in pyproject.toml)
 canopener --sim                  # GUI against the simulator
 canopener-cli scan --sim --full  # CLI against the simulator

@@ -4,6 +4,7 @@ real server on a local port."""
 import base64
 import json
 import os
+import shutil
 import threading
 import time
 
@@ -99,12 +100,13 @@ def test_only_the_right_tokens_get_in(server, settings):
     assert status == 200 and json.loads(raw)["can_remote"] is True
 
 
-def test_session_ends_when_its_time_is_up(server, settings):
+def test_session_ends_when_its_time_is_up(server, settings, monkeypatch):
+    monkeypatch.setattr(remote, "POLL_WAIT", 0.5)                # it looks at the clock between polls
     link = remote.RemoteLink(settings, minutes=0.02)             # the server gives at least a minute
     link.start()
     assert _wait(lambda: link.state == "open")
     link.session["expires"] = time.time() - 1
-    assert _wait(lambda: link.state == "ended: time is up", 40)
+    assert _wait(lambda: link.state == "ended: time is up")
 
 
 def test_profiles_upload_keeps_revisions_and_can_be_read_back(server, settings, tmp_path):
@@ -201,6 +203,7 @@ def test_handheld_remote_help_end_to_end(server, settings, tmp_path):
         pygame.quit()
 
 
+@pytest.mark.skipif(not shutil.which("ssh-keygen"), reason="needs ssh-keygen (openssh-client) to make the key")
 def test_tunnel_enrols_its_key_and_builds_a_locked_down_ssh_command(tmp_path):
     """The unit's key is enrolled through the upload token; on the server it may only listen on
     its own port. (ssh itself isn't run here.)"""

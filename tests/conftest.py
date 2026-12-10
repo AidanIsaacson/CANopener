@@ -2,6 +2,91 @@ import os
 
 import pytest
 
+# --- Batches: run the tests for what you changed (docs/DEVELOPING.md#tests). Every test file is in
+# one batch (test_batches.py checks), so `pytest -m car` etc. are complete for their part.
+BATCHES = {
+    "checks": ("cross-file checks: doc links, repo hygiene, every test in a batch",
+               "docs_links repo_hygiene batches"),
+    "forklift": ("J1939, CANopen, Auto and the scan engine against the simulators",
+                 "auto canopen classify code_live j1939 j1939_clear live roles roster sdo_stream session_sim "
+                 "transport"),
+    "profiles": ("profiles, signals, the Profile Builder, captures and what changed in them",
+                 "capture capture_triggers changes fieldwatch guide importers labeling profile_features profile_sim "
+                 "profile_zapi profile_zapi_ac signals_standard suggest text_signals units_profiles"),
+    "car": ("OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters",
+            "bluetooth car elm327 kline_probe kwp obd obd_client obd_protocol obd_sniffer system_stream uds"),
+    "connection": ("CAN interfaces, the bitrate finder, adapters, transmit, log files",
+                   "autoconnect honest_results interfaces_storage link logfile pythoncan transmit"),
+    "handheld": ("the handheld UI (Pygame): its screens against the simulators, Wi-Fi", "device wifi"),
+    "hardware": ("the handheld's installed options: buttons, battery, boot config, meters and calibration",
+                 "bootconfig calibration hardware measure"),
+    "games": ("the handheld's hidden games and their CAN controls", "games"),
+    "desktop": ("the desktop app (Qt) and its menu entry", "desktop gui"),
+    "sharing": ("settings shared between programs, uploads, team access, remote help, plugins, updates",
+                "plugin_repos remote settings_shared team updates upload upload_frontends upload_github"),
+    "serial": ("serial lines and the Zapi console", "serial zapi_console"),
+    "cli": ("canopener-cli", "cli"),
+}
+BATCH_OF = {f"test_{name}.py": batch for batch, (_, names) in BATCHES.items() for name in names.split()}
+# Tests that take a second or more (mostly waiting on a simulator). `pytest -m "not slow"` runs the
+# rest in about a minute; `pytest --record-slow` rewrites the list from that run's timings.
+SLOW_FILE = os.path.join(os.path.dirname(__file__), "slow_tests.txt")
+SLOW_S = 1.0
+
+
+def _read_slow() -> set[str]:
+    try:
+        with open(SLOW_FILE) as f:
+            return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+    except OSError:
+        return set()
+
+
+_times: dict | None = None         # nodeid -> seconds, while --record-slow
+
+
+def pytest_addoption(parser):
+    parser.addoption("--record-slow", action="store_true",
+                     help=f"rewrite tests/slow_tests.txt from this run: the tests that took {SLOW_S:g} s or more")
+
+
+def pytest_configure(config):
+    global _times
+    for name, (desc, _) in BATCHES.items():
+        config.addinivalue_line("markers", f"{name}: {desc}")
+    config.addinivalue_line("markers", f"slow: takes {SLOW_S:g} s or more (tests/slow_tests.txt)")
+    _times = {} if config.getoption("--record-slow") else None
+
+
+def pytest_collection_modifyitems(config, items):
+    slow = _read_slow()
+    for item in items:
+        batch = BATCH_OF.get(item.path.name)
+        if batch:
+            item.add_marker(batch)
+        if item.nodeid.split("[")[0] in slow:
+            item.add_marker("slow")
+
+
+def pytest_runtest_logreport(report):
+    if _times is not None:                          # setup + call + teardown
+        test = report.nodeid.split("[")[0]
+        _times[test] = _times.get(test, 0.0) + report.duration
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if not _times:
+        return
+    opt = session.config.option
+    whole = not (opt.markexpr or opt.keyword or session.config.args_source == pytest.Config.ArgsSource.ARGS)
+    # A part of the suite only knows its own tests' times: the rest of the list stays as it was.
+    keep = set() if whole else {t for t in _read_slow() if t not in _times}
+    slow = sorted(keep | {t for t, s in _times.items() if s >= SLOW_S})
+    with open(SLOW_FILE, "w") as f:
+        f.write(f"# Tests that took {SLOW_S:g} s or more, marked 'slow'. Rewritten by `pytest --record-slow`.\n")
+        f.writelines(t + "\n" for t in slow)
+
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # An installed plugin (a private one adds a handheld tile, an upload server ...) must not change what
 # these tests see. Tests that want a plugin name it in CANOPENER_PLUGINS.

@@ -15,7 +15,7 @@ pip install -e ".[gui,dev]"
 
 canopener --sim            # desktop GUI connected to the simulated telehandler
 canopener-cli scan --sim --full
-pytest                     # the tests, including headless GUI tests
+pytest                     # the tests, including headless GUI tests (batches: see Tests below)
 ruff check .               # lint
 ```
 
@@ -33,6 +33,38 @@ Bluetooth: `sim:uds`) makes it a car that speaks OBD on UDS (SAE J1979-2). *Blue
 machine) behind a simulated ELM327 adapter that speaks the adapter's real text protocol
 ([BLUETOOTH-OBD.md](BLUETOOTH-OBD.md#testing-it-yourself)). *Simulate the selected profile*
 broadcasts a profile's signals (below).
+
+### Tests
+
+The whole suite (`pytest`, about 800 tests) takes 7-9 minutes, nearly all of it waiting on the
+simulators; CI runs it on every push. While working, run the part you changed: each test file is in
+one batch (`tests/conftest.py`), picked with `-m`.
+
+| Batch | Run it after changing |
+|---|---|
+| `checks` | anything (a few seconds: doc links, repo hygiene, every test in a batch) |
+| `forklift` | J1939, CANopen, Auto, the scan engine, the J1939 / CANopen simulators |
+| `profiles` | profiles and signals, the Profile Builder, captures, "what changed" |
+| `car` | OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters, the car simulators |
+| `connection` | CAN interfaces, the bitrate finder, python-can, transmit, log files |
+| `handheld` | the handheld's screens (`canopener/device/`), Wi-Fi |
+| `hardware` | installed options, buttons, battery, boot config, meters, calibration |
+| `games` | the handheld's games |
+| `desktop` | the desktop app (`canopener/gui/`) |
+| `sharing` | shared settings, uploads, team access, remote help, plugins, updates |
+| `serial` | serial lines, the Zapi console |
+| `cli` | `canopener-cli` |
+
+```bash
+pytest -m checks                       # before any commit
+pytest -m "car or handheld"            # a change to the car side and its handheld screens
+pytest -m "not slow"                   # every batch, without the ~100 slowest tests: about a minute
+pytest -m "car and not slow"           # combine them
+pytest --record-slow                   # a whole run that also rewrites tests/slow_tests.txt
+```
+
+A change in `core/` shared by both front-ends wants its batch plus `handheld` and `desktop`. Run the
+whole suite before merging to `main`.
 
 ### Testing against a virtual bus
 

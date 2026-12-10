@@ -1,6 +1,8 @@
 """settings.json shared by two programs (the handheld UI and canopener-cli): neither loses the
 other's changes."""
 
+import os
+
 from canopener.core.settings import Settings
 
 
@@ -22,7 +24,9 @@ def test_get_notices_another_programs_change(tmp_path):
     app = Settings(f)
     app.RECHECK = 0
     app.set("upload.target", "github")
-    Settings(f).set("upload.target", "server")
+    tick = os.stat(f).st_mtime_ns
+    Settings(f).set("upload.target", "server")              # the same size ...
+    os.utime(f, ns=(tick, tick))                            # ... within the same clock tick
     assert app.get("upload.target") == "server"
 
 

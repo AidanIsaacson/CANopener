@@ -145,14 +145,16 @@ class Settings:
         self._lock = threading.RLock()
         self._values: dict = {}
         self._listeners: list = []
-        self._stamp = None              # the file's (mtime_ns, size) when last read or written
+        self._stamp = None              # the file's (inode, mtime_ns, size) when last read or written
         self._checked = 0.0
         self.load()
 
     def _file_stamp(self):
         try:
             st = os.stat(self.file)
-            return st.st_mtime_ns, st.st_size
+            # Every save is a new file (os.replace), so the inode tells two saves apart even when they
+            # land in the same clock tick with the same size ("github" -> "server").
+            return st.st_ino, st.st_mtime_ns, st.st_size
         except OSError:
             return None
 

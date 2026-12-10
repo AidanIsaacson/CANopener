@@ -132,7 +132,7 @@ def _sim_zapi(seconds=3.5):
 
 
 def test_desktop_live_tab_shows_text_without_a_plot_box(monkeypatch):
-    qt = pytest.importorskip("canopener.gui.qt")
+    qt = pytest.importorskip("canopener.gui.qt", exc_type=ImportError)
     app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
     from canopener.gui.tab_live import C_PLOT, C_VALUE, LiveTab
     conn, model = _sim_zapi()

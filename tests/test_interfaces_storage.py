@@ -144,6 +144,7 @@ def test_details_read_bitrate_from_gs_usb_and_slcan(monkeypatch):
             self.stdout = json.dumps([{"ifname": name, "linkinfo": {"info_data": out[name]}}])
 
     monkeypatch.setattr(subprocess, "run", lambda argv, **kw: R(argv[-1]))
+    monkeypatch.setattr(interfaces.shutil, "which", lambda name: "/usr/sbin/ip")     # a container may have no ip
     gs, sl = interfaces.CanInterface("can1", "up"), interfaces.CanInterface("can0", "up")
     interfaces._fill_details(gs)
     interfaces._fill_details(sl)
