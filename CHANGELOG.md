@@ -119,6 +119,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   real adapter ([BLUETOOTH-OBD.md](docs/BLUETOOTH-OBD.md#gaps-to-fill)).
 - The car simulator gained ABS, airbag, steering and a KWP2000 body module with codes and a
   snapshot, and an OBD-on-UDS mode (`car --sim uds`, Bluetooth `sim:uds`).
+- **A setting changed by another program could be missed** (the handheld and `canopener-cli` share
+  `settings.json`): when the new value was as long as the old one and written within the same
+  instant, the other program kept the old one.
+- **Tests in batches** for what you changed (`pytest -m car`, `-m "not slow"` for everything but the
+  slowest, about a minute): [DEVELOPING.md](docs/DEVELOPING.md#tests).
 
 ## 0.6.0 (2026-12-08)
 
