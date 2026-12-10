@@ -184,6 +184,7 @@ class DeviceContext:
         self.focus_code = None              # a fault code (core.code_live.Code) whose values Live Data shows
         self.focus_pids: list[int] = []     # the OBD-II equivalent
         self.obd_offered: list | None = None    # (module, PID) of every live value the car offers (None: not asked yet)
+        self.obd_none_listed = False            # the car listed no live values: Live offers Try anyway
         self.live_picks_first = False       # Live shows only the picked values: ask for those most often
         self.python_can_found: list[str] = []
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)
@@ -628,6 +629,7 @@ class DeviceContext:
         self.j1939_live.clear()
         self.obd_live.clear()
         self.obd_offered, self.focus_pids, self.live_picks_first = None, [], False
+        self.obd_none_listed = False
         self._bus_level, self._bus_was_ok = link.OFF, False
         self._traffic_checked, self.traffic_hint = False, ""
         self.fieldwatch.clear()
@@ -674,7 +676,7 @@ class DeviceContext:
         self.result, self.obd_codes, self._auto_read_done = None, None, False
         self.j1939_live.clear()
         self.obd_live.clear()
-        self.obd_offered = None
+        self.obd_offered, self.obd_none_listed = None, False
 
     def disconnect(self, quiet: bool = True):
         """Close the connection. ``quiet``: also take a real CAN interface down (where that needs
@@ -1400,12 +1402,36 @@ class DeviceContext:
                 return                          # disconnected meanwhile
             if not pids and not st.extra:
                 self._stream_wanted = False     # don't ask again every tick: Stream does
-                self.toast("The car listed no live values. Key on? Press Stream to ask again")
+                self.obd_none_listed = True
+                self.toast("The car listed no live values. Key on? Press Stream to ask again, "
+                           "or Try anyway for the common ones")
                 return
+            self.obd_none_listed = False
             self.obd_offered = pids or None
             self._obd_plan()
             st.start()
         self.run_job("Finding live values", self.obd_client.live_pids, found, expect=4.0)
+
+    def try_obd_anyway(self):
+        """The car listed no live values: ask for the common ones anyway (``ObdClient.try_unlisted``)
+        and stream whichever answered. Reads only."""
+        st, client = self.obd_streamer, self.obd_client
+        if st is None or client is None or not client.available:
+            self.toast("Try anyway needs an OBD-II connection that can transmit")
+            return
+
+        def done(found):
+            if self.obd_streamer is not st:
+                return                          # disconnected meanwhile
+            if not found:
+                self.toast("Nothing answered: this vehicle doesn't give live values over OBD-II")
+                return
+            self.obd_none_listed = False
+            self.obd_offered = found
+            self.toast(f"{len(found)} value(s) answered though the car doesn't list them: streaming them")
+            self._obd_plan()
+            st.start()
+        self.run_job("Asking for the common values anyway", client.try_unlisted, done)
 
     def _obd_plan(self):
         """What the streamer asks for: everything the car offers, always. The values a code's Live
@@ -1431,7 +1457,9 @@ class DeviceContext:
                 "profile": self.settings.get("profile") or "none", "units": self.units,
                 "front_end": f"device {__version__}"}
         if self.connection is not None and self.connection.kind in (ELM, ELM_SIM):
-            meta["vehicle_protocol"] = self.connection.session.backend.protocol_name
+            b = self.connection.session.backend
+            meta.update(adapter=b.channel, adapter_chip=b.stn or b.version, vehicle_protocol=b.protocol_name,
+                        timestamps="taken on this unit when each answer arrived over Bluetooth")
         if self.connection is not None and self.connection.kind == SOCKETCAN:
             iface, bitrate = self.settings.get("can.iface"), int(self.settings.get("can.bitrate") or 0)
             if not bitrate:                             # Auto: say what it found, not 0

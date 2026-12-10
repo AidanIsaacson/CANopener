@@ -40,7 +40,9 @@ Some engine computers on ISO 9141-2 / KWP2000 (off-road and industrial engines e
 generic OBD-II only as far as they had to. The first real one we met (2026-11-13, an LPG forklift)
 answers `0100` with all zeros (no live data), `03` with no codes **while its lamp was on with a
 code its own blink-out reported**, nothing to `07` / `0A` / `09`, and accepts `04` (which did put
-the lamp out). So "no stored codes" from such a machine doesn't mean there are none.
+the lamp out). So "no stored codes" from such a machine doesn't mean there are none. When a car
+lists no live values, **Try anyway** on the Live page asks for the common ones regardless and
+streams whichever answer (on any protocol, CAN too).
 
 The **deep probe** finds out what else the computer answers, without changing anything
 (`can/kline_probe.py`; handheld **Codes > More... > Deep probe**, or

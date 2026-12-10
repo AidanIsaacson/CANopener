@@ -523,6 +523,8 @@ def test_a_k_line_cars_values_name_the_real_module(app_for):
     ctx.connect()
     assert ctx.wait_idle(15) and ctx.session.backend.noncan
     assert ctx.obd_live.source_label(0x7E8) == "engine (0x10)"
+    meta = ctx.capture_meta()                             # a log says which adapter and line it came through
+    assert meta["vehicle_protocol"].startswith("ISO 9141-2") and meta["adapter_chip"] and meta["adapter"]
     ctx.disconnect()
 
 
@@ -538,6 +540,14 @@ def test_a_car_that_lists_no_values_says_so(app_for):
     assert ctx.wait_idle()
     app.step([])
     assert "no live values" in ctx.current_toast() and not ctx.obd_streamer.running and not ctx.busy
+    # some older computers answer the common values anyway: the page offers to ask
+    key = next(k for k in app.top.page.softkeys() if k.label == "Try anyway")
+    key.fn()
+    assert ctx.wait_idle(15)
+    app.step([])
+    assert ctx.obd_streamer.running and not ctx.obd_none_listed and "answered" in ctx.current_toast()
+    assert (0x7E8, 0x0C) in ctx.obd_offered
+    assert "Try anyway" not in [k.label for k in app.top.page.softkeys()]
 
 
 def test_snapshot_of_an_obd_code_from_codes_and_from_the_scan(app_for):

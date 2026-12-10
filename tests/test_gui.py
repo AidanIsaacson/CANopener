@@ -335,6 +335,26 @@ def _wait(app, cond, secs=15):
     return cond()
 
 
+def test_obd_tab_offers_try_anyway_when_the_car_lists_nothing(app, monkeypatch):
+    from canopener.core import connection
+    from canopener.core.obd import ObdClient
+    from canopener.gui.main_window import MainWindow
+    monkeypatch.setattr(ObdClient, "live_pids", lambda self: [])          # what a thin K-line computer says
+    w = MainWindow()
+    w.show()
+    w.source.setCurrentIndex(w.source.findData(connection.OBD_SIM))
+    w.connect()
+    pump(app, 0.4)
+    o = w.obd
+    assert o.try_btn.isHidden()
+    o.read_live()
+    assert _wait(app, lambda: not o._jobs and not o.try_btn.isHidden())
+    o.try_btn.click()
+    assert _wait(app, lambda: not o._jobs and o.try_btn.isHidden())
+    assert any(r.sig.pid == 0x0C for r in o.model.rows.values())
+    w.close()
+
+
 def test_obd_tab_reads_simulator(app, tmp_path, monkeypatch):
     from canopener.core import connection
     from canopener.gui.main_window import MainWindow

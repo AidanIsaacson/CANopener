@@ -305,7 +305,8 @@ class LivePage(Screen):
         ctx = self.ctx
         keys = [SoftKey("List" if self.big else "Grid", self.toggle_big, enabled=bool(self.picked()) or self.big),
                 SoftKey("All" if self.only_picked else "Picked", self.toggle_picked, active=self.only_picked),
-                SoftKey("Reset min/max", self.reset)]
+                SoftKey("Try anyway", ctx.try_obd_anyway, enabled=not ctx.busy)
+                if ctx.protocol == profiles.OBD2 and ctx.obd_none_listed else SoftKey("Reset min/max", self.reset)]
         if ctx.protocol == profiles.OBD2:
             st = ctx.obd_streamer
             keys.append(SoftKey("Stop" if st and st.running else "Stream", ctx.toggle_obd_stream,
@@ -439,6 +440,10 @@ class LivePage(Screen):
                     ui.spinner((rect.centerx, rect.centery - t.touch), t.touch * .4)
                     ui.text("Asking the car for its values…", (rect.centerx, rect.centery), "big", "text",
                             align="center")
+                elif ctx.obd_none_listed:
+                    empty_state(ui, rect, "The car lists no live values",
+                                "Some older computers still answer the common ones (engine speed, coolant "
+                                "temperature ...) when asked. Reads only.", "Try anyway", ctx.try_obd_anyway)
                 else:
                     empty_state(ui, rect, "Live data stopped", "A car only sends values when asked.", "Stream",
                                 ctx.toggle_obd_stream)

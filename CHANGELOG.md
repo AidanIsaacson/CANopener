@@ -131,6 +131,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   shown as raw numbers against their limits, by the maker's test and part numbers (checked on a 2000
   BMW 328i). A module at 0x10-0x17 is named the engine and 0x18-0x1F the transmission, as the
   standard says (that BMW's engine answers from 0x12).
+- **Try anyway** when a car lists no live values (desktop and handheld Live data): asks for the common
+  ones regardless, since some older computers answer values they don't list, and streams whichever
+  answer. A handheld log through a Bluetooth OBD adapter now also records the adapter and its chip.
 - **A setting changed by another program could be missed** (the handheld and `canopener-cli` share
   `settings.json`): when the new value was as long as the old one and written within the same
   instant, the other program kept the old one.
