@@ -12,8 +12,10 @@ Both, and which headings are folded, are remembered.
 import json
 import time
 
+from .. import canopen
 from ..core import code_live, profiles, units
-from ..core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, LiveData, grouping_label, sections
+from ..core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, LiveData, grouping_label, named_first, sections
+from ..core.sdo_stream import SdoStreamer, wanted
 from . import themes
 from .flow import FlowLayout
 from .qt import Qt, QtCore, QtGui, QtWidgets
@@ -64,6 +66,14 @@ class LiveTab(QtWidgets.QWidget):
         self.fold_all.setToolTip("Fold every heading away, or open them all again")
         self.fold_all.clicked.connect(self._fold_all)
         bar.addWidget(self.fold_all)
+        self.ask = QtWidgets.QPushButton("Ask the modules")
+        self.ask.setCheckable(True)
+        self.ask.setChecked(True)
+        self.ask.setVisible(False)
+        self.ask.setToolTip("Some values are only given when asked. While this tab shows, ask for all of them: "
+                            "the ticked ones first, and most often with Hide unticked on. Reads only, and at most 3 % of the bus.")
+        bar.addWidget(self.ask)
+        self.streamer = None            # core.sdo_stream.SdoStreamer, while it's asking
         reset = QtWidgets.QPushButton("Reset min/max")
         reset.clicked.connect(self._reset_minmax)
         bar.addWidget(reset)
@@ -220,8 +230,25 @@ class LiveTab(QtWidgets.QWidget):
     def sample(self):
         """Pull the latest value of every signal from the session (called ~5x/s, any tab)."""
         s = self.ctx.session
+        if type(self.model) is LiveData:
+            self._keep_asking(s)
         if s is not None and self.model.sample(s):
             self._rebuild_table()
+
+    def _keep_asking(self, session):
+        """Ask for the values the modules only give when asked, while this tab shows."""
+        able = bool(canopen.READS) and session is not None and not session.offline and not session.listen_only
+        self.ask.setVisible(able)
+        want = able and self.ask.isChecked() and self.isVisible()
+        if self.streamer is not None and (not want or self.streamer.session is not session):
+            self.streamer.stop()
+            self.streamer = None
+        if want:
+            todo = wanted(self.model, canopen.READS, self.only_checked.isChecked())
+            if self.streamer is None:
+                self.streamer = SdoStreamer(session)
+                self.streamer.start(todo)
+            self.streamer.todo = todo
 
     def _rebuild_table(self):
         t = self.table
@@ -229,7 +256,7 @@ class LiveTab(QtWidgets.QWidget):
         t.clearSpans()
         display: list = []              # (section or None, key or None) per table row
         if self.grouping == GROUP_NONE:
-            display = [(None, k) for k in self.order]
+            display = [(None, k) for k in named_first(self.model, self.order)]
         else:
             for sec in sections(self.model, self.grouping):
                 display.append((sec, None))

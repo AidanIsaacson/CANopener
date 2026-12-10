@@ -92,6 +92,12 @@ edit it. The full format is documented at the top of
   digits that way (a Curtis 3140 shows battery % as the bytes 0, 7, 6: "076"); "b" and "d" stay
   lower case, as on the display.
 
+**Values to ask for (CANopen):** `"reads": [{"name": "Key voltage", "node": "0x08", "index": "0x2114",
+"sub": 0, "length": 2, "scale": 0.01, "unit": "V", "group": "Traction"}]` lists values a node only gives
+when asked over SDO (`signed`, `offset` and `decimals` as for a signal). Live Data asks for them while
+it's open. Auto writes these from the device library, where a device's `"live"` names which of its
+`"objects"` are measurements.
+
 **CANopen machines:** `"nodes": {"0x01": "Traction controller"}` names node IDs (like `"sources"`
 for J1939 addresses), `"emcy": {"0xFF01": "..."}` describes a maker's own EMCY error codes,
 `"watch": {"spns": {"520205": [190, "Boom angle"]}, "emcy": {"0xFF01": ["Motor temp"]}}` lists the

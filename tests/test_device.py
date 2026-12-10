@@ -2685,3 +2685,38 @@ def test_a_codes_live_data_key_shows_the_values_that_go_with_it(app_for):
     picked = {m.rows[k].sig.name for m, k in live.picked()}
     assert {"Controller temperature", "Motor temperature"} <= picked
     assert "a guess" in ctx.current_toast()
+
+
+def _ask_profile():
+    """A CANopen profile with one value to ask the simulated traction controller for."""
+    from canopener.sim import canopen as simco
+    return {"name": "Asks", "protocol": "canopen", "reads": [
+        {"name": "Device type", "node": f"0x{simco.TRACTION:02X}", "index": "0x1000", "length": 2}]}
+
+
+def test_live_page_asks_for_the_values_modules_only_give_when_asked(app_for):
+    from canopener.core import connection, profiles
+    app = app_for(can__source="canopen-sim", show_simulators=True)
+    ctx = app.ctx
+    ctx.connect(connection.CANOPEN_SIM)
+    assert ctx.wait_idle(10)
+    profiles.apply(profiles.parse_profile(_ask_profile(), "asks"))
+    try:
+        assert ctx.can_ask and not ctx.asking
+        ctx.live_opened()
+        end = time.time() + 6
+        while time.time() < end and not any(r.sig.read for r in ctx.j1939_live.rows.values()):
+            app.step([])
+            time.sleep(0.02)
+        row = next(r for r in ctx.j1939_live.rows.values() if r.sig.read)
+        assert ctx.asking and row.value is not None and row.sig.name == "Device type"
+        ctx.toggle_asking()                         # stopped by hand: it stays stopped
+        app.step([])
+        assert not ctx.asking
+        ctx.toggle_asking()
+        ctx._keep_asking()
+        assert ctx.asking
+        ctx.live_closed()                           # and it ends with the page
+        assert not ctx.asking
+    finally:
+        profiles.apply(None)

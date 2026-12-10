@@ -19,6 +19,7 @@ from ..can.frame import CanFrame
 from ..canopen import cob, emcy, nmt, objects, pdo, sdo
 from ..canopen.sdo import SdoAbort, SdoError
 from ..j1939.addresses import sa_name
+from . import devices
 
 __all__ = ["CanopenClient", "SdoAbort", "SdoError", "CanopenCode", "codes", "source_name", "node_src", "id_src"]
 
@@ -66,6 +67,9 @@ def warning_clear(node: int) -> str:
             "is still there.")
 
 
+NO_SUCH_SUB = 0x06090011        # SDO abort: the object is there, that sub-index isn't
+
+
 class CanopenClient:
     """SDO reads (expedited and segmented), error history, node discovery, and the two
     confirm-first commands. One request at a time; answers come from a Session listener."""
@@ -73,7 +77,9 @@ class CanopenClient:
     def __init__(self, session, timeout: float = 1.0):
         self.session = session
         self.timeout = timeout
-        self._lock = threading.Lock()
+        # one question at a time on this bus, whichever client asks (Live data, a codes read, Auto)
+        self._lock = session.__dict__.setdefault("_sdo_lock", threading.Lock()) if session is not None \
+            else threading.Lock()
         self._rx: queue.Queue = queue.Queue()
         self._want: set[int] = set()
         session.add_listener(self._on_frame)
@@ -169,13 +175,24 @@ class CanopenClient:
             (objects.IDENTITY, 3), (objects.IDENTITY, 4), (objects.ERROR_REGISTER, 0),
             (objects.HEARTBEAT_TIME, 0)]
 
+    def read_identity(self, node: int, index: int, sub: int = 0) -> bytes:
+        """``upload``, for an ``INFO`` object. Some nodes keep their name and versions as arrays:
+        sub 0 is refused with "sub-index does not exist" and the text is at sub 1 (Zapi's on a
+        Hyster R30XM3, whose own display asks for sub 1), so that's asked next."""
+        try:
+            return self.upload(node, index, sub)
+        except SdoAbort as e:
+            if index in objects.TEXT_OBJECTS and sub == 0 and e.code == NO_SUCH_SUB:
+                return self.upload(node, index, 1)
+            raise
+
     def node_info(self, node: int) -> list[tuple[str, str]]:
         """(label, text) for the standard identity objects the node has; ones it refuses are
         left out. Raises ``SdoError`` only if it doesn't answer at all."""
         out, answered = [], False
         for index, sub in self.INFO:
             try:
-                v = self.upload(node, index, sub)
+                v = self.read_identity(node, index, sub)
             except SdoAbort:
                 answered = True
                 continue
@@ -288,6 +305,9 @@ class CanopenCode:
     first: float = 0.0
     last: float = 0.0
     seen: int = 1
+    entries: int = 1            # how many history entries this row stands for (the same alarm, stored again)
+    times: int = 0              # how often the node says it happened (its own count), 0 = it doesn't say
+    own_log: str = ""           # an active fault in the machine maker's numbers: the controller's own latest alarm
 
     @property
     def src(self) -> int:
@@ -295,7 +315,48 @@ class CanopenCode:
 
     @property
     def text(self) -> str:
-        return canopen.fault_text(self.node, self.code)
+        return canopen.fault_text(self.node, self.code, self._stored_extra)
+
+    @property
+    def _stored_extra(self) -> int | None:
+        return int.from_bytes(self.extra, "little") if self.status == "Stored" else None
+
+    @property
+    def machine_log(self) -> bool:
+        """An entry of the machine's own log, kept by its display, not an alarm of this node."""
+        d = devices.assigned(self.node)
+        return self.status == "Stored" and d is not None and d.history == "machine"
+
+    @property
+    def label(self) -> str:
+        """The code as it's looked up: "Zapi 31" where the controller gives its maker's alarm
+        number, "Fault 60" for the machine maker's bare number, else "EMCY 8130"."""
+        d = devices.assigned(self.node)
+        if d is not None:
+            return d.label(self.code, self._stored_extra)
+        return f"Fault {self.code}" if 0 < self.code < 0x100 else f"EMCY {self.code:04X}"
+
+    @property
+    def detail(self) -> str:
+        """Cause, effect and how it clears, where the device library has them (without the name)."""
+        d = devices.assigned(self.node)
+        text = d.fault_detail(self.code, self._stored_extra) if d is not None else ""
+        return text.partition("; ")[2]
+
+    @property
+    def how_often(self) -> str:
+        bits = [f"{self.times}x"] if self.times else []
+        if self.machine_log:
+            bits.append(f"from {self.extra[0]}")
+        if self.entries > 1:
+            bits.append(f"in {self.entries} entries")
+        return " ".join(bits)
+
+    @property
+    def maker_bytes(self) -> bytes:
+        """``extra``, unless it has been read as a number and a count already."""
+        d = devices.assigned(self.node)
+        return b"" if self.status == "Stored" and d is not None and d.history else self.extra
 
     @property
     def register_text(self) -> str:
@@ -327,21 +388,39 @@ def codes(session, since: float = 0.0, history: bool = False) -> list[CanopenCod
         out.append(CanopenCode("Active", e.node, e.emcy.code, e.emcy.register, e.emcy.data,
                                evs[0].t, e.t, len(evs)))
     act = {(c.node, c.code) for c in out}
+    latest: dict[int, CanopenCode] = {}         # node -> the top entry of its own log
     for n, entries in stored.items():
         count = counts.get(n)
         limit = count[0] if count else len(entries)
+        d = devices.assigned(n)
+        rows: dict = {}
         for _sub, v in sorted(entries)[:limit]:
             val = objects.as_uint(v)
             if not val:
                 continue                    # an empty slot: some nodes keep one, reading 0
-            out.append(CanopenCode("Stored", n, val & 0xFFFF, None, (val >> 16).to_bytes(2, "little")))
+            code, extra = val & 0xFFFF, val >> 16
+            times = d.times(extra) if d is not None else 0
+            # a log that counts repeats holds the same alarm many times over: one row for it
+            key = (code, extra & 0xFF) if d is not None and d.history else len(rows)
+            if key in rows:
+                rows[key].entries += 1
+                rows[key].times += times
+                continue
+            rows[key] = CanopenCode("Stored", n, code, None, extra.to_bytes(2, "little"), times=times)
+        out += rows.values()
+        if rows and d is not None and d.history == "zapi":
+            latest[n] = next(iter(rows.values()))
+    for c in out:
+        if c.status == "Active" and 0 < c.code < 0x100 and c.node in latest:
+            c.own_log = f"{latest[c.node].label} {latest[c.node].text}"
     if history:
         for (n, code), evs in seen.items():
             if (n, code) not in act and evs[-1].t >= since:
                 out.append(CanopenCode("Cleared", n, code, evs[-1].emcy.register, evs[-1].emcy.data,
                                        evs[0].t, evs[-1].t, len(evs)))
     order = {"Active": 0, "Stored": 1, "Cleared": 2}
-    out.sort(key=lambda c: (order[c.status], c.node, c.code))
+    # each module's own alarms first, the machine's log last, stored ones newest first (as the node keeps them)
+    out.sort(key=lambda c: (order[c.status], c.machine_log, c.node, 0 if c.status == "Stored" else c.code))
     return out
 
 

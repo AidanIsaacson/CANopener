@@ -20,7 +20,7 @@ from canopener.core.session import Session  # noqa: E402
 from canopener.sim.replay import ReplayMachine  # noqa: E402
 
 
-def run(path: str, secs: float, listen_only: bool, verbose: bool) -> auto.Machine:
+def run(path: str, secs: float, listen_only: bool, verbose: bool, answers: bool = False) -> auto.Machine:
     log = os.path.join(path, "capture.log") if os.path.isdir(path) else path
     machine = ReplayMachine(read_log(log))
     backend = machine.backend()
@@ -29,7 +29,7 @@ def run(path: str, secs: float, listen_only: bool, verbose: bool) -> auto.Machin
     session = Session(backend)
     session.start()
     try:
-        machine.feed_into(session, secs)
+        machine.feed_into(session, secs, answers)
         scan = auto.AutoScan(session, listen=0.0, sdo_timeout=0.15)
         result = scan.run()
     finally:
@@ -46,10 +46,12 @@ def main(argv=None) -> int:
     ap.add_argument("captures", nargs="+")
     ap.add_argument("-s", "--secs", type=float, default=5.0, help="seconds of traffic to replay first")
     ap.add_argument("-l", "--listen-only", action="store_true")
+    ap.add_argument("-a", "--answers", action="store_true",
+                    help="replay the nodes' SDO answers too (a machine with no heartbeats, whose display reads them)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args(argv)
     for p in a.captures:
-        run(p, a.secs, a.listen_only, a.verbose)
+        run(p, a.secs, a.listen_only, a.verbose, a.answers)
     return 0
 
 

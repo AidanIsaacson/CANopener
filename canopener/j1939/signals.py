@@ -37,6 +37,7 @@ class Signal:
     can_id: int | None = None   # an 11-bit CAN ID (CANopen PDO, plain CAN) instead of a PGN
     big_endian: bool = False    # whole-byte values only: high byte first (Motorola order)
     kind: str = ""              # "" = a number; "text" = ``length`` bytes of ASCII
+    read: tuple[int, int, int] | None = None    # asked for instead of broadcast: CANopen (node, index, sub)
     charset: str = ""           # text only: "" = ASCII, "hex-digits" = bytes 0-15 are digits 0-F
 
     @property
@@ -45,13 +46,18 @@ class Signal:
 
     @property
     def key(self) -> str:
+        if self.read is not None:
+            return f"SDO{self.read[0]:02X}:{self.read[1]:04X}.{self.read[2]}"
         if self.can_id is not None:
             return f"ID{self.can_id:03X}:{self.start}.{self.bit}:{self.name}"
         return f"{self.pgn:05X}:{self.start}.{self.bit}:{self.name}"
 
     @property
     def ref(self) -> str:
-        """Where it comes from, for display: 'FF10' (a PGN) or 'ID 181' (an 11-bit ID)."""
+        """Where it comes from, for display: 'FF10' (a PGN) or 'ID 181' (an 11-bit ID), '2114:0'
+        (a CANopen object that's asked for)."""
+        if self.read is not None:
+            return f"{self.read[1]:04X}:{self.read[2]}"
         return f"ID {self.can_id:03X}" if self.can_id is not None else f"{self.pgn:04X}"
 
     @property

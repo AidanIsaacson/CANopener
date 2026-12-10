@@ -252,6 +252,7 @@ def in_use_target(active: "profiles.Profile | None") -> Target | None:
     if profiles.origin(active) == "user" and active.path:
         doc = _raw_doc(active.path)
         if doc is not None:
+            doc.pop("auto", None)       # yours from here on: a new Auto run no longer takes its place
             return Target(active.path, doc, f"Add to {active.name}")
     path = profile_path(f"{active.id} additions")
     doc = _raw_doc(path) or {"name": f"{active.name} + observed", "extends": active.id,

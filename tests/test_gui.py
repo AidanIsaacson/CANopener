@@ -1885,3 +1885,38 @@ def test_auto_panel_runs_auto_shows_every_step_and_uses_the_pdo_layout(app, monk
     pump(app, 0.2)
     assert ap.machine is m and not ap.again_btn.isVisibleTo(panel)  # what it found stays on screen
     w.close()
+
+
+def test_live_tab_asks_the_modules_while_it_shows(app):
+    from canopener.core import connection, profiles
+    from canopener.gui.main_window import MainWindow
+    from canopener.gui.tab_live import LiveTab
+    from canopener.sim import canopen as simco
+    doc = {"name": "Asks", "protocol": "canopen", "reads": [
+        {"name": "Device type", "node": f"0x{simco.TRACTION:02X}", "index": "0x1000", "length": 2}]}
+    w = MainWindow()
+    conn = connection.open_connection(connection.CANOPEN_SIM)
+    tab = LiveTab(w.ctx)
+    profiles.apply(profiles.parse_profile(doc, "asks"))
+    try:
+        tab.show()
+        end = time.time() + 5
+        while time.time() < end and not any(r.sig.read for r in tab.model.rows.values()):
+            app.processEvents()
+            tab._keep_asking(conn.session)
+            tab.model.sample(conn.session)
+            time.sleep(0.05)
+        assert tab.streamer is not None and tab.ask.isVisible()
+        assert any(r.sig.name == "Device type" for r in tab.model.rows.values())
+        tab.ask.setChecked(False)
+        tab._keep_asking(conn.session)
+        assert tab.streamer is None
+        tab.ask.setChecked(True)
+        tab.hide()
+        tab._keep_asking(conn.session)
+        assert tab.streamer is None                 # only while it shows
+    finally:
+        tab._keep_asking(None)
+        profiles.apply(None)
+        conn.close()
+        w.close()

@@ -19,8 +19,9 @@ import time
 
 import pygame
 
+from ... import canopen
 from ...core import profiles, units
-from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, sections
+from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, named_first, sections
 from ...obd import pid_name
 from .. import input as inp
 from ..ui import GridView, ListView, draw_scroll_bar, scroll_bar_w
@@ -201,7 +202,8 @@ class LivePage(Screen):
 
     @property
     def grouping(self) -> str:
-        return self.ctx.settings.get(GROUPING) or GROUP_NONE
+        """Headings as chosen; until somebody chooses, by controller on a machine with values to ask for."""
+        return self.ctx.settings.get(GROUPING) or (GROUP_SOURCE if canopen.READS else GROUP_NONE)
 
     def _entries(self):
         """The ``GroupRow``, then (model, key) per value, with a ``Head`` before each section when
@@ -211,7 +213,7 @@ class LivePage(Screen):
         for mid, m in self._by_id().items():
             keys = [k for k in list(m.order) if not self.only_picked or k in m.selected]
             if by == GROUP_NONE or not keys:
-                out += [(m, k) for k in keys]
+                out += [(m, k) for k in named_first(m, keys)]
                 continue
             for sec in sections(m, by, keys):
                 head = Head(mid, m, sec)
@@ -308,6 +310,8 @@ class LivePage(Screen):
             st = ctx.obd_streamer
             keys.append(SoftKey("Stop" if st and st.running else "Stream", ctx.toggle_obd_stream,
                                 enabled=st is not None, active=bool(st and st.running)))
+        elif ctx.can_ask:
+            keys.append(SoftKey("Stop asking" if ctx.asking else "Ask", ctx.toggle_asking, active=ctx.asking))
         else:
             keys.append(SoftKey("Clear picks", self.clear_picks, enabled=bool(self.picked())))
         return keys

@@ -282,8 +282,17 @@ exercise the real backend.
   Device knowledge comes from `core/devices.py` (`canopener/devices/*.json`, then
   `~/.config/canopener/devices/`): fault text (`Device.fault`, put on the Codes screen per node
   through `canopen.NODE_FAULTS` by `devices.assign` or a profile's `"devices"`), object names and
-  scales, and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
+  scales, matching by vendor ID, product code, hardware version (0x1009: which Zapi it is; texts are
+  also tried at sub-index 1, `CanopenClient.read_identity`) or device name, how a 0x1003 entry is laid out
+  (`Device.history`: Zapi's alarm number and a count, or a display keeping the machine's log) and `receives` / `sends` layouts (a display's PDO1_RX, from its manual) that Auto places on
   the ID carrying that PDO. `scripts/devices_from_manual.py` drafts entries from a manual's text.
+  `core/roles.py` decides which job each motor controller does (traction, hydraulics) from weighted
+  clues that don't depend on each other, each with its reason (`Clue`, `decide`): the library's `"role"`,
+  how the motor speeds move together or apart over the session (`compare`), Zapi's node numbers.
+  `"live"` names a device's measurements: Auto asks for each once, the ones that answer become the
+  profile's `"reads"` (`Signal.read`, `canopen.READS`), and `core/sdo_stream.py` asks for them in turn
+  while Live data is open, inside a share of the bitrate and around the machine's own SDO questions
+  (`allowed`, `Manners`). `LiveData` decodes the answers from the frames, so a log replays them.
   `core/classify.py` guesses a module's kind (`Kind`, never `sure` unless a CiA device type said it):
   from identity (device type, names), J1939 address / function, and the data's shape
   (`from_traffic`: BMS cell voltages, pack voltage, temperatures); Auto groups the IDs it claims
@@ -487,7 +496,8 @@ in order within each group. Other docs refer to these by name.
 * **Discovery on connect.** *Mostly done:* Auto (`core/auto.py`) on the handheld's Connect page and
   the desktop's Connection panel (`gui/auto_panel.py`) does the reads below, decodes codes with the
   device library, guesses what nothing names (`core/classify.py`) and uses the PDO maps for Live data.
-  Still to do: polling documented values during a capture, and checking Auto on real machines
+  Values modules only give when asked are polled while Live data is open (`core/sdo_stream.py`).
+  Still to do: checking Auto on more real machines
   (replays of our captures can't answer PDO-map reads). The plan it started from:
   CANopen nodes describe themselves, and the app can already ask them,
   but only from the CLI (`canopener-cli canopen --pdo-map`, `CanopenClient.read_tpdos`,

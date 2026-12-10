@@ -7,6 +7,7 @@ connecting, saving a capture) runs on a worker thread and its result comes back 
 desktop GUI (docs/ARCHITECTURE.md, "Threading model"). Tests drive this class directly.
 """
 
+import dataclasses
 import json
 import os
 import queue
@@ -15,7 +16,7 @@ import time
 import traceback
 from collections import deque
 
-from .. import __version__
+from .. import __version__, canopen
 from ..can import pythoncan
 from ..core import (
     autoconnect,
@@ -156,6 +157,7 @@ class DeviceContext:
         self.obd_codes: dict | None = None  # last OBD-II read: module -> {stored/pending/permanent: [codes]}
         self.obd_client = None
         self.obd_streamer = None
+        self.sdo_streamer = None            # CANopen values that are only given when asked (core.sdo_stream)
         self.car = None                     # core.carscan.CarScan: the Car tile's last (or running) scan
         self.car_report = None              # its CarReport once done
         self.car_steps: list = []           # its steps as they happen
@@ -687,6 +689,7 @@ class DeviceContext:
         self.second, self.second_port = None, None
         self.bus2 = link.Status(link.OFF, "Bus: not connected")
         self.traffic_hint = ""
+        self._stop_asking()
         if self.connection is not None:
             self.connection.session.remove_listener(self.fieldwatch.feed)
             self.connection.close()
@@ -1248,6 +1251,43 @@ class DeviceContext:
             return self.obd_client.ecu_label(ecu)
         return self.obd_live.source_label(ecu)
 
+    # --- CANopen: the values its modules only give when asked (the profile's "reads") ---
+    @property
+    def can_ask(self) -> bool:
+        """This machine has values to ask for, and we may."""
+        return bool(canopen.READS) and self.live and self.protocol != profiles.OBD2 and self.can_transmit
+
+    @property
+    def asking(self) -> bool:
+        return self.sdo_streamer is not None and self.sdo_streamer.running
+
+    def toggle_asking(self):
+        if self.asking:
+            self._stop_asking()
+            self._stream_wanted = False         # stopped by hand: the Live page doesn't start it again
+        elif self.can_ask:
+            self._stream_wanted = True
+        else:
+            self.toast("Nothing to ask for: run Auto on a CANopen machine, connected without listen-only")
+
+    def _stop_asking(self):
+        if self.sdo_streamer is not None:
+            self.sdo_streamer.stop()
+            self.sdo_streamer = None
+
+    def _keep_asking(self):
+        """Every tick: ask while the Live page wants it, the picked values first. Not while
+        Auto or a codes read has questions of its own."""
+        from ..core.sdo_stream import SdoStreamer, wanted
+        if self.asking and (self.sdo_streamer.session is not self.session or not self.can_ask
+                            or self.auto_running or self.busy):
+            self._stop_asking()
+        if self._stream_wanted and not self.asking and self.can_ask and not self.auto_running and not self.busy:
+            self.sdo_streamer = SdoStreamer(self.session, self.bitrate)
+            self.sdo_streamer.start(wanted(self.j1939_live, canopen.READS, self.live_picks_first))
+        elif self.asking:
+            self.sdo_streamer.todo = wanted(self.j1939_live, canopen.READS, self.live_picks_first)
+
     def toggle_obd_stream(self):
         st = self.obd_streamer
         if st is None or not self.obd_client.available:
@@ -1590,6 +1630,7 @@ class DeviceContext:
                     self.j1939_live.sample(s)
             self.meter_live.sample(self.hub)
         self._update_link(now)
+        self._keep_asking()
         st = self.obd_streamer
         if self._stream_wanted and st is not None and not st.running and not self.busy and self.live \
                 and self.obd_client is not None and self.obd_client.available:
@@ -1810,14 +1851,17 @@ class DeviceContext:
         return self.live and not self._identify_done
 
     def live_opened(self):
-        """The Live page is showing: a car's values are streamed while it is (they only come when asked)."""
-        self._stream_wanted = self.protocol == profiles.OBD2
+        """The Live page is showing: values that only come when asked (a car's, and what CANopen modules
+        don't broadcast) are asked for while it is."""
+        self._stream_wanted = self.protocol == profiles.OBD2 or profiles.speaks_canopen()
 
     def live_closed(self):
         """Left the Live page: stop the streaming it started (not while a log is recording)."""
         st = self.obd_streamer
         if self._stream_wanted and st is not None and st.running and not self.recording:
             st.stop()
+        if not self.recording:
+            self._stop_asking()
         self._stream_wanted = False
 
     def code_count(self) -> int | None:
@@ -1921,6 +1965,9 @@ class DeviceContext:
         if self.auto is scan:
             self.auto = None
         self.auto_result = machine
+        if self.session is session and machine.protocol == profiles.CANOPEN and machine.modules:
+            # every module it found, not just the ones that had spoken up before it asked
+            self.identity = dataclasses.replace(self.identity, text=machine.protocol_text)
         try:
             self.auto_report = auto.save_report(machine)
             self.auto_lines.append(f"   Report saved: {self.auto_report}")
@@ -1930,7 +1977,7 @@ class DeviceContext:
             return
         doc = machine.profile_doc()
         active = profiles.active()
-        if doc is not None and (active is None or active.id in profiles.GENERIC.values()):
+        if doc is not None and (active is None or active.replaceable):
             try:
                 path = observed.save_profile(doc)
             except (OSError, profiles.ProfileError) as e:

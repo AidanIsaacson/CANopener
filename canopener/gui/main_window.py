@@ -1020,7 +1020,7 @@ class MainWindow(QtWidgets.QMainWindow):
         active = profiles.active()
         if doc is None:
             return
-        if active is not None and active.id not in profiles.GENERIC.values():
+        if active is not None and not active.replaceable:
             self.conn_panel.auto.note(f"Kept {active.name} (picked for this machine); the PDO layout is in Details")
             return
         try:

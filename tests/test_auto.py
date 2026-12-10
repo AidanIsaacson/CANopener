@@ -268,3 +268,140 @@ def test_a_known_display_is_decoded_from_its_manual_layout():
     assert got["Display big characters"] == "076" and got["Display backlight"] == 100
     point = next(s for s in p.signals if s.name.endswith("decimal point"))
     assert dict(point.enum)[got["Display decimal point"]] == "On"
+
+
+def _zapi_order_picker():
+    """Frames as a Hyster R30XM3's nodes answered (2026-12-09, capture 20261209_112629 and the reads
+    after it): no heartbeats, names and versions at sub 1 with sub 0 refused, and half the nodes
+    refusing the vendor ID too."""
+    def text(s):
+        return s.encode("latin-1")
+    vendor = (0x4950415A).to_bytes(4, "little")
+    nodes = {0x08: ("NA  ", "ACE0", vendor), 0x14: ("NA  ", "AE2P", vendor), 0x18: ("ZAPI", "EPS ", None),
+             0x19: ("ZAPI", "EPSS", None), 0x20: ("  NA", "CIOM", None), 0x07: ("  NA", "CIOS", None),
+             0x40: ("NA  ", "DISP", vendor)}
+    out, t = [], 1000.0
+    for node, (name, hw, ven) in nodes.items():
+        values = {(objects.DEVICE_NAME, 1): text(name), (objects.HARDWARE_VERSION, 1): text(hw)}
+        if ven:
+            values[(objects.IDENTITY, 1)] = ven
+        if node == 0x08:
+            values.update({(objects.ERROR_HISTORY, 0): b"\x03", (objects.ERROR_HISTORY, 1): b"\x1f\x00\x1f\x00",
+                           (objects.ERROR_HISTORY, 2): bytes(4), (objects.ERROR_HISTORY, 3): bytes(4)})
+        if node == 0x40:
+            values.update({(objects.ERROR_HISTORY, 0): b"\x01", (objects.ERROR_HISTORY, 1): b"\x3c\x00\x1e\x22"})
+        out += _sdo_session(node, values, t)
+        t += 0.5
+        for index in (objects.DEVICE_NAME, objects.HARDWARE_VERSION):
+            out.append(CanFrame(0x580 + node, sdo.abort_answer(index, 0, 0x06090011), extended=False, timestamp=t))
+            t += 0.01
+    return ReplayMachine(out)
+
+
+def test_zapi_controllers_say_which_they_are_at_sub_index_1():
+    rec = _zapi_order_picker()
+    session = Session(rec.backend())
+    session.start()
+    try:
+        # the truck's own display polling node 08 is all that shows this bus is CANopen
+        session.feed(CanFrame(0x588, sdo.upload_answer(0x21DF, 0, bytes(4))[0], extended=False, timestamp=time.time()))
+        m, steps = _run(session, library=devices.load([devices.BUILTIN_DIR]), sdo_timeout=0.3)
+    finally:
+        session.stop()
+        devices.assign_all({})
+    got = {x.address: x.device.id if x.device else None for x in m.modules if x.kind == "canopen"}
+    assert got == {0x07: "zapi-cio-second", 0x08: "zapi-ace0", 0x14: "zapi-ace2-pump", 0x18: "zapi-eps",
+                   0x19: "zapi-eps-second", 0x20: "zapi-cio-first", 0x40: "zapi-display"}
+    assert m.module("canopen", 0x08).matched_by == "hardware version 'ACE0'"
+    # an answered read isn't a heartbeat, and empty history slots aren't errors
+    assert "no heartbeat" in m.module("canopen", 0x08).how
+    assert not any("confirmed by their heartbeat" in s.text for s in steps)
+    assert [h.split(";")[0] for h in m.module("canopen", 0x08).history] == ["Zapi 31: Vmn High"]
+    # the display's list holds the truck maker's numbers: never read as Zapi's (60 = Capacitor Charge)
+    shown = m.module("canopen", 0x40).history
+    assert shown == ["Fault 60 in the machine maker's own list, from 30 (34x)"]
+    assert m.module("canopen", 0x08).name == "Traction? · Zapi ACE0"     # its messages weren't replayed here
+    assert m.module("canopen", 0x14).name == "Hydraulics · Zapi ACE2"
+    assert any("Hydraulics · Zapi ACE2" in x for x in m.overview())
+    assert m.complete                           # both halves of the CAN I/O module and the steering are there
+
+
+def test_a_module_with_half_its_processors_missing_is_said():
+    """As on the R30XM3 at 11:52 that day: the CAN I/O module's second processor (07) off the bus."""
+    rec = _zapi_order_picker()
+    del rec.answers[0x07]
+    session = Session(rec.backend())
+    session.start()
+    try:
+        session.feed(CanFrame(0x588, sdo.upload_answer(0x21DF, 0, bytes(4))[0], extended=False, timestamp=time.time()))
+        m, steps = _run(session, library=devices.load([devices.BUILTIN_DIR]), sdo_timeout=0.3)
+    finally:
+        session.stop()
+        devices.assign_all({})
+    assert [g for g in m.gaps] == ["node 20: its other processor (CIOS) isn't answering"]
+    assert any(s.kind == auto.WARN and "CIOS" in s.text for s in steps)
+
+
+def test_hardware_version_needs_the_maker_or_one_of_its_anonymous_names():
+    lib = devices.load([devices.BUILTIN_DIR])
+    assert lib.match(None, None, "NA", "AE3M")[0].id == "zapi-ace3"          # a Yale NR045's pump: no vendor ID
+    assert lib.match(None, None, "", "DISP")[0] is None                      # could be anybody's
+    assert lib.match(None, None, "Somebody's", "EPS")[0] is None
+    assert lib.match(0x4349, None, "NA", "EPS")[0] is None                   # a Curtis isn't a Zapi
+    assert lib.match(0x4950415A, None, "NA", "XYZ")[0].id == "zapi-2uc"      # unknown model: the family
+    assert lib.get("zapi-ace0").fault_text(0x3130) == "Capacitor Charge"     # "like": the family's alarms
+
+
+def test_each_controllers_own_alarms_by_its_makers_number_and_the_machines_log_apart():
+    """The R30XM3's histories (2026-12-09): the ACE2 and ACE0 keep Zapi's number and a count, the display
+    keeps the truck's log in the truck maker's numbers."""
+    from canopener.core import canopen as core_canopen
+    lib = devices.load([devices.BUILTIN_DIR])
+    session = Session(None)
+    now = time.time()
+
+    def history(node, *entries):
+        values = {(objects.ERROR_HISTORY, 0): bytes([len(entries)])}
+        values |= {(objects.ERROR_HISTORY, i + 1): bytes.fromhex(e) for i, e in enumerate(entries)}
+        for f in _sdo_session(node, values, now):
+            session.feed(f)
+    history(0x08, "1f001f00", "c500c500", "1f001f00", "ea00ea00")
+    history(0x14, "00000000", "a331db5b", "a231f801", "a331db01", "a231f802")
+    history(0x19, "f700f706", "cf00cf02", "d000d001")
+    history(0x40, "3c001e23")
+    session.feed(CanFrame(0x088, bytes.fromhex("3c0001ff451c0a00"), extended=False, timestamp=now))
+    devices.assign(0x08, lib.get("zapi-ace0"))
+    devices.assign(0x14, lib.get("zapi-ace2-pump"))
+    devices.assign(0x19, lib.get("zapi-eps-acw"))
+    devices.assign(0x40, lib.get("zapi-display"))
+    try:
+        rows = [(c.status, c.node, c.label, c.text, c.how_often) for c in core_canopen.codes(session)]
+        active = core_canopen.codes(session)[0]
+        own = active.own_log, active.maker_bytes
+    finally:
+        devices.assign_all({})
+    machine = "Fault 60 in the machine maker's own list"
+    assert rows == [
+        ("Active", 0x08, "Fault 60", machine, ""),              # never Zapi's 60, Capacitor Charge
+        ("Stored", 0x08, "Zapi 31", "Vmn High", "in 2 entries"),
+        ("Stored", 0x08, "Zapi 197", "Wrong Slave Ver.", ""),
+        ("Stored", 0x08, "Zapi 234", "Drv. Shor. Ev", ""),
+        ("Stored", 0x14, "Zapi 219", "Zapi alarm 219 (not in the list for this controller)", "92x in 2 entries"),
+        ("Stored", 0x14, "Zapi 248", "No Can Msg.", "3x in 2 entries"),
+        ("Stored", 0x19, "Zapi 247", "Can Bus KO", "6x"),
+        ("Stored", 0x19, "Zapi 207", "SP Mismatch", "2x"),      # on an ACE controller 207 is Init Vmn Low
+        ("Stored", 0x19, "Zapi 208", "Output Mismatch", "1x"),
+        ("Stored", 0x40, "Fault 60", machine, "35x from 30")]
+    assert own[0] == "Zapi 31 Vmn High" and own[1]
+
+
+def test_a_new_auto_run_may_replace_an_old_one_until_its_values_are_named(tmp_path, monkeypatch):
+    from canopener.core import observed
+    monkeypatch.setattr(profiles, "user_dir", lambda: str(tmp_path))
+    doc = {"name": "Auto: t", "protocol": "canopen", "auto": {"modules": []},
+           "signals": [{"name": "Node 20: 21FB:00", "id": "0x1A0", "start": 0, "length": 2}]}
+    path = observed.save_profile(doc)
+    p = profiles.parse_profile(json.load(open(path)), "observed-auto-t", path)
+    assert p.by_auto and p.replaceable
+    assert "auto" not in observed.in_use_target(p).base             # named on: yours from now on
+    assert not profiles.parse_profile({k: v for k, v in doc.items() if k != "auto"}, "t").replaceable

@@ -763,7 +763,9 @@ def cmd_canopen(a) -> int:
         print("Errors:" if codes else "Errors: none reported")
         for c in codes:
             reg = f"  register {c.register_text}" if c.register is not None else ""
-            print(f"  {c.status:<8} {co.source_name(c.src):<34} EMCY {c.code:04X}  {c.text}{reg}")
+            more = f" ({c.how_often})" if c.how_often else ""
+            more += f"; its own log: {c.own_log}" if c.own_log else ""
+            print(f"  {c.status:<8} {co.source_name(c.src):<34} {c.label:<9}  {c.text}{more}{reg}")
         with s.lock:
             events = list(s.canopen.events)
         if events and a.events:

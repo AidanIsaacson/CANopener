@@ -100,6 +100,8 @@ def describe(code: int) -> str:
     for mask, value, text in _CLASSES:
         if code & mask == value:
             return text
+    if 0 < code < 0x100:        # not a CiA 301 code (those start at 0x1000): a bare fault number
+        return f"Fault {code} in the machine maker's own list"
     return "Unknown error class"
 
 

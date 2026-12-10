@@ -8,6 +8,7 @@ and the backend (``backend()``, a ``CanBackend``) answers what's sent to it:
 
 * an SDO read of an object a node answered in the capture gets that answer (the value is taken
   from the capture's own SDO exchanges, so only a capture with an SDO session has any);
+* a read a node refused in the capture gets the same refusal (its abort code);
 * any other read, to a node that answered *something* in the capture, gets "object does not exist"
   (abort 0x06020000). That's a stand-in: the real node may well have the object;
 * a node that never answered anything stays silent, as do the J1939 requests.
@@ -42,10 +43,15 @@ class ReplayMachine:
         # node -> {(index, sub): value} for every object it answered in the capture
         self.answers: dict[int, dict[tuple[int, int], bytes]] = {
             n: dict(info.od) for n, info in sniff.nodes.items() if info.od}
+        # node -> {(index, sub): abort code} for every read it refused
+        self.refusals: dict[int, dict[tuple[int, int], int]] = {
+            n: dict(info.aborts) for n, info in sniff.nodes.items()}
 
-    def feed_into(self, session, secs: float = 5.0) -> int:
+    def feed_into(self, session, secs: float = 5.0, answers: bool = False) -> int:
         """The first ``secs`` seconds of the capture's own traffic (not its SDO exchanges), fed to
-        ``session`` as if just heard. Returns the frames fed."""
+        ``session`` as if just heard. ``answers``: its nodes' SDO answers too, for a machine with no
+        heartbeats, where its own display reading a node is what shows it's CANopen. Returns the
+        frames fed."""
         if not self.frames:
             return 0
         t0, now, n = self.frames[0].timestamp, time.time(), 0
@@ -53,7 +59,7 @@ class ReplayMachine:
             if f.timestamp - t0 > secs:
                 break
             kind, _node = cob.classify(f.can_id) if not f.extended else (None, 0)
-            if kind in ("sdo_rx", "sdo_tx"):
+            if kind == "sdo_rx" or kind == "sdo_tx" and not answers:
                 continue
             session.feed(CanFrame(f.can_id, bytes(f.data), extended=f.extended,
                                   timestamp=now - secs + (f.timestamp - t0)))
@@ -99,11 +105,13 @@ class ReplayBackend(CanBackend):
         f = sdo.parse(bytes(frame.data), from_node=False)
         if f is None:
             return
-        reply = lambda d: self._q.put(CanFrame(cob.SDO_TX + node, d, extended=False))   # noqa: E731
+        reply = lambda d: self._q.put(CanFrame(cob.SDO_TX + node, d, extended=False,    # noqa: E731
+                                                    timestamp=time.time()))
         if f.kind == "upload":
             value = self.machine.answers[node].get((f.index, f.sub))
             if value is None:
-                reply(sdo.abort_answer(f.index, f.sub, NOT_THERE))
+                why = self.machine.refusals.get(node, {}).get((f.index, f.sub), NOT_THERE)
+                reply(sdo.abort_answer(f.index, f.sub, why))
                 return
             frames = sdo.upload_answer(f.index, f.sub, value)
             self._uploads[node] = frames[1:]

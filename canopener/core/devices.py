@@ -25,6 +25,29 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
          "clear": "how its fault history is cleared, in words",
          "unconfirmed": ["what isn't checked against a capture yet"]}]}
 
+``"match": {"hardware": ["ACE0"]}`` goes by the hardware version text (0x1009), the whole of it:
+Zapi's says which controller it is. A node that gives no vendor ID still matches when its device
+name is one of the file's ``"anonymous"`` names (what that maker's nodes answer when they don't say).
+``"like": "zapi-2uc"`` takes the faults, EMCY format and clear method of an earlier entry in the same
+file. A fault's ``"cause"`` and ``"check"`` are shown with its name. The file's ``"numbers"`` are the maker's
+alarm numbers that mean the same on all its controllers, for the ones an entry doesn't list.
+``"history"`` says what the high 16 bits of its 0x1003 entries are: ``"zapi"``, Zapi's alarm
+number (the fault entries' ``"zapi"`` field) and a count; ``"machine"``, a display keeping the
+machine's log: where the fault came from and a count, the fault number being the machine maker's.
+``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
+one isn't on the bus.
+
+``"live": ["0x2114:0", ...]`` picks the objects that are measurements, not settings: what Auto asks the
+module for, and Live data keeps asking while it's open (``core.sdo_stream``).
+``"beside": [{"hardware": ["AE2P", "EPS"], "objects": {...}}]`` adds measurements that belong to one
+machine's program, not to every controller of this kind: only when modules with all those hardware
+versions are on the bus too.
+``"copied": true``: copies of it are around that keep its object numbers, so a node that says nothing
+about itself may be tried against them. Not for a maker whose controllers share their numbers.
+``"motor": true`` is a motor controller that could drive the wheels or the pump; ``"role"`` (a
+``core.roles`` name) is for a device whose name says which job it does. A ``"sends"`` entry with a
+``"role"`` is only used when the controller has that job.
+
 ``"match": {"any": true}`` makes an entry the maker's fallback: a node with that vendor ID that no
 other entry matches gets it (Zapi nodes answer "NA" as their name, so only the vendor tells).
 
@@ -61,6 +84,16 @@ class Device:
     source: str
     names: tuple[str, ...] = ()           # 0x1008 device names that identify it (case-insensitive, prefix)
     products: tuple[int, ...] = ()        # 0x1018 sub 2 product codes
+    hardware: tuple[str, ...] = ()        # 0x1009 hardware version texts (case-insensitive, the whole text)
+    anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
+    numbers: dict = field(default_factory=dict)     # the maker's alarm numbers that mean the same everywhere
+    history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
+    motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
+    live: tuple = ()                      # (index, sub) of the objects that are measurements
+    beside: tuple = ()                    # ((hardware versions that must be there too), {(index, sub): object})
+    copied: bool = False                  # copies keep its object numbers: a nameless node may be one
+    role: str = ""                        # its job, when its name says (core.roles)
+    needs: str = ""                       # hardware version of its other processor, which should be there too
     objects: dict = field(default_factory=dict)     # (index, sub) -> {"name", "unit", "scale", ...}
     emcy: str = ""
     clear: str = ""
@@ -74,24 +107,61 @@ class Device:
     def object(self, index: int, sub: int) -> dict | None:
         return self.objects.get((index, sub)) or self.objects.get((index, -1))
 
-    def fault(self, code: int) -> dict | None:
+    def fault(self, code: int, extra: int | None = None) -> dict | None:
         """What an EMCY / error-history code means on this device: its own entry for the code, or
-        for 0xFFxx codes the entry for xx (the maker's code: Curtis flash codes as hex digits)."""
+        for 0xFFxx codes the entry for xx (the maker's code: Curtis flash codes as hex digits).
+        ``extra`` is a history entry's high 16 bits: with the maker's alarm number in it
+        (``history``), that decides, and the CAN error code beside it doesn't."""
+        number = self.alarm_number(extra)
+        if number:
+            own = next((f for f in self.faults.values() if f.get("zapi") == number), None)
+            return own or ({"name": self.numbers[number]} if number in self.numbers else None)
         f = self.faults.get(f"0x{code:04X}")
         if f is None and code >> 8 == 0xFF:
             f = self.faults.get(f"{code & 0xFF:02X}")
         return f
 
-    def fault_text(self, code: int) -> str | None:
-        f = self.fault(code)
+    def measurements(self, there: set[str] = frozenset()) -> list[tuple[tuple[int, int], dict]]:
+        """((index, sub), object) for everything to ask it for, with ``there`` the hardware versions of
+        the modules on the bus."""
+        out = [(where, self.object(*where) or {}) for where in self.live]
+        for needed, objs in self.beside:
+            if needed <= there:
+                out += [((i, max(s, 0)), o) for (i, s), o in objs.items()]
+        return out
+
+    def alarm_number(self, extra: int | None) -> int:
+        """The maker's own alarm number in a history entry's high 16 bits, or 0."""
+        return extra & 0xFF if extra and self.history == "zapi" else 0
+
+    def label(self, code: int, extra: int | None = None) -> str:
+        """The code as it's looked up: the maker's alarm number where there is one."""
+        number = self.alarm_number(extra)
+        if number:
+            return f"{self.maker} {number}"
+        return f"Fault {code}" if 0 < code < 0x100 else f"EMCY {code:04X}"
+
+    def times(self, extra: int | None) -> int:
+        """How often a history entry says it happened, or 0 (it doesn't say)."""
+        return extra >> 8 if extra and self.history else 0
+
+    def fault_text(self, code: int, extra: int | None = None) -> str | None:
+        number, f = self.alarm_number(extra), self.fault(code, extra)
+        if f is None and number:
+            return f"{self.maker} alarm {number} (not in the list for this controller)"
         return str(f.get("name") or "") or None if f else None
 
-    def fault_detail(self, code: int) -> str:
-        """The longer form, for a report or a details page: name, what it does, how it clears."""
-        f = self.fault(code)
+    def fault_detail(self, code: int, extra: int | None = None) -> str:
+        """The longer form, for a report or a details page: name, cause, what to check, what it does,
+        how it clears."""
+        f = self.fault(code, extra)
         if not f:
-            return ""
+            return self.fault_text(code, extra) or ""
         bits = [str(f.get("name", ""))]
+        if f.get("cause"):
+            bits.append(str(f["cause"]))
+        if f.get("check"):
+            bits.append(f"check: {f['check'].replace(';', ',')}")
         if f.get("does"):
             bits.append(f"it {f['does']}")
         if f.get("clears"):
@@ -116,16 +186,23 @@ class Library:
         v = self.vendors.get(vendor) if vendor is not None else None
         return v.maker if v else ""
 
-    def match(self, vendor: int | None, product: int | None = None, name: str = "") -> tuple[Device | None, str]:
+    def match(self, vendor: int | None, product: int | None = None, name: str = "",
+              hardware: str = "") -> tuple[Device | None, str]:
         """(device, how it matched) for an identity, or (None, ""). The product code is the
-        strongest match, then the device name; both only within the same vendor when the
-        vendor is known."""
+        strongest match, then the hardware version, then the device name; all only within the same
+        vendor when the vendor is known. A hardware version is a short text anyone could use, so
+        without a vendor ID it only counts beside one of that maker's ``anonymous`` names."""
         name = (name or "").strip().lower()
         same = [d for d in self.devices if vendor is None or d.vendor is None or d.vendor == vendor]
         if product:
             for d in same:
                 if product in d.products:
                     return d, f"product code {product:08X}"
+        hw = (hardware or "").strip().upper()
+        if hw:
+            for d in same:
+                if hw in d.hardware and (vendor is not None and d.vendor == vendor or name in d.anonymous):
+                    return d, f"hardware version '{hw}'"
         if name:
             for d in same:
                 if any(name.startswith(n.lower()) for n in d.names):
@@ -152,6 +229,16 @@ def _objects(raw: dict) -> dict:
     return out
 
 
+def _places(raw) -> tuple:
+    """``["0x2114:0"]`` -> ((0x2114, 0),)."""
+    out = []
+    for key in raw or []:
+        idx, _, sub = str(key).partition(":")
+        if (i := _int(idx)) is not None:
+            out.append((i, _int(sub) or 0))
+    return tuple(out)
+
+
 def _layouts(raw) -> dict:
     """``{"1": [signal, ...]}`` -> {1: [...]}: a PDO's bytes, as profile signal entries without an ID."""
     out = {}
@@ -166,8 +253,13 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     vendor = _int(doc.get("vendor"))
     maker = str(doc.get("maker") or "")
     source = str(doc.get("source") or "")
-    out = []
+    anonymous = tuple(str(n).strip().lower() for n in doc.get("anonymous", []))
+    numbers = {n: str(v) for k, v in (doc.get("numbers") or {}).items() if (n := _int(k)) is not None}
+    out, raw = [], {}
     for d in doc.get("devices", []):
+        like = raw.get(str(d.get("like") or ""), {})
+        d = {**{k: like[k] for k in ("faults", "emcy", "clear", "history") if k in like}, **d}
+        raw[str(d.get("id") or "")] = d
         m = d.get("match") or {}
         out.append(Device(
             id=str(d.get("id") or ""), name=str(d.get("name") or d.get("id") or "?"), maker=maker,
@@ -175,6 +267,13 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             source=str(d.get("source") or source),
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
+            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
+            history=str(d.get("history") or ""),
+            motor=bool(d.get("motor")), live=_places(d.get("live")),
+            beside=tuple((frozenset(str(h).strip().upper() for h in b.get("hardware", [])), _objects(b.get("objects")))
+                         for b in d.get("beside", []) if b.get("hardware")),
+            copied=bool(d.get("copied")), role=str(d.get("role") or ""),
+            needs=str(d.get("needs") or "").strip().upper(),
             objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},

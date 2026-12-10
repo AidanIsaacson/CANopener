@@ -305,11 +305,19 @@ class CodesPage(Screen):
             lines = [f"Status: {c.status}", f"Node: {canopen.source_name(c.src)}"]
             if c.register_text:
                 lines.append(f"Error register: {c.register_text}")
-            if c.extra:
+            if c.machine_log:
+                lines.append("From the machine's own log, kept by this display, in the machine maker's numbers")
+            if c.detail:
+                lines += [x[0].upper() + x[1:] for x in c.detail.split("; ")]
+            if c.how_often:
+                lines.append(f"Happened: {c.how_often}")
+            if c.own_log:
+                lines.append(f"Latest in this controller's own log: {c.own_log}")
+            if c.maker_bytes:
                 lines.append(f"Maker's extra bytes: {c.extra_text}")
             if c.status != "Stored":
                 lines.append(f"Seen {c.seen}x, last {time.strftime('%H:%M:%S', time.localtime(c.last))}")
-            lines += ["", f"Code: EMCY {c.code:04X}"]
+            lines += ["", f"Code: {c.label}" + ("" if c.label.startswith("EMCY") else f" (EMCY {c.code:04X})")]
         else:
             r = item[1]
             title = r.spn_text
@@ -439,8 +447,10 @@ class CodesPage(Screen):
                 color = "warn" if kinds == ("pending",) else "bad"
             elif item[0] == "canopen":
                 c = item[1]
-                extra = f" · extra {c.extra_text}" if c.extra else ""
-                head, sub, tag = c.text, f"{c.status} · {canopen.source_name(c.src)}{extra}", f"EMCY {c.code:04X}"
+                extra = f" · extra {c.extra_text}" if c.maker_bytes else ""
+                extra += f" · {c.how_often}" if c.how_often else ""
+                extra += f" · own log: {c.own_log}" if c.own_log else ""
+                head, sub, tag = c.text, f"{c.status} · {canopen.source_name(c.src)}{extra}", c.label
                 color = "bad" if c.status == "Active" else "warn"
             else:
                 row = item[1]

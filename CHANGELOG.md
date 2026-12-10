@@ -35,6 +35,43 @@ on an older one, `git checkout v0.3.2` in its checkout.
   as "OK, no codes" before.
 - **Ready for an emissions test?** on the handheld (a car's **Codes > More...**): the check-engine
   light and each self-test, finished or not, in plain words.
+- **Auto works out which controller is traction and which is hydraulics.** The same AC motor
+  controller can do either job, so Auto puts several clues together: what the controller calls itself,
+  how its motor turns (two drive motors turn together; a pump turns while the truck stands still),
+  Zapi's node numbers, and which controller Zapi's steering listens to. The reason is shown with the
+  answer, and a **?** when the clues aren't enough: drive a little, lift a little, and run Auto again.
+  Right on all three trucks we have recordings of (a Hyster R30XM3, checked by unplugging each
+  controller, a Yale NR045 and a Chinese AC truck).
+- **Live data asks CANopen modules for their values, like OBD-II on a car.** Voltages, temperatures and
+  motor current mostly aren't broadcast. Auto asks each known controller once what it has; while Live
+  data is open, the app keeps asking for all of them, the picked ones first, under a heading per module.
+  On the truck it was built on that adds key and capacitor voltage, temperatures, motor speed and current for traction, hydraulics and steering. Reads only, at most 3 % of the bus, slower on a busy bus
+  and not at all on a full one, and the machine's own questions go first. **Ask** / **Stop asking**
+  (handheld) or **Ask the modules** (desktop) switches it. Zapi ACE and EPS, Curtis F4-A and
+  1232E-38E so far. On a Hyster R30XM3 order picker also its lift, lower, brake, gate, lift
+  limit, slack chain and horn switches and both controls, marked **?** until a recording shows them change.
+- **Auto tells Zapi models apart:** ACE0, ACE2, ACE3, EPS steering, CAN I/O and display, instead of all
+  being "2uC / ACE3 family". They say which they are in their hardware version, which some trucks keep
+  at sub-index 1: Auto now asks there when sub-index 0 is refused.
+- **Auto's result starts with what's on the machine:** a line per module with its job, its name, what's
+  wrong with it and the latest alarm in its own log. Values nobody has named yet are grouped apart in Live
+  data, and a second processor's copy of the same values is left out. Battery charge and motor
+  frequencies are read from Zapi's usual message as guesses (**?**).
+- **A new Auto run replaces an old Auto result** instead of keeping it as if you had picked it. Once you
+  name values in it, it's yours and is kept.
+- **Zapi alarms by Zapi's own number, for each controller** (*Zapi 31 Vmn High*, *Zapi 248 No Can Msg. ·
+  3x*): read from the controller's own log, with how often it happened, what it means and what to
+  check, from Zapi's manuals in our words. ACE, EPS-AC0 and EPS-ACW controllers each use their own
+  list, because numbers above 99 change with the controller; below 100 they mean the same everywhere.
+  The same alarm stored over and over is one row.
+- **The truck's own log, kept by its display, is shown apart** and after the controllers' alarms, as the
+  truck maker's fault number, where it came from and how often (*Fault 60 in the machine maker's own
+  list · 35x from 30*). An active fault in those numbers also shows the latest alarm in that
+  controller's own log.
+- **Auto says when half of a module is missing:** Zapi's CAN I/O, ACE3 and some steering controllers have
+  two processors on the bus; if only one answers, it's named as a gap.
+- **Auto's report:** a node only heard answering a read is no longer said to have a heartbeat, and
+  empty slots in an error history aren't counted as stored errors.
 - **A code's Live data button brings up the values that go with it** (J1939 and CANopen, desktop
   and handheld). An oil pressure code shows oil pressure, oil temperature and level, coolant
   temperature and engine speed; a DPF soot code the DPF pressure, temperatures and regeneration
