@@ -71,7 +71,8 @@ class LiveTab(QtWidgets.QWidget):
         self.ask.setChecked(True)
         self.ask.setVisible(False)
         self.ask.setToolTip("Some values are only given when asked. While this tab shows, ask for all of them: "
-                            "the ticked ones first, and most often with Hide unticked on. Reads only, and at most 3 % of the bus.")
+                            "the ticked ones first, and most often with Hide unticked on. Reads only, and at "
+                            "most 3 % of the bus.")
         bar.addWidget(self.ask)
         self.streamer = None            # core.sdo_stream.SdoStreamer, while it's asking
         reset = QtWidgets.QPushButton("Reset min/max")
