@@ -175,6 +175,12 @@ the generic one.
 | **Machine Info** | Component and software IDs, VIN, engine hours, fuel used. |
 | **Report** | A text report of the last scan, to save or copy. |
 
+**The DPF** (diesel particulate filter): **Diagnostics → DPF and regeneration** shows its soot and
+ash load, whether it's regenerating, and why the engine won't, in words, refreshed every second.
+**Start regeneration…** and **Stop regeneration…** send the standard regeneration switches (CM1)
+after a warning, then say whether the engine took it; the history below keeps every step
+([FEATURES.md](FEATURES.md#why-wont-it-regenerate)).
+
 **Modules beyond the engine** (ABS, transmission, body): **Diagnostics → Read a module (UDS)**
 reads their codes, and can clear them or reset the module.
 
@@ -647,7 +653,7 @@ browser or with `canopener-cli team-admin`) is in the upload server's
   **Listen-only** to send nothing at all. (Not on a CANable with slcan firmware, which can't do
   listen-only: see [Other adapters](#other-adapters).)
 * **Commands that change a vehicle** (clear codes, a module's or all of them, start an on-board test, reset a module, a
-  CANopen start / stop / reset) say what they change and wait for a **Yes**. Nothing is sent in
+  CANopen start / stop / reset, ask for or stop a DPF regeneration) say what they change and wait for a **Yes**. Nothing is sent in
   listen-only.
 * **Diagnostics → Transmit a frame** sends a frame you compose: off by default, it shows the exact
   bytes and asks before every send.
@@ -687,6 +693,8 @@ Everything works over SSH too, handy on a Pi. On a laptop install the commands a
 canopener-cli find --iface can0 --sound             # signal finder: wait for traffic, chime
 canopener-cli scan --iface can0 --full --units imperial
 canopener-cli clear --iface can0 --stored           # J1939: clear stored codes (asks first)
+canopener-cli dpf --iface can0                      # the DPF: soot, regenerating or not, and why not
+canopener-cli dpf --iface can0 --regen              # ask for a regeneration (CM1; asks first)
 canopener-cli obd --iface can0 --all                # car: codes, readiness, freeze frame, live data
 canopener-cli obd --iface can0 --clear              # car: clear codes (asks first)
 canopener-cli bluetooth scan                        # Bluetooth OBD adapters nearby; then: pair ADDRESS

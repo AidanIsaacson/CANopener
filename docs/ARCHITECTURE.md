@@ -128,9 +128,12 @@ The standard commands have their own paths: OBD-II Mode 04 (clear codes) and Mod
 tests) are `ObdClient.clear_dtcs` / `run_control_test` in `core/obd.py`; UDS
 ClearDiagnosticInformation / ECUReset are `UdsClient.clear_dtcs` / `ecu_reset` in `core/uds.py`.
 J1939 code clears (DM11 active, DM3 stored: a Request for that PGN, to every module or one, which
-answers with an ACK / NACK) are `core/j1939_clear.py`. Front-ends confirm before calling any of them
-(the warning texts are `core.obd.CLEAR_WARNING` and `j1939_clear.warning()`, shared by every
-front-end), and the simulator answers DM11 / DM3 like a real ECU.
+answers with an ACK / NACK) are `core/j1939_clear.py`. The DPF regeneration request (CM1's
+regeneration force / inhibit switch, SPNs 3696 / 3695, held a few seconds from the tool's address,
+then DPFC1 watched for the answer) is `core/dpf.py`, with the plain-words DPF status. Front-ends
+confirm before calling any of them (the warning texts are `core.obd.CLEAR_WARNING`,
+`j1939_clear.warning()` and `dpf.warning()`, shared by every front-end), and the simulator answers
+DM11 / DM3 like a real ECU and regenerates on CM1 when nothing inhibits it.
 
 ### OBD-II
 
@@ -416,6 +419,7 @@ lists) are only screens over it.
 | Pico / ESP32 firmware | `firmware/` (meter Pico in MicroPython, ESP32 bridge in Arduino); all speak the meter line protocol |
 | Header chrome, soft keys, encoder / d-pad navigation | `device/app.py` + `device/input.py`; wiring in `deploy/raspberry-pi/config-controls.txt` |
 | Fault code → live values (use-case step 2) | `core/code_live.py` (J1939 SPN groups, CANopen by EMCY class, profile / device `"watch"`), `obd/dtc_pids.py` for cars; "Show in Live Data" / handheld *Live data* |
+| DPF state and regeneration request | `core/dpf.py` (DPFC1 / AT1S in words, inhibit reasons, CM1 request + outcome); `gui/dpf_dialog.py`, handheld Codes > More..., `canopener-cli dpf` |
 | CAN status pill / "is the adapter hearing the machine" | `core/link.py`: `adapter_status`, `bus_status` (GUI: Adapter / Bus lamps) |
 | Placing probes: wait for good traffic, chime, lock bitrate | `core/link.SignalFinder` (listen-only, never stops on errors) + `core/sound.py` (speaker WAV, or piezo via sysfs PWM / kernel beeper). GUI: `gui/connection_panel.py`; CLI: `canopener-cli find` |
 | Subsystem fault management ("CAN interface" state) | `Session.health` (link error, tx error, error frames incl. bus-off / no-ACK), plus `interfaces.usb_adapters()` / `no_adapter_hint()`, which say *why* there's no interface (adapter missing, slcan not attached, DFU mode, no driver) |

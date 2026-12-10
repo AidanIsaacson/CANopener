@@ -8,7 +8,7 @@ BATCHES = {
     "checks": ("cross-file checks: doc links, repo hygiene, every test in a batch",
                "docs_links repo_hygiene batches"),
     "forklift": ("J1939, CANopen, Auto and the scan engine against the simulators",
-                 "auto canopen classify code_live j1939 j1939_clear live roles roster sdo_stream session_sim "
+                 "auto canopen classify code_live dpf j1939 j1939_clear live roles roster sdo_stream session_sim "
                  "transport"),
     "profiles": ("profiles, signals, the Profile Builder, captures and what changed in them",
                  "capture capture_triggers changes fieldwatch guide importers labeling profile_features profile_sim "

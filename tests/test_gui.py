@@ -587,6 +587,41 @@ def test_transmit_dialog_gating(app, tmp_path):
     w.close()
 
 
+def test_dpf_dialog_shows_why_and_asks_before_a_regeneration(app, tmp_path):
+    from canopener.core import connection
+    from canopener.gui.main_window import MainWindow
+
+    qt.QtCore.QSettings.setDefaultFormat(qt.QtCore.QSettings.Format.IniFormat)
+    qt.QtCore.QSettings.setPath(qt.QtCore.QSettings.Format.IniFormat, qt.QtCore.QSettings.Scope.UserScope,
+                                str(tmp_path))
+    w = MainWindow()
+    w.show()
+    w.source.setCurrentIndex(w.source.findData(connection.SIMULATOR))
+    w.connect()
+    sim = w.ctx.connection.simulator
+    assert w._dpf_action.isEnabled()
+    w._open_dpf()
+    dlg = w._dpf_dialog
+    assert _wait(app, lambda: "engine isn't warmed up" in dlg.status.text())
+    assert "soot 82 %" in dlg.status.text() and dlg.start_btn.isEnabled()
+
+    import pytest as _pytest
+    mp = _pytest.MonkeyPatch()
+    mp.setattr(qt.QtWidgets.QMessageBox, "warning", lambda *a, **k: qt.QtWidgets.QMessageBox.StandardButton.No)
+    dlg.ask("force")
+    assert sim.cm1_seen == []                                  # No: nothing sent
+    sim.warm_c, sim.idle_rpm = 0, 99999
+    mp.setattr(qt.QtWidgets.QMessageBox, "warning", lambda *a, **k: qt.QtWidgets.QMessageBox.StandardButton.Yes)
+    pump(app, 1.5)
+    dlg.ask("force")
+    assert _wait(app, lambda: "started a regeneration" in dlg.history.toPlainText(), 20)
+    assert "RUNNING" in dlg.status.text() and sim.cm1_seen
+    mp.undo()
+    dlg.hide()
+    w.disconnect()
+    w.close()
+
+
 # The smallest desktop screen the GUI targets (a 1366x768 laptop; the handheld UI scales itself).
 # Under the title bar and taskbar that leaves about 1366x698. The minimum width keeps ~60 px spare
 # for the window frame and a slightly wider desktop font (CI's fonts measure ~1205 empty).

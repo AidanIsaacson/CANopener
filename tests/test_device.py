@@ -2509,7 +2509,7 @@ def test_control_mapping_tests_and_remaps_the_buttons(app_for, monkeypatch):
 
 def test_soft_key_5_has_a_job_on_each_screen(app_for):
     """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button gets a job of
-    the page's own: Codes reads Read again / Active / Stored / Clear / Live data, Live and Bus start
+    the page's own: Codes reads Read again / Active / More... / Clear / Live data, Live and Bus start
     the log, Home opens the Meter; a page with nothing for it gets Home; a dialog gets nothing."""
     from canopener.device.screens.base import ConfirmDialog
     from canopener.device.screens.can import CodesPage
@@ -2518,7 +2518,7 @@ def test_soft_key_5_has_a_job_on_each_screen(app_for):
     assert labels()[4] == "Meter"
     app.open_mode("can")
     app.top.show_page(CodesPage)
-    assert labels() == ["Read again", "Active", "Stored", "Clear...", "Live data"]
+    assert labels() == ["Read again", "Active", "More...", "Clear...", "Live data"]
     app.top._go(2)                                          # Live
     assert labels()[4] == "Start log"
     app.top._go(3)                                          # Bus
@@ -2792,3 +2792,41 @@ def test_wifi_page_joins_a_network_with_the_on_screen_keyboard(app_for):
     ctx.tunnel = None
     page._menu(next(n for n in ctx.wifi.networks if n.in_use))
     assert isinstance(app.top, ChoiceDialog)
+
+
+def test_dpf_page_says_why_and_asks_before_a_regeneration(app_for):
+    """Codes > More... > DPF and regeneration: the inhibit reasons in words; Start asks first
+    (default No), then the history says what the engine did."""
+    from canopener.device.screens.base import ConfirmDialog
+    from canopener.device.screens.can import CodesPage, DpfPage
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle() and ctx.live
+    sim = ctx.connection.simulator
+    app.open_mode("can")
+    app.top.show_page(CodesPage)
+    app.top.page.more()
+    picker = app.top
+    picker._pick(next(i for i, (label, _v) in enumerate(picker.options) if "DPF" in label))
+    app.step([])
+    page = next(s for s in reversed(app.stack) if isinstance(s, DpfPage))
+    end = time.time() + 6
+    while time.time() < end and "warmed up" not in " ".join(page.lines):
+        app.step([])
+        time.sleep(0.05)
+    assert "Inhibited because the engine isn't warmed up" in " ".join(page.lines)
+    sim.warm_c, sim.idle_rpm = 0, 99999
+    time.sleep(1.2)
+    start = next(k for k in page.softkeys() if k.label.startswith("Start"))
+    assert start.enabled
+    start.fn()
+    confirm_dlg = app.stack[-1]
+    assert isinstance(confirm_dlg, ConfirmDialog) and "very hot" in confirm_dlg.text
+    confirm_dlg._answer(True)
+    end = time.time() + 15
+    while time.time() < end and not any("started a regeneration" in h for h in ctx.dpf_history):
+        app.step([])
+        time.sleep(0.05)
+    assert any("started a regeneration" in h for h in ctx.dpf_history)
+    assert {sa for sa, _d in sim.cm1_seen} == {0xF9}

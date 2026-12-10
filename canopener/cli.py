@@ -125,6 +125,39 @@ def cmd_clear(a) -> int:
         conn.close()
 
 
+def cmd_dpf(a) -> int:
+    from .core import dpf
+    kind = connection.SIMULATOR if a.sim else connection.SOCKETCAN
+    try:
+        conn = connection.open_connection(kind, a.iface, bitrate=a.bitrate)
+    except OSError as e:
+        print(f"Could not open {a.iface}: {e}", file=sys.stderr)
+        return 2
+    fmt = lambda v, u: units.fmt(v, u, 0, system=a.units)           # noqa: E731
+    try:
+        time.sleep(a.listen)                    # DPFC1 / AT1S come about once a second
+        st = dpf.status(conn.session)
+        for line in st.lines(fmt):
+            print(line)
+        action = dpf.FORCE if a.regen else dpf.STOP if a.stop else None
+        if action is None:
+            return 0 if st.seen else 1
+        print()
+        if conn.session.listen_only:
+            print("Asking for a regeneration has to transmit; this adapter is listen-only.", file=sys.stderr)
+            return 2
+        if not _confirm(dpf.warning(action, st.cm1_senders), a.yes):
+            return 1
+        result = dpf.request(conn.session, action, on_line=print)
+        if result.after and result.after.seen:
+            print()
+            for line in result.after.lines(fmt):
+                print(line)
+        return 0 if result.ok or result.outcome == "already" else 1
+    finally:
+        conn.close()
+
+
 def _elm_channel(spec: str) -> str:
     """--elm's value: 'sim', an address / tcp: / /dev/ path, a name you gave an adapter, or ''
     for the adapter picked in Settings (or with 'bluetooth use')."""
@@ -1843,6 +1876,18 @@ def main(argv=None) -> int:
                                                    "(default: every module)")
     cl.add_argument("--yes", action="store_true", help="don't ask first")
     cl.set_defaults(fn=cmd_clear)
+
+    dp = sub.add_parser("dpf", help="the diesel particulate filter: soot load, regeneration state and why it's "
+                                    "inhibited, in plain words; --regen / --stop ask for one (CM1, asks first)")
+    dp.add_argument("--iface", default="can0", help=IFACE_HELP)
+    dp.add_argument("--bitrate", type=int, default=250000, help=BITRATE_HELP)
+    dp.add_argument("--sim", action="store_true", help="the built-in simulator instead")
+    dp.add_argument("--listen", type=float, default=2.5, help="seconds to listen before showing it (default 2.5)")
+    g = dp.add_mutually_exclusive_group()
+    g.add_argument("--regen", action="store_true", help="ask the engine to start a regeneration (CM1 force switch)")
+    g.add_argument("--stop", action="store_true", help="ask it to stop one (CM1 inhibit switch)")
+    dp.add_argument("--yes", action="store_true", help="don't ask first")
+    dp.set_defaults(fn=cmd_dpf)
 
     o = sub.add_parser("obd", help="OBD-II (J1979) scan tool: codes from every module, readiness, live data, "
                                    "vehicle info; --clear / --evap-test send commands")

@@ -82,7 +82,8 @@ renaming a heading means fixing its links.
   (on-board tests) in `core/obd.py`, J1939 DM11 / DM3 code clears in `core/j1939_clear.py` (shared
   warning text: `j1939_clear.warning()`), UDS ClearDiagnosticInformation / ECUReset in `core/uds.py`,
   CANopen NMT commands and the error-history clear (0x1003 sub 0 = 0) in `core/canopen.py`
-  (warning text: `warning_nmt` / `warning_clear`), and the composable frames in `core/transmit.py`. Every front-end confirms with the user before
+  (warning text: `warning_nmt` / `warning_clear`), the J1939 DPF regeneration switches (CM1) in
+  `core/dpf.py` (warning text: `dpf.warning()`), and the composable frames in `core/transmit.py`. Every front-end confirms with the user before
   sending one (state what it changes, default No), and nothing transmits in listen-only. The
   Transmit window (`gui/transmit_dialog.py`) stays off by default and confirms each frame.
   **OEM/proprietary** commands are welcome here too when **we worked them out ourselves** (see

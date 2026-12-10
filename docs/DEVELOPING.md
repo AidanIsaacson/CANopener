@@ -44,7 +44,7 @@ CI does on every push. While working, run the part you changed: each test file i
 | Batch | Run it after changing |
 |---|---|
 | `checks` | anything (a few seconds: doc links, repo hygiene, every test in a batch) |
-| `forklift` | J1939, CANopen, Auto, the scan engine, the J1939 / CANopen simulators |
+| `forklift` | J1939, CANopen, Auto, the scan engine, DPF and regeneration, the J1939 / CANopen simulators |
 | `profiles` | profiles and signals, the Profile Builder, captures, "what changed" |
 | `car` | OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters, the car simulators |
 | `connection` | CAN interfaces, the bitrate finder, python-can, transmit, log files |
