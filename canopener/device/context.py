@@ -1825,7 +1825,8 @@ class DeviceContext:
         if self.protocol == profiles.OBD2:
             if self.obd_codes is None:
                 return None
-            return sum(len(c) for kinds in self.obd_codes.values() for c in kinds.values())
+            from ..core.obd import fold_codes
+            return len(fold_codes(self.obd_codes))
         return None if self.result is None else self.result.code_count
 
     def module_count(self) -> int:

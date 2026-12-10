@@ -58,6 +58,17 @@ CLEAR_WARNING = (
     "Do it with the engine off and the key on.")
 
 
+def fold_codes(by_ecu: dict | None) -> list[tuple[int, str, tuple]]:
+    """``read_dtcs_by_ecu``'s answer as one entry per code: (module, code, its kinds). A module lists
+    the same fault as stored, pending and permanent at once; that's one code to fix, not three."""
+    out: dict[tuple, list] = {}
+    for ecu, kinds in (by_ecu or {}).items():
+        for kind, codes in kinds.items():
+            for code in codes:
+                out.setdefault((ecu, code), []).append(kind)
+    return [(ecu, code, tuple(kinds)) for (ecu, code), kinds in out.items()]
+
+
 def freeze_frame_lines(rows: list | None, code: str = "", system: str = units.METRIC) -> list[str]:
     """One module's freeze frame (``ObdClient.read_freeze_frame``) in words. A module keeps one, for
     the code it thinks matters most, so it says so when that isn't ``code``."""
@@ -228,7 +239,7 @@ class ObdClient:
         # On a non-CAN car (through an OBD adapter) the ID is a stand-in: name the real module.
         hint = getattr(getattr(self.session, "backend", None), "module_label", lambda _e: "")(ecu)
         where = hint or addr.label(ecu)
-        return f"{name} ({where})" if name else f"ECU {where}"
+        return f"{name} ({where})" if name else hint or f"ECU {where}"
 
     # ------------------------------------------------------------------
     # support masks

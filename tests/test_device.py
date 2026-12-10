@@ -563,6 +563,28 @@ def test_snapshot_of_an_obd_code_from_codes_and_from_the_scan(app_for):
     assert app.top.lines[0] == f"When {cause} was set:" and any("°F" in x for x in app.top.lines)
 
 
+def test_a_fault_listed_as_stored_and_pending_is_one_code(app_for):
+    from canopener.core.obd import fold_codes
+    from canopener.device.screens.can import book_lines, kinds_text
+    read = {0x7E8: {"stored": ["P0135"], "pending": ["P0135", "P0171"], "permanent": []}}
+    assert fold_codes(read) == [(0x7E8, "P0135", ("stored", "pending")), (0x7E8, "P0171", ("pending",))]
+    assert kinds_text(("stored", "pending")) == "Stored, pending"
+    assert any(x.startswith("- ") for x in book_lines("P0135"))         # causes, from the code book
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    ctx.obd_codes = read
+    assert ctx.code_count() == 2
+    app.open_mode("car")
+    app.top.show_page_titled("Codes")
+    app.step([])
+    page = app.top.page
+    assert len(page.items) == 2 and "1 stored and pending, 1 pending" in page._summary()
+    page.details(0)
+    assert app.top.lines[0] == "Status: Stored, pending" and "Common causes:" in app.top.lines
+
+
 def test_freeze_frame_in_words():
     from canopener import obd
     from canopener.core.obd import freeze_frame_lines

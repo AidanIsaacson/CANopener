@@ -11,8 +11,9 @@ import time
 import pygame
 
 from ...core import canopen, j1939_clear, profiles, roster
+from ...core.obd import fold_codes
 from ...j1939.addresses import sa_name
-from ...obd import describe_dtc, pids_for_dtc, readiness
+from ...obd import codebook, describe_dtc, pids_for_dtc, readiness
 from .. import input as inp
 from .. import ui as icons
 from ..context import bitrate_label
@@ -45,6 +46,33 @@ def badge(ctx):
     return (str(n), "bad") if n else ("", "ok")        # "": a tick
 
 
+def book_lines(code: str, title: str = "") -> list[str]:
+    """What the code book says about an OBD-II code: what it means, the causes, what you may notice.
+    ``title``: shown above already, so not said twice."""
+    h = codebook.help_for(code)
+    if h is None:
+        return ["", "No description in the code book: a maker's own code, or not a standard one. The "
+                "maker's service information has it."]
+    lines = []
+    if h.description and h.description != title:
+        lines += ["", h.description]
+    if h.causes:
+        lines += ["", "Common causes:"] + [f"- {c}" + (f" ({how})" if how else "") for c, how in h.causes]
+    if h.symptoms:
+        lines += ["", "What you may notice:"] + [f"- {s}" for s in h.symptoms]
+    if h.related:
+        lines += ["", "Related codes: " + ", ".join(h.related)]
+    return lines + ["", "From the obdex code book (CC0): a general guide; the maker's service information has "
+                    "the last word."]
+
+
+def kinds_text(kinds: tuple) -> str:
+    """'Stored', 'Pending (not confirmed yet)', or 'Stored, pending' for a code listed as both."""
+    if len(kinds) == 1:
+        return KINDS.get(kinds[0], kinds[0])
+    return ", ".join(kinds).capitalize()
+
+
 def _log_key(ctx) -> SoftKey:
     """Start / stop the data log: the fifth button's job where watching is what the page is for."""
     return SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)
@@ -72,11 +100,7 @@ class CodesPage(Screen):
     def _items(self):
         ctx = self.ctx
         if self.obd:
-            out = []
-            for ecu, kinds in (ctx.obd_codes or {}).items():
-                for kind, codes in kinds.items():
-                    out += [("obd", ecu, kind, code) for code in codes]
-            return out
+            return [("obd", ecu, kinds, code) for ecu, code, kinds in fold_codes(ctx.obd_codes)]
         r = ctx.result
         if r is None:
             return []
@@ -271,9 +295,10 @@ class CodesPage(Screen):
         """One code, plain words first: what, how, where, how often, then the code itself."""
         item = self.items[i]
         if item[0] == "obd":
-            _, ecu, kind, code = item
+            _, ecu, kinds, code = item
             title = describe_dtc(code) or code
-            lines = [f"Status: {KINDS.get(kind, kind)}", f"Module: {self.ctx.obd_label(ecu)}", "", f"Code: {code}"]
+            lines = [f"Status: {kinds_text(kinds)}", f"Module: {self.ctx.obd_label(ecu)}",
+                     *book_lines(code, title), "", f"Code: {code}"]
         elif item[0] == "canopen":
             c = item[1]
             title = c.text
@@ -356,9 +381,9 @@ class CodesPage(Screen):
         ctx = self.ctx
         if self.obd:
             kinds = {}
-            for codes in (ctx.obd_codes or {}).values():
-                for kind, cs in codes.items():
-                    kinds[kind] = kinds.get(kind, 0) + len(cs)
+            for _, _, ks in fold_codes(ctx.obd_codes):
+                text = " and ".join(ks)
+                kinds[text] = kinds.get(text, 0) + 1
             mods = len(ctx.obd_codes or {})
             bits = [f"{v} {k}" for k, v in kinds.items() if v]
             return (", ".join(bits) or "no codes") + f" · {mods} module{'s' * (mods != 1)} answered"
@@ -409,9 +434,9 @@ class CodesPage(Screen):
             if focused:
                 ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
             if item[0] == "obd":
-                _, ecu, kind, code = item
-                head, sub, tag = describe_dtc(code) or code, f"{KINDS.get(kind, kind)} · {ctx.obd_label(ecu)}", code
-                color = "bad" if kind != "pending" else "warn"
+                _, ecu, kinds, code = item
+                head, sub, tag = describe_dtc(code) or code, f"{kinds_text(kinds)} · {ctx.obd_label(ecu)}", code
+                color = "warn" if kinds == ("pending",) else "bad"
             elif item[0] == "canopen":
                 c = item[1]
                 extra = f" · extra {c.extra_text}" if c.extra else ""

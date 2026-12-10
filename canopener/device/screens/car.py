@@ -10,12 +10,11 @@ scan took stays on the Steps list, and the report can be saved as text.
 import pygame
 
 from ...core import carscan, profiles
-from ...obd import codebook
 from .. import input as inp
 from .. import ui as icons
 from ..ui import ListView
 from .base import InfoDialog, Screen, SoftKey, Targets, confirm, empty_state, progress_card
-from .can import CanScreen, CodesPage, _log_key
+from .can import CanScreen, CodesPage, _log_key, book_lines
 from .connect import ConnectPage
 from .live import LivePage
 from .log import LogScreen
@@ -49,21 +48,7 @@ def code_lines(code: carscan.Code, module: carscan.Module) -> list[str]:
     snap = module.snapshots.get(code.code)
     if snap:
         lines += [""] + [s.strip() for s in snap]
-    h = codebook.help_for(code.base)
-    if h is None:
-        lines += ["", "No description in the code book: a maker's own code, or not a standard one. The "
-                  "maker's service information has it."]
-    else:
-        if h.description:
-            lines += ["", h.description]
-        if h.causes:
-            lines += ["", "Common causes:"] + [f"- {c}" + (f" ({how})" if how else "") for c, how in h.causes]
-        if h.symptoms:
-            lines += ["", "What you may notice:"] + [f"- {s}" for s in h.symptoms]
-        if h.related:
-            lines += ["", "Related codes: " + ", ".join(h.related)]
-        lines += ["", "From the obdex code book (CC0): a general guide; the maker's service information has "
-                  "the last word."]
+    lines += book_lines(code.base)
     lines += ["", f"Code: {code.code} (read with {code.how})"]
     return lines
 

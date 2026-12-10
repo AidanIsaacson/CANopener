@@ -18,6 +18,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Snapshot on the handheld for every OBD-II code:** what the engine was doing when a code was set
   (the freeze frame), from a code's details on **Codes** and in the car scan. It says so when the
   snapshot is from another code, or when there's none yet. Checked on a real K-line van.
+- **The handheld's Codes page on a car** says what a code means, its usual causes and what you may
+  notice, as the car scan does, and lists a fault once when the module reports it as stored, pending
+  and permanent (it counted as two or three codes).
 - **A log recorded on a car has its codes:** stored and pending codes, the check-engine light and the
   self-tests are read when a log starts and every 30 seconds, so a code that sets on a drive is on
   the timeline with its time. Before, a handheld log never asked, and its summary said "none" and

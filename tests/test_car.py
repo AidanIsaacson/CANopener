@@ -160,7 +160,8 @@ def test_quick_scan_finds_and_names_modules(car):
     assert _by_name(rep, "EPS").codes == []
     engine = next(m for m in rep.modules if m.where() == "7E0")
     assert {"P0420", "P0133"} <= {c.code for c in engine.codes}
-    assert any(c.state == "Permanent" for c in engine.codes)
+    assert any("permanent" in c.words for c in engine.codes)       # said of the same fault, not a second one
+    assert len({c.base for c in engine.codes}) == len(engine.codes)
     assert rep.gaps and "quick scan" in rep.gaps[0]
     assert steps and all(s.line() for s in steps)
     text = "\n".join(rep.lines())

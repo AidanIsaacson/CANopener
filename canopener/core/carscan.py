@@ -129,7 +129,8 @@ class Code:
         return self.code.split("-")[0]
 
     def line(self) -> str:
-        return f"{self.code:<9} {self.state:<12} {self.text}"
+        also = " (also permanent: it clears itself once fixed)" if "permanent" in self.words else ""
+        return f"{self.code:<9} {self.state:<12} {self.text}{also}"
 
 
 @dataclass
@@ -600,7 +601,10 @@ class CarScan:
         states = {"stored": "Stored", "pending": "Pending", "permanent": "Permanent"}
         for kind, label in states.items():
             for code in per.get(kind, []):
-                if kind == "permanent" or code not in have:
+                old = next((c for c in codes if c.base == code), None) if kind == "permanent" else None
+                if old is not None:             # the same fault, which a clear can't erase: one entry
+                    old.words = [*old.words, "permanent"]
+                elif code not in have:
                     codes.append(Code(code, 0, label, [], self._text(code), f"OBD-II {kind}"))
                     have.add(code)
         return codes
