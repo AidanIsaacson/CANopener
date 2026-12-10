@@ -127,6 +127,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
   real adapter ([BLUETOOTH-OBD.md](docs/BLUETOOTH-OBD.md#gaps-to-fill)).
 - The car simulator gained ABS, airbag, steering and a KWP2000 body module with codes and a
   snapshot, and an OBD-on-UDS mode (`car --sim uds`, Bluetooth `sim:uds`).
+- **On-board test results (Mode 06) on cars from before CAN** (J1850, ISO 9141-2, KWP2000): read and
+  shown as raw numbers against their limits, by the maker's test and part numbers (checked on a 2000
+  BMW 328i). A module at 0x10-0x17 is named the engine and 0x18-0x1F the transmission, as the
+  standard says (that BMW's engine answers from 0x12).
 - **A setting changed by another program could be missed** (the handheld and `canopener-cli` share
   `settings.json`): when the new value was as long as the old one and written within the same
   instant, the other program kept the old one.

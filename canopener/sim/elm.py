@@ -300,7 +300,9 @@ class ElmSimulator:
             return out + ["NO DATA"]
         if payload[0] >= 0x10 and proto in "45":
             return out + [self._noncan_line(proto, 0x10, self._kwp_service(payload))]
-        if payload[0] >= 0x10 or payload[0] == 0x06:
+        if payload[0] == 0x06:
+            return out + self._legacy_mode06(proto, payload)
+        if payload[0] >= 0x10:
             return out + ["NO DATA"]
         lines = []
         for ecu in self.car.ecus:
@@ -311,6 +313,31 @@ class ElmSimulator:
                 for msg in noncan.to_noncan(body):
                     lines.append(self._noncan_line(proto, src, msg))
         return out + (lines or ["NO DATA"])
+
+    # Mode 06 in the older non-CAN layout, from the engine (0x10): test ID -> [(component ID with the
+    # limit-type bit, value, limit)]. Made up for the simulator; the shape is the one a 2000 BMW 328i
+    # answered (docs/BLUETOOTH-OBD.md, gap 5).
+    LEGACY_MODE06 = {0x01: [(0x01, 0x0000, 0xFFFF), (0x02, 0x0012, 0x0040)],
+                     0x03: [(0x85, 0x0030, 0x0020)],                       # a minimum: passes
+                     0x05: [(0x09, 0x0050, 0x0040)]}                       # a maximum: fails
+
+    def _legacy_mode06(self, proto: str, payload: bytes) -> list[str]:
+        tid = payload[1] if len(payload) == 2 else None
+        if tid is None:
+            return ["NO DATA"]
+        if tid in (0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0):
+            mask = 0
+            for t in self.LEGACY_MODE06:
+                if tid < t <= tid + 0x20:
+                    mask |= 1 << (32 - (t - tid))
+            if not mask:
+                return ["NO DATA"]
+            return [self._noncan_line(proto, 0x10, bytes([0x46, tid, 0xFF]) + mask.to_bytes(4, "big"))]
+        rows = self.LEGACY_MODE06.get(tid)
+        if not rows:
+            return ["NO DATA"]
+        return [self._noncan_line(proto, 0x10, bytes([0x46, tid, cid]) + v.to_bytes(2, "big") + lim.to_bytes(2, "big"))
+                for cid, v, lim in rows]
 
     def _kwp_service(self, payload: bytes) -> bytes:
         """A few KWP2000 (ISO 14230-3) services from the simulated engine computer, enough to

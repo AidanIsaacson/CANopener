@@ -92,7 +92,9 @@ A Bluetooth OBD dongle (ELM327-style: vLinker MC+, OBDLink MX+ and the like) plu
 OBD port and talks to CANopener over Bluetooth, no wires. It suits **cars and light trucks**: it
 reads codes, live data and everything else on the OBD-II pages, and modules through **Diagnostics
 → Read a module (UDS)**. That includes **older cars (1996-2007) that don't use CAN** (J1850, ISO
-9141-2, KWP2000), apart from on-board test results there. With **Vehicle: Truck or equipment
+9141-2, KWP2000; **Diagnostics → Read a module (UDS)** needs a CAN car). On those older cars
+**Test Results** shows raw numbers against their limits: which test and part each number is for
+is the maker's, so they're named by number. With **Vehicle: Truck or equipment
 (J1939)** it listens to a truck or machine instead (a 16-to-9-pin Deutsch cable on most trucks):
 codes, live data and module info, though it can miss frames on a busy bus. It's slower than a
 wired adapter (see below), so the bus monitor only shows what it hears, and **Transmit**, **Find
@@ -131,8 +133,9 @@ codes and live data: the cranking dip, the charging voltage.
 **Logs:** the Log tool records the answers as usual. Their times are when each answer reached the
 laptop, a few hundredths of a second late, so fine for a test drive but not for timing work. On an
 older non-CAN car the answers are recorded in CAN form, the engine as `7E8`, the transmission as
-`7E9`; the summary and `live_data.csv` give the modules their real names. The car's codes are read
-when a log starts and every 30 seconds while it records.
+`7E9`, with Test Results only in `adapter_trace.txt`; the summary and `live_data.csv` give the
+modules their real names. The car's codes are read when a log starts and every 30 seconds while it
+records.
 
 **What can my adapter do?** **Test** (Pair / Manage Adapters) asks it: chip, battery voltage,
 which commands it understands, the vehicle's protocol. `canopener-cli bluetooth probe --protocols`

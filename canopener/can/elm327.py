@@ -39,7 +39,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from ..obd import isotp, noncan
+from ..obd import isotp, monitors, noncan
 from .backends import BackendError, CanBackend
 from .frame import CanFrame
 
@@ -974,8 +974,8 @@ class ElmBackend(CanBackend):
             raise ElmError(f"This vehicle uses {self.protocol_name}: OBD-II requests only (UDS and other "
                            "services need a CAN vehicle).")
         if service == 0x06:
-            raise ElmError("On-board test results (Mode 06) use an older layout on this protocol, which "
-                           "CANopener doesn't decode yet.")
+            raise ElmError("On-board test results (Mode 06) use an older layout on this protocol: they're "
+                           "read with legacy_test_results, not as frames.")
         only = frame.can_id + isotp.RESPONSE_OFFSET if 0x7E0 <= frame.can_id <= 0x7E7 else None
         # A live value is one message, so with only one module on the line the adapter can stop at the
         # first answer instead of waiting out its timeout. With two, the first may be the other one's.
@@ -990,6 +990,40 @@ class ElmBackend(CanBackend):
         self.last_round_trip = time.time() - t0
         self.requests += 1
         self._deliver(lines, payload, only)
+
+    def legacy_test_results(self) -> dict[int, list]:
+        """Mode 06 on a non-CAN car, in its older layout (``obd.monitors.decode_legacy``):
+        {response ID: [TestResult]}. Walks each module's support masks (00, 20, 40 ...), then asks
+        for every listed test once. Read only. The replies are in the adapter trace, not the frames."""
+        if not self.noncan:
+            return {}
+        listed: dict[int, list[int]] = {}
+        out: dict[int, list] = {}
+        with self._lock:
+            base = 0x00
+            while base <= 0xE0:
+                more = False
+                for src, data in self._legacy_ask(base):
+                    tids = monitors.legacy_supported(data)
+                    if tids is not None and data[1] == base:
+                        listed.setdefault(src, []).extend(t for t in tids if t % 0x20)
+                        more |= base + 0x20 in tids
+                if not more:
+                    break
+                base += 0x20
+            for tid in sorted({t for ts in listed.values() for t in ts}):
+                by_src: dict[int, list[bytes]] = {}
+                for src, data in self._legacy_ask(tid):
+                    if tid in listed.get(src, ()):
+                        by_src.setdefault(src, []).append(data)
+                for src, msgs in by_src.items():
+                    out.setdefault(self.ids.response_id(src), []).extend(monitors.decode_legacy(msgs))
+        return out
+
+    def _legacy_ask(self, tid: int) -> list[tuple[int, bytes]]:
+        lines = self.command(f"06{tid:02X}", NONCAN_TIMEOUT)
+        self.requests += 1
+        return [m for m in (noncan.parse_message(line, self.protocol) for line in lines) if m]
 
     def _deliver(self, lines: list[str], request: bytes = b"", only: int | None = None):
         if self.noncan:

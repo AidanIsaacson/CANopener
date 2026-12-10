@@ -8,6 +8,13 @@ A response is ``0x46`` followed by 9-byte records: OBDMID, TID, UASID, value, mi
 each). The UASID picks the unit and scaling from the table below. Monitor IDs and the
 unit/scaling table are SAE J1979; both are also in python-OBD (GPL-2.0-or-later), which these
 were checked against.
+
+**Non-CAN cars** (J1850, ISO 9141-2, KWP2000) answer Mode 06 in an older layout: one test per
+message, ``46 TID CID value(2) limit(2)``. Bit 7 of the component ID says which limit it is (0:
+a maximum, 1: a minimum); the TID 00 / 20 / 40 ... answers carry a placeholder byte where the
+component ID goes, then the 4-byte support mask. Which test and component a number stands for is
+the maker's, so ``decode_legacy`` gives them as numbers, with no unit. Shape confirmed on our own
+capture of a 2000 BMW 328i on ISO 9141-2 (docs/BLUETOOTH-OBD.md, gap 5).
 """
 
 from dataclasses import dataclass
@@ -97,13 +104,18 @@ class TestResult:
     minimum: float
     maximum: float
     unit: str
+    legacy: bool = False    # the older non-CAN layout: mid = its test ID, tid = its component ID
 
     @property
     def monitor(self) -> str:
+        if self.legacy:
+            return f"Test 0x{self.mid:02X} (maker's)"
         return MIDS.get(self.mid, f"Monitor 0x{self.mid:02X}")
 
     @property
     def test(self) -> str:
+        if self.legacy:
+            return f"Component 0x{self.tid:02X}"
         return TIDS.get(self.tid, f"Test 0x{self.tid:02X}" + (" (manufacturer)" if self.tid >= 0x80 else ""))
 
     @property
@@ -119,4 +131,24 @@ def decode_results(payload: bytes) -> list[TestResult]:
         raw = [int.from_bytes(payload[i + 3 + 2 * k:i + 5 + 2 * k], "big") for k in range(3)]
         (value, unit), (lo, _), (hi, _) = (scale(uas, r) for r in raw)
         out.append(TestResult(mid, tid, uas, value, lo, hi, unit))
+    return out
+
+
+def legacy_supported(message: bytes) -> list[int] | None:
+    """The tests listed in one older-layout support answer (``46 00 xx`` + 4-byte mask), or None."""
+    if len(message) < 7 or message[0] != 0x46 or message[1] not in SUPPORT_MIDS:
+        return None
+    base, mask = message[1], message[3:7]
+    return [base + 1 + i for i in range(32) if mask[i // 8] & (0x80 >> (i % 8))]
+
+
+def decode_legacy(messages: list[bytes]) -> list[TestResult]:
+    """Results from older-layout Mode 06 messages (each ``46 TID CID value(2) limit(2)``), raw."""
+    out = []
+    for m in messages:
+        if len(m) < 7 or m[0] != 0x46 or m[1] in SUPPORT_MIDS:
+            continue
+        cid, value, limit = m[2], int.from_bytes(m[3:5], "big"), int.from_bytes(m[5:7], "big")
+        lo, hi = (limit, 0xFFFF) if cid & 0x80 else (0, limit)
+        out.append(TestResult(m[1], cid & 0x7F, 0, value, lo, hi, "", legacy=True))
     return out

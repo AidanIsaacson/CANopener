@@ -343,7 +343,11 @@ class ObdClient:
         return out
 
     def read_test_results(self) -> list[tuple[int, obd.TestResult]]:
-        """Mode 06 on-board monitor test results from every ECU: (ecu, result)."""
+        """Mode 06 on-board monitor test results from every ECU: (ecu, result). On a non-CAN car
+        (through an OBD adapter) they come in the older layout: raw numbers, the maker's test IDs."""
+        backend = getattr(self.session, "backend", None)
+        if getattr(backend, "noncan", False) and hasattr(backend, "legacy_test_results"):
+            return [(ecu, t) for ecu, tests in sorted(backend.legacy_test_results().items()) for t in tests]
         out = []
         for ecu, mids in self.supported_by_ecu(obd.MODE_TEST_RESULTS).items():
             for mid in mids:
