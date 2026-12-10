@@ -54,12 +54,8 @@ def test_canopen_sim_identity_pdo_maps_and_who_sends_what(canopen_bus):
     # every step was said, the last one being the summary
     assert steps[-1].kind == auto.DONE and steps[-1].text == m.summary()
     assert any("asking what it is" in s.text for s in steps)
-
-
-def test_profile_doc_parses_and_decodes(canopen_bus):
-    m, _ = _run(canopen_bus.session)
-    doc = m.profile_doc("Auto test")
-    p = profiles.parse_profile(doc, "auto-test", "auto-test.json")
+    # and what it found makes a profile that loads
+    p = profiles.parse_profile(m.profile_doc("Auto test"), "auto-test", "auto-test.json")
     assert p.protocol == profiles.CANOPEN and len(p.signals) == len(m.signals)
 
 
@@ -169,27 +165,6 @@ def test_builtin_device_library_loads_and_knows_curtis():
     assert lib.match(0x4349, 0x0005F4D2)[0].id == "curtis-f4a"
     assert lib.match(0x4349, 0, "1220E-2401")[0].id == "curtis-1220e"
     assert all(d.source for d in lib.devices)            # every entry cites where it came from
-
-
-def test_handheld_auto_button_runs_auto_after_connecting():
-    from canopener.core.settings import Settings
-    from canopener.device.context import DeviceContext
-    ctx = DeviceContext(Settings(), start_meters=False)
-    try:
-        ctx.apply_profile("generic-canopen")
-        ctx._auto_pending = True                # what the Auto button sets before connecting
-        ctx.connect(connection.CANOPEN_SIM)
-        assert ctx.wait_idle() and ctx.live
-        end = time.time() + 60          # (a few seconds normally)
-        while time.time() < end and ctx.auto_result is None:
-            ctx.tick()
-            time.sleep(0.05)
-        m = ctx.auto_result
-        assert m is not None and len([x for x in m.modules if x.kind == "canopen"]) == 3
-        assert ctx.auto_lines and ctx.auto_report and open(ctx.auto_report).read().startswith("CANopener Auto")
-        assert ctx.profile_name().startswith("Auto:")             # the nodes' own PDO layout is in use
-    finally:
-        ctx.shutdown()
 
 
 def test_library_decodes_curtis_and_zapi_codes():

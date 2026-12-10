@@ -2650,6 +2650,9 @@ def test_connect_page_auto_button_runs_auto_and_shows_every_step(app_for):
         time.sleep(0.05)
     app.step([])
     assert seen_running and ctx.auto_result is not None and ctx.auto_lines
+    assert len([x for x in ctx.auto_result.modules if x.kind == "canopen"]) == 3
+    assert ctx.auto_report and open(ctx.auto_report).read().startswith("CANopener Auto")
+    assert ctx.profile_name().startswith("Auto:")             # the nodes' own PDO layout is in use
     page.auto_details()
     assert isinstance(app.top, InfoDialog) and any("Node 01" in x for x in app.top.lines)
     app.step([])

@@ -168,15 +168,6 @@ def test_quick_scan_finds_and_names_modules(car):
     assert "C0035-13" in text and "Every step" in text
 
 
-def test_full_scan_finds_kwp_body_module(car):
-    rep = carscan.CarScan(car.session, full=True).run()
-    body = next(m for m in rep.modules if m.where() == "740")
-    assert body.protocol == "kwp" and body.found_by == "sweep" and body.name == "BODY CONTROL"
-    assert body.kind == "body" and body.kind_sure
-    assert [(c.code, c.state) for c in body.codes] == [("B1234", "Active")]
-    assert rep.asked > 400 and len(rep.modules) == 6
-
-
 def test_snapshot_clear_and_reread(car):
     sc = carscan.CarScan(car.session)
     rep = sc.run()
@@ -191,8 +182,9 @@ def test_snapshot_clear_and_reread(car):
     assert car.simulator.cleared and car.simulator.module("VSA").dtcs == []
 
 
-def test_scan_reads_only(car):
-    """A scan sends reads and TesterPresent only: nothing that changes a module."""
+def test_full_scan_finds_kwp_body_module_and_only_reads(car):
+    """The full scan's sweep finds the KWP body module, and it sends reads and TesterPresent only:
+    nothing that changes a module."""
     sent = []
     car.session.add_listener(lambda fr: fr.tx and sent.append(bytes(fr.data)))
     real_send = car.session.backend.send
@@ -202,7 +194,12 @@ def test_scan_reads_only(car):
         return real_send(frame)
 
     car.session.backend.send = spy
-    carscan.CarScan(car.session, full=True).run()
+    rep = carscan.CarScan(car.session, full=True).run()
+    body = next(m for m in rep.modules if m.where() == "740")
+    assert body.protocol == "kwp" and body.found_by == "sweep" and body.name == "BODY CONTROL"
+    assert body.kind == "body" and body.kind_sure
+    assert [(c.code, c.state) for c in body.codes] == [("B1234", "Active")]
+    assert rep.asked > 400 and len(rep.modules) == 6
     services = set()
     for data in sent:
         if data[0] >> 4 == 0:
