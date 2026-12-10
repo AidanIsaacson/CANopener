@@ -19,7 +19,7 @@ BATCHES = {
                    "autoconnect honest_results interfaces_storage link logfile pythoncan transmit"),
     "handheld": ("the handheld UI (Pygame): its screens against the simulators, Wi-Fi", "device wifi"),
     "hardware": ("the handheld's installed options: buttons, battery, boot config, meters and calibration",
-                 "bootconfig calibration hardware measure"),
+                 "bootconfig calibration diagnostics hardware measure"),
     "games": ("the handheld's hidden games and their CAN controls", "games"),
     "desktop": ("the desktop app (Qt) and its menu entry", "desktop gui"),
     "sharing": ("settings shared between programs, uploads, team access, remote help, plugins, updates",

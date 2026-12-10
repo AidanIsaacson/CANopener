@@ -13,7 +13,7 @@ from ... import __version__
 from ...core import config, hardware, meters, sound, storage, system, themes, units, updates
 from ...core.connection import SIM_CARS
 from ..input import ACTION_NAMES
-from . import calibrate
+from . import calibrate, diagnostics
 from .base import InfoDialog, Row, RowList, Screen, SoftKey, choose, confirm, cycle, label_of
 from .wifi import WifiScreen
 from .wifi import summary as wifi_summary
@@ -339,7 +339,9 @@ class SettingsScreen(Screen):
                 Row("Set all from build stage", select=lambda: choose(
                     self.app, "Built up to stage", stages, None,
                     lambda st: (hw.set_stage(st), self._boot_changes())),
-                    hint="then change single parts below")]
+                    hint="then change single parts below"),
+                Row("Diagnostics", select=lambda: self.app.push(diagnostics.DiagnosticsScreen(self.app)),
+                    kind="menu", hint="run the checks for a part, read and save the output")]
         pending = ctx.boot_plan()
         if not pending.empty:
             rows.append(Row("Set up the Pi for these parts", kind="action", select=self._boot_changes,
@@ -367,6 +369,22 @@ class SettingsScreen(Screen):
                     rows.append(self._row(f"    {opt.name} {label}", f"hardware.{opt.id}.{key}", options,
                                           then=self._boot_changes))
         return rows
+
+    def softkeys(self):
+        if self.section != "Installed options":
+            return []
+        return [SoftKey("Diagnose", self._diagnose_focused),
+                SoftKey("Run all", lambda: diagnostics.DiagnosticsScreen(self.app).run_fitted())]
+
+    def _diagnose_focused(self):
+        """Soft key 1 on Installed options: the checks for the part the focus is on."""
+        row = self.rows.focused()
+        label = row.label if row is not None else ""
+        opt = next((o for o in hardware.OPTIONS if label == o.name or label.startswith(o.name + " (")), None)
+        if opt is None:
+            self.app.push(diagnostics.DiagnosticsScreen(self.app))
+        else:
+            diagnostics.run(self.app, [opt.id], opt.name)
 
     def _boot_changes(self):
         """After a change on Installed options: show what the Pi's boot settings need, and do it

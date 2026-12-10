@@ -5,6 +5,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Diagnostics for a part that isn't found (System > Installed options):** Diagnose (soft key 1)
+  runs read-only checks for the focused part (its config.txt lines, the kernel's messages, `/sys` and
+  `/dev`, `ip link` / `lsusb` / `i2cdetect`), each with what to look for; Run all checks everything
+  fitted. Save keeps the report in `~/canopener/diagnostics/`, Copy to USB copies it. Covers the
+  Waveshare HAT and the buttons and battery ADC. Over SSH: `canopener-cli hardware --diagnose`.
 - **Wi-Fi settings on the handheld (System > Wi-Fi):** the network it's on and its address (to log in from
   a computer on the same network), the networks in reach, joining one with an on-screen keyboard,
   switching, forgetting, and Wi-Fi on or off. If joining fails, the unit goes back to the network it

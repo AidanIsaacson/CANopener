@@ -406,7 +406,19 @@ loads the driver at once where it can (the CAN stacks, the ADC, the sync input).
 ESP32's UART need a restart, which it offers; so does taking a part out. Each CAN stack has its
 crystal (20 MHz on the prototype module, 40 MHz on the custom board) and SPI speed (1 MHz for
 breadboard wiring) on the same page. `canopener-cli hardware --apply` does the same over SSH.
-[ELECTRONICS.md](ELECTRONICS.md) section 19 has the list. Waveforms and logic captures (kHz-MHz) don't belong in a CSV row
+[ELECTRONICS.md](ELECTRONICS.md) section 19 has the list.
+
+**When a part isn't found:** on **System > Installed options**, put the focus on it and press
+**Diagnose** (soft key 1), or **Run all** (soft key 2) for everything set to Installed or Use if
+found. It runs the checks for that part (`core/diagnostics.py`) and shows what they printed: the
+config.txt lines that load its overlay, the kernel's messages about its driver, what `/sys` and
+`/dev` show, and a command or two (`ip link`, `lsusb`, `i2cdetect`), each with a line saying what
+to look for. Nothing is changed and nothing needs root. **Save** puts the report in
+`~/canopener/diagnostics/`; **Copy to USB** saves it and copies it to a stick. **Installed options >
+Diagnostics** runs single parts and opens saved reports. Over SSH:
+`canopener-cli hardware --diagnose can_a --save`.
+
+Waveforms and logic captures (kHz-MHz) don't belong in a CSV row
 per sample: they will be their own files in the capture folder, on the same timebase, listed in
 `capture.json`.
 

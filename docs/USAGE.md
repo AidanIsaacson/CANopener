@@ -706,6 +706,7 @@ canopener-cli obd --elm --all                       # car, through the picked Bl
 canopener-cli obd --elm --bench 10                  # how fast it answers on this vehicle
 canopener-cli bluetooth probe --protocols           # what the adapter can do
 canopener-cli scan --elm --listen-only              # a J1939 truck through the adapter
+canopener-cli hardware --diagnose can_a --save      # handheld: checks for a part that isn't found, saved
 canopener-cli car --iface can0                      # car: every module, what it is, its codes (also --elm)
 canopener-cli car --iface can0 --full --snapshots --save   # every address, snapshots, saved as text
 canopener-cli car --iface can0 --clear 18DA28F1     # clear one module's codes (or 'all'; asks first)
