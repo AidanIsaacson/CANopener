@@ -2685,3 +2685,64 @@ def test_a_codes_live_data_key_shows_the_values_that_go_with_it(app_for):
     picked = {m.rows[k].sig.name for m, k in live.picked()}
     assert {"Controller temperature", "Motor temperature"} <= picked
     assert "a guess" in ctx.current_toast()
+
+
+def test_wifi_page_joins_a_network_with_the_on_screen_keyboard(app_for):
+    from test_wifi import HOME, NEW, Nmcli
+
+    from canopener.core import wifi
+    from canopener.device.screens.base import ChoiceDialog, ConfirmDialog
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for((1024, 600))
+    ctx = app.ctx
+    nm = Nmcli(works=("Abc 12#x",))
+    ctx.wifi_link = wifi.Wifi(nm)
+    system_row(app, "Units")
+    app.home()
+    app.open_mode("settings")
+    next(r for r in app.top.rows.refresh() if r.label == "Wi-Fi").select()
+    app.step([])
+    assert ctx.wait_idle()
+    app.step([])
+    rows = {r.label: r for r in app.top.rows.refresh()}
+    assert "Connected to Phone" in rows and rows["Address"].value == "192.168.0.12" and "ssh" in rows["Address"].hint
+    nm.saved.pop(HOME)
+    ctx.wifi.networks[1].uuid = ""                  # a network it doesn't know yet
+    next(r for r in app.top.rows.refresh() if r.label == "Home: net").select()
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen)
+    kb.press("a")
+    kb.finish()
+    assert app.top is kb                            # too short: said, not tried
+    kb.erase()
+    kb._flag("upper")
+    assert kb.rows()[2][0] == "A"
+    kb.row, kb.col = 2, 0
+    app.action(inp.SELECT)
+    kb._flag("upper")
+    for ch in "bc 12":
+        kb.press(ch if ch != " " else "Space")
+    kb._flag("signs")
+    assert "#" in kb.rows()[1]
+    kb.press("#")
+    kb.press("x")
+    app.step([])                                    # draws, hidden and shown
+    kb.shown = True
+    app.step([])
+    for action in (inp.UP, inp.DOWN, inp.LEFT, inp.RIGHT, inp.ROTATE):
+        app.action(action)
+    kb.finish()
+    assert ctx.wait_idle()
+    app.step([])
+    assert nm.active == NEW and "Connected to Home: net" in ctx.current_toast()
+    # switching while somebody helps from elsewhere says what it cuts off
+    class Open:
+        running = True
+    ctx.tunnel = Open()
+    page = app.top
+    page._power(False)
+    assert isinstance(app.top, ConfirmDialog) and "SSH tunnel" in app.top.text
+    app.pop()
+    ctx.tunnel = None
+    page._menu(next(n for n in ctx.wifi.networks if n.in_use))
+    assert isinstance(app.top, ChoiceDialog)
