@@ -296,6 +296,11 @@ class CodesPage(Screen):
                       f"Code: SPN {r.spn_label} FMI {r.fmi} (module {r.sa:02X})"]
         keys = [None, None, SoftKey("Live data", lambda: (self.app.pop(), self.show_live()))] \
             if self._has_live(item) else []
+        if item[0] == "obd":                    # what was happening when it set (the freeze frame)
+            def show(got):
+                self.app.push(InfoDialog(self.app, f"{code}: snapshot", got))
+            snap = SoftKey("Snapshot", lambda: self.ctx.obd_snapshot(ecu, code, show))
+            keys = [None, snap] + keys[2:]
         self.app.push(InfoDialog(self.app, title, lines, keys))
 
     def on_action(self, action, n=1):

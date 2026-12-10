@@ -24,6 +24,8 @@ import time
 
 from .. import obd
 from ..can.frame import CanFrame
+from . import units
+from .live import ObdSignal
 
 DEFAULT_TIMEOUT = 0.5         # no answer by then: none coming (J1979 P2CAN is 50 ms)
 SETTLE = 0.15               # after an answer, how long to wait for other ECUs before returning
@@ -54,6 +56,26 @@ CLEAR_WARNING = (
     "  • turns the check-engine light (MIL) off. It comes back if the fault is still there.\n\n"
     "Permanent codes stay until the module sees the fault is fixed.\n"
     "Do it with the engine off and the key on.")
+
+
+def freeze_frame_lines(rows: list | None, code: str = "", system: str = units.METRIC) -> list[str]:
+    """One module's freeze frame (``ObdClient.read_freeze_frame``) in words. A module keeps one, for
+    the code it thinks matters most, so it says so when that isn't ``code``."""
+    if not rows:
+        return ["This module keeps no snapshot now. One is saved when a code is stored and the check-engine light "
+                "comes on; a pending code often has none yet, and clearing the codes erases it."]
+    cause = next((r.text for r in rows if r.pid == 0x02 and r.text), "")
+    out = [f"When {cause} was set:" if cause else "When the code was set:"]
+    if code and cause and cause != code:
+        out.insert(0, f"The one snapshot this module keeps is from {cause}, not {code}.")
+    for r in rows:
+        for name, value, unit in ([] if r.pid == 0x02 else r.values or [(r.name, r.text, "")]):
+            if isinstance(value, str):
+                out.append(f"  {name}: {value}")
+                continue
+            decimals = ObdSignal(r.pid, name, unit, "", []).decimals      # as Live data shows it
+            out.append(f"  {name}: {units.fmt(value, unit, decimals, system)}")
+    return out
 
 
 class ObdClient:

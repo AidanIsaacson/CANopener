@@ -1197,7 +1197,19 @@ class DeviceContext:
         if self.car is None:
             return False
         scan = self.car
-        return self.run_job(f"Reading the snapshot of {code}", lambda: scan.read_snapshot(module, code), then)
+        return self.run_job(f"Reading the snapshot of {code}",
+                            lambda: scan.read_snapshot(module, code, self.units), then)
+
+    def obd_snapshot(self, ecu: int, code: str, then) -> bool:
+        """The freeze frame of the module a code is from, in words: ``then(lines)``. A read."""
+        from ..core.obd import freeze_frame_lines
+        client = self.obd_client
+        if client is None or not client.available:
+            self.toast("Reading the snapshot needs a connection that can transmit (not listen-only)")
+            return False
+        return self.run_job(f"Reading the snapshot of {code}",
+                            lambda: freeze_frame_lines(client.read_freeze_frame().get(ecu), code, self.units), then,
+                            expect=4.0)
 
     def car_clear(self, module, then=None) -> bool:
         """One module's codes; the screen has asked first (``carscan.CLEAR_WARNING``)."""

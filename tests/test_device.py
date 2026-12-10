@@ -540,6 +540,39 @@ def test_a_car_that_lists_no_values_says_so(app_for):
     assert "no live values" in ctx.current_toast() and not ctx.obd_streamer.running and not ctx.busy
 
 
+def test_snapshot_of_an_obd_code_from_codes_and_from_the_scan(app_for):
+    app = app_for(units="imperial")
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("car")
+    car = app.top
+    car.show_page_titled("Codes")
+    app.step([])
+    if ctx.obd_codes is None:
+        ctx.read_codes()
+    assert ctx.wait_idle()
+    app.step([])
+    cause = next(iter(ctx.obd_client.read_freeze_frame().values()))[0].text
+    codes = car.page
+    codes.details(next(i for i, it in enumerate(codes.items) if it[3] == cause))
+    key = next(k for k in app.top.softkeys() if k is not None and k.label == "Snapshot")
+    key.fn()
+    assert ctx.wait_idle()
+    app.step([])
+    assert app.top.lines[0] == f"When {cause} was set:" and any("°F" in x for x in app.top.lines)
+
+
+def test_freeze_frame_in_words():
+    from canopener import obd
+    from canopener.core.obd import freeze_frame_lines
+    rows = [obd.decode(bytes.fromhex(x)) for x in ("4202000135", "420C002372", "42050078")]    # a real van's
+    assert freeze_frame_lines(rows, "P0135") == ["When P0135 was set:", "  Engine speed: 2268 rpm",
+                                                  "  Engine coolant temp: 80.0 °C"]
+    assert "from P0135, not P0420" in freeze_frame_lines(rows, "P0420")[0]
+    assert "no snapshot" in freeze_frame_lines(None, "P0420")[0]
+
+
 def test_readiness_in_words_on_the_codes_page(app_for):
     app = app_for()
     ctx = app.ctx

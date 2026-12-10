@@ -30,7 +30,7 @@ from .. import obd, uds
 from ..obd import vin as vinlib
 from ..uds import kwp
 from ..uds.target import Target, fixed29, normal
-from . import vehicles
+from . import units, vehicles
 
 ASK, FOUND, GUESS, NOTE, WARN, DONE = "ask", "found", "guess", "note", "warn", "done"
 
@@ -700,9 +700,15 @@ class CarScan:
         return obdb.Decoder(self.obdb_commands, self.obdb.synthetics_for(self.obdb_commands) if self.obdb else [])
 
     # --- actions on a finished scan ---
-    def read_snapshot(self, m: Module, code: str) -> dict:
+    def read_snapshot(self, m: Module, code: str, system: str = units.METRIC) -> dict:
         """A code's snapshot records (UDS 19 04), with the values decoded where the identifier is
-        known (the OBD-II PIDs as 0xF4xx, the vehicle library's ``dids``)."""
+        known (the OBD-II PIDs as 0xF4xx, the vehicle library's ``dids``). From a module that only
+        speaks OBD-II: its freeze frame (Mode 02)."""
+        if m.protocol == "obd":
+            from .obd import freeze_frame_lines
+            lines = freeze_frame_lines(self.obd_client.read_freeze_frame().get(m.obd_ecu), code, system)
+            m.snapshots[code] = lines
+            return {"lines": lines}
         lengths = {did: int(v.get("len", 0)) for did, v in (self.maker.dids if self.maker else {}).items()
                    if v.get("len")}
         client = self._client(m.target)

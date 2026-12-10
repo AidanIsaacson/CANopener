@@ -97,7 +97,10 @@ class ModulePage(Screen):
 
     def _snap_ok(self) -> bool:
         c = self._focused()
-        return c is not None and self.m.protocol == "uds" and "-" in c.code
+        return c is not None and self._snap_for(c)
+
+    def _snap_for(self, c) -> bool:
+        return self.m.protocol == "obd" or self.m.protocol == "uds" and "-" in c.code
 
     def snapshot(self):
         c = self._focused()
@@ -141,7 +144,7 @@ class ModulePage(Screen):
             return
         c = codes[i]
         keys = [None, SoftKey("Snapshot", lambda: (self.app.pop(), self.snapshot()))] \
-            if self.m.protocol == "uds" and "-" in c.code and c.code not in self.m.snapshots else []
+            if self._snap_for(c) and c.code not in self.m.snapshots else []
         self.app.push(InfoDialog(self.app, c.text or c.code, code_lines(c, self.m), keys))
 
     def on_action(self, action, n=1):

@@ -15,6 +15,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   line (a real ISO 9141-2 van: about 190 ms a value, from 250-280). The scan says which line the car
   uses and that ABS, airbags and the like can't be asked there, shows the module's own address, and
   no longer tries CAN addresses that can't answer.
+- **Snapshot on the handheld for every OBD-II code:** what the engine was doing when a code was set
+  (the freeze frame), from a code's details on **Codes** and in the car scan. It says so when the
+  snapshot is from another code, or when there's none yet. Checked on a real K-line van.
 - **A log recorded on a car has its codes:** stored and pending codes, the check-engine light and the
   self-tests are read when a log starts and every 30 seconds, so a code that sets on a drive is on
   the timeline with its time. Before, a handheld log never asked, and its summary said "none" and
