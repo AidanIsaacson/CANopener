@@ -1,6 +1,7 @@
 """Bluetooth OBD adapters (ELM327-style): the text protocol, the backend over the simulated adapter,
 what it refuses, and the OBD-II / UDS clients running through it unchanged."""
 
+import os
 import time
 
 import pytest
@@ -252,6 +253,38 @@ def test_scan_of_a_car_from_before_can():
         assert r.modules[0].codes is None and r.modules[0].codes_error == "no answer"
     finally:
         conn.close()
+
+
+def test_a_log_of_a_k_line_car_has_its_codes_and_real_module_names(tmp_path):
+    from canopener.core import capture, capture_report
+    from canopener.core.obd_stream import ObdStreamer
+
+    def record(codes_every):
+        conn = connection.open_connection(connection.ELM_SIM, "sim:iso9141")
+        c = ObdClient(conn.session)
+        try:
+            live = c.live_pids()[:3]
+            cap = capture.Capture()
+            cap.start(conn.session, str(tmp_path))
+            st = ObdStreamer(c)
+            st.codes_every = codes_every
+            st.start(live)
+            time.sleep(1.5)
+            st.stop()
+            cap.stop()
+            a = capture_report.write_outputs(cap)
+            with open(os.path.join(cap.folder, capture_report.LIVE_CSV)) as f:
+                return capture_report.summary_text(a), f.readline()
+        finally:
+            c.close()
+            conn.close()
+    text, header = record(30.0)
+    assert "stored     engine (0x10)" in text and "P0133" in text and "transmission (0x18)" in text
+    assert "check-engine light ON" in text and "not finished: Evaporative system" in text
+    assert "none heard" not in text and "Fault codes seen" not in text
+    assert "(engine (0x10))" in header and "7E8" not in header
+    text, _ = record(0.0)                                   # nobody asked: that isn't "none"
+    assert "not read: nothing asked the car" in text and "OBD-II modules that answered: engine (0x10)" in text
 
 
 def test_noncan_messages_become_can_answers():

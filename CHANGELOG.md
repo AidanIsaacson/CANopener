@@ -15,6 +15,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   line (a real ISO 9141-2 van: about 190 ms a value, from 250-280). The scan says which line the car
   uses and that ABS, airbags and the like can't be asked there, shows the module's own address, and
   no longer tries CAN addresses that can't answer.
+- **A log recorded on a car has its codes:** stored and pending codes, the check-engine light and the
+  self-tests are read when a log starts and every 30 seconds, so a code that sets on a drive is on
+  the timeline with its time. Before, a handheld log never asked, and its summary said "none" and
+  "no ECUs heard". When nothing asked, it now says so. On a car from before CAN, the summary and
+  `live_data.csv` name the real module (*engine (0x10)*), not the stand-in `7E8`.
 - **The handheld's Live grid is square:** two side by side, 2 x 2, then up to 3 x 3 (it was one row
   of tall tiles first). More than nine scroll, by dragging or with the encoder, instead of getting
   smaller.

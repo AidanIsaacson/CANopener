@@ -82,3 +82,21 @@ def test_background_values_are_asked_between_the_watched_ones():
         time.sleep(0.01)
     st.stop()
     assert {5, 6, 7} <= set(asked) and asked.count(20) > 3 * len([p for p in asked if p != 20])
+
+
+def test_facts_about_the_car_arent_asked_every_round():
+    asked = []
+
+    class Client:
+        available = True
+
+        def read_pid(self, ecu, pid):
+            asked.append(pid)
+            return object()
+    st = ObdStreamer(Client(), gap=0.0005)
+    st.start([(1, 0x0C), (1, 0x1C), (2, 0x1C)])
+    end = time.time() + 5
+    while time.time() < end and len(asked) < 40:
+        time.sleep(0.01)
+    st.stop()
+    assert asked.count(0x1C) == 2 and asked.count(0x0C) > 30       # once per module, then every 30 s

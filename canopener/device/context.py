@@ -1268,12 +1268,13 @@ class DeviceContext:
         """What the streamer asks for: everything the car offers, always. The values a code's Live
         data button asked for and the picked ones come first, and most often while they're all
         that's on screen."""
-        from ..core.obd_stream import plan
+        from ..core.obd_stream import LOG_CODES_EVERY, plan
         m, offered = self.obd_live, self.obd_offered or []
         first = [x for pid in self.focus_pids for x in offered if x[1] == pid]
         first += [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
                   if k in m.rows and m.rows[k].sig.pid is not None]
         self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, self.live_picks_first)
+        self.obd_streamer.codes_every = LOG_CODES_EVERY if self.recording else 0.0
 
     # ------------------------------------------------------------------
     # the data log
@@ -1286,6 +1287,8 @@ class DeviceContext:
         meta = {"source": self.connection.describe() if self.connection else "meters only",
                 "profile": self.settings.get("profile") or "none", "units": self.units,
                 "front_end": f"device {__version__}"}
+        if self.connection is not None and self.connection.kind in (ELM, ELM_SIM):
+            meta["vehicle_protocol"] = self.connection.session.backend.protocol_name
         if self.connection is not None and self.connection.kind == SOCKETCAN:
             iface, bitrate = self.settings.get("can.iface"), int(self.settings.get("can.bitrate") or 0)
             if not bitrate:                             # Auto: say what it found, not 0

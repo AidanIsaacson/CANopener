@@ -372,6 +372,10 @@ class Capture:
             if heard:
                 self.meta["identity_before"] = heard
         if session is not None:
+            # a car from before CAN: the log's CAN IDs are stand-ins, so keep what they stand for
+            places = getattr(session.backend, "module_places", dict)()
+            if places:
+                self.meta["obd_modules"] = {f"{rid:X}": name for rid, name in places.items()}
             session.start_recording(self.log_path)
             self._start_trace(session)
         else:

@@ -24,7 +24,7 @@ from .. import obd
 from ..core import units
 from ..core.live import ObdLiveData
 from ..core.obd import CLEAR_WARNING, ObdClient
-from ..core.obd_stream import ObdStreamer
+from ..core.obd_stream import LOG_CODES_EVERY, ObdStreamer
 from . import themes
 from .car_page import CarPage, code_help_html
 from .qt import Qt, QtCore, QtWidgets, Signal
@@ -61,6 +61,7 @@ class ObdTab(QtWidgets.QWidget):
         self.client: ObdClient | None = None
         self._jobs = 0
         self._streaming = False
+        self._recording = False         # the Log tool is recording
         self._auto_stream = False       # started by the Log tool's recording
         self._stream_pending = False    # Stream pressed before any PIDs were known: start after the read
         self._poll: list[tuple[int, int]] = []
@@ -344,6 +345,7 @@ class ObdTab(QtWidgets.QWidget):
             self._poll = self._poll_list()          # picked up by the polling thread
             if self._streamer is not None:
                 self._streamer.todo = self._poll
+                self._streamer.codes_every = LOG_CODES_EVERY if self._recording else 0.0
                 self._rate = self._streamer.rate
             self.rate.setText(f"{self._rate:.0f} readings/s")
 
@@ -621,7 +623,8 @@ class ObdTab(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     def recording_changed(self, on: bool):
         """The Log tool started / stopped a capture. A car only talks when asked, so while
-        recording keep it talking: codes once, then the live values, streaming."""
+        recording keep it talking: codes at once and every so often, and the live values, streaming."""
+        self._recording = on
         if not on:
             if self._auto_stream:
                 self.stop_stream()

@@ -51,6 +51,8 @@ class ObdSniffer:
     results: dict = field(default_factory=dict)       # (ecu, mid, tid) -> TestResult
     names: dict = field(default_factory=dict)         # ecu -> "ECM" (Mode 09 PID 0A)
     events: list = field(default_factory=list)        # (t, text)
+    places: dict = field(default_factory=dict)        # ecu -> what it really is, on a car from before CAN
+    kinds_read: dict = field(default_factory=dict)    # ecu -> {"stored", "pending", ...} that were answered
     extended: bool | None = None                      # 29-bit seen (None: no OBD traffic yet)
     last_answer_t: float = 0.0                        # when a module last answered (0: never)
 
@@ -61,6 +63,8 @@ class ObdSniffer:
     def label(self, ecu: int) -> str:
         addr = TWENTY_NINE_BIT if ecu > 0x7FF else ELEVEN_BIT
         name = self.names.get(ecu)
+        if self.places.get(ecu):
+            return self.places[ecu]
         return f"{name} ({addr.label(ecu)})" if name else f"ECU {addr.label(ecu)}"
 
     @staticmethod
@@ -125,6 +129,7 @@ class ObdSniffer:
         elif r.mode in DTC_KINDS:
             kind = DTC_KINDS[r.mode]
             per = self.dtcs.setdefault(ecu, {k: [] for k in DTC_KINDS.values()})
+            self.kinds_read.setdefault(ecu, set()).add(kind)
             new = [c for c in r.dtcs if c not in per[kind]]
             gone = [c for c in per[kind] if c not in r.dtcs]
             if new:

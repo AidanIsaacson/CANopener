@@ -87,7 +87,8 @@ class _Analysis:
         self.heard = 0                      # frames that aren't this tool's own requests
         self.errors: list[tuple[float, str]] = []    # error frames (the adapter or the bus reporting trouble)
         self.thin: set[int] = set()         # OBD-II modules that listed no live values at all
-        self.obd = obd.ObdSniffer()
+        self.obd = obd.ObdSniffer(places={int(rid, 16): name for rid, name in
+                                          (capture.meta.get("obd_modules") or {}).items()})
         self.watch = ToolWatch()            # diagnostic requests and answers (a scan tool at work)
         self.series: dict[str, ChannelSeries] = {}
         # Text signals (display messages): the timeline notes each different message once, the
@@ -412,8 +413,10 @@ def summary_text(a: _Analysis, serial=None) -> str:
         L.append(f"  {fmt_elapsed(t - a.t0):>11}  {text}{during}")
 
     hist = sorted(a.session.dtc_hist.values(), key=lambda h: (h.sa, h.spn, h.fmi))
-    L += ["", "-- Fault codes seen in this capture --"]
-    if not hist:
+    car = a.obd.modules()
+    if hist or not car:                     # (a car's are the OBD-II section's)
+        L += ["", "-- Fault codes seen in this capture --"]
+    if not hist and not car:
         L.append("  none")
     for h in hist:
         oc = h.oc if h.oc is not None else "n/a"
@@ -422,13 +425,20 @@ def summary_text(a: _Analysis, serial=None) -> str:
         L.append(f"  {'':<12} first {fmt_elapsed(h.first - a.t0)} ({c.phase_at(h.first) or 'before first marker'}),"
                  f" last {fmt_elapsed(h.last - a.t0)}, seen {h.seen}x")
 
-    if a.obd.dtcs:
+    if car:
         L += ["", "-- OBD-II codes read in this capture (last answer from each module) --"]
+        if not a.obd.dtcs:
+            L.append("  not read: nothing asked the car for its codes while this was recording")
         for ecu, kinds in sorted(a.obd.dtcs.items()):
             for kind, codes in kinds.items():
                 L += [f"  {kind:<10} {a.obd.label(ecu):<18} {code}  {obd.describe_dtc(code)}" for code in codes]
             if not any(kinds.values()):
-                L.append(f"  {a.obd.label(ecu)} answered: no codes ({', '.join(kinds) or 'stored'})")
+                read = [k for k in kinds if k in a.obd.kinds_read.get(ecu, ())]
+                L.append(f"  {a.obd.label(ecu)} answered: no codes ({', '.join(read) or 'stored'})")
+        for ecu, s in sorted(a.obd.readiness.items()):
+            L.append(f"  {a.obd.label(ecu)}: check-engine light {'ON' if s.mil else 'off'}; self-tests "
+                     + ("all finished" if s.ready else
+                        "not finished: " + ", ".join(m.name for m in s.incomplete)))
 
     L += tool_watch_lines(a)
     L += measurement_summary(a)
@@ -438,7 +448,7 @@ def summary_text(a: _Analysis, serial=None) -> str:
     L += ["", "-- ECUs --"]
     ecus = [e for e in a.session.ecu_list() if e.sa < 0xF8]
     if not ecus:
-        modules = ", ".join(a.obd.label(ecu) for ecu in sorted(a.obd.dtcs)) if a.obd.dtcs else ""
+        modules = ", ".join(a.obd.label(ecu) for ecu in sorted(car))
         L.append(f"  no J1939 ECUs (OBD-II modules that answered: {modules})" if modules else "  none heard")
     for e in ecus:
         L.append(f"  {sa_name(e.sa):<28} {e.frames:>8} frames   first {fmt_elapsed(e.first_seen - a.t0)}"

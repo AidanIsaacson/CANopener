@@ -232,10 +232,12 @@ class ConnectPage(Screen):
             self.ctx.toast("Auto can't run now (busy, or not on a CAN bus)")
 
     def key5(self):
-        """Connected: straight to the codes."""
+        """Connected: the page the other keys don't have: a car's scan, or a machine's bus."""
         if self.ctx.connection is None:
             return None
-        return SoftKey("Codes", lambda: self._open("Codes"))
+        titles = [p.title for p in getattr(getattr(self, "parent", None), "pages", [])]
+        page = "Scan" if "Scan" in titles else "Bus"
+        return SoftKey(page, lambda: self._open(page))
 
     def on_action(self, action, n=1):
         return self.targets.on_action(action, n)
@@ -510,7 +512,9 @@ class ConnectPage(Screen):
         ctx = self.ctx
         model = ctx.obd_live if ctx.protocol == profiles.OBD2 else ctx.j1939_live
         n = len(model.rows)
-        sub = "values on the bus" if ctx.protocol != profiles.OBD2 else "starts when opened"
+        st = ctx.obd_streamer
+        sub = "values on the bus" if ctx.protocol != profiles.OBD2 else \
+            "values, coming in" if st is not None and st.running else "starts when opened"
         self._tile(ui, r, "Live data", str(n) if n else "-", sub, "accent", lambda: self._open("Live"))
 
     def _log_tile(self, ui, r):

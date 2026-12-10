@@ -131,7 +131,8 @@ codes and live data: the cranking dip, the charging voltage.
 **Logs:** the Log tool records the answers as usual. Their times are when each answer reached the
 laptop, a few hundredths of a second late, so fine for a test drive but not for timing work. On an
 older non-CAN car the answers are recorded in CAN form, the engine as `7E8`, the transmission as
-`7E9`.
+`7E9`; the summary and `live_data.csv` give the modules their real names. The car's codes are read
+when a log starts and every 30 seconds while it records.
 
 **What can my adapter do?** **Test** (Pair / Manage Adapters) asks it: chip, battery voltage,
 which commands it understands, the vehicle's protocol. `canopener-cli bluetooth probe --protocols`

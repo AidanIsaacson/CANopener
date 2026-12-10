@@ -732,6 +732,10 @@ class ElmBackend(CanBackend):
         """On a non-CAN car, the module behind a stand-in response ID: 'engine (0x10)'."""
         return self.ids.label(response_id) if self.noncan else ""
 
+    def module_places(self) -> dict[int, str]:
+        """Every module heard on a non-CAN car: stand-in response ID -> what it is. {} on CAN."""
+        return {rid: self.ids.label(rid) for rid in self.ids.by_address.values()} if self.noncan else {}
+
     @property
     def protocol_name(self) -> str:
         return PROTOCOLS.get(self.protocol, "")
