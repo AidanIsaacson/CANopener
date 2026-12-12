@@ -12,16 +12,19 @@ K-line car answers about four to eight questions a second) and nothing on the li
 Set while a log records, so the log has the car's codes, and one that sets on the drive has its time.
 
 Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``),
-each asked at its own interval (its ``freq``), the longest-waiting first, and for at most
-as long as that round of ``todo`` took (``EXTRA_SHARE`` of it, at least ``EXTRA_MIN`` s) so both keep a pace. A signalset
-covers a model's whole run of years and engines, so a given car refuses many of its values: one a
-module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, and one that goes
-unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds. A module
-that answers nothing at all (the signalset's address for other years, say) gets one of its
-commands asked every ``SILENT_EVERY`` as a probe, and all of them again once it answers.
-``not_asked()`` says which and why. ``extra_first`` (OBDb signal ids: the picked values) are
-asked every round, before the rest; with ``extra_only_first`` (only the picks on screen) the rest
-get one ask a round, in the background, like ``background`` does for the PIDs.
+each asked at its own interval (its ``freq``), the longest-waiting first, for as long as that round
+of ``todo`` took (``EXTRA_SHARE`` of it, at least ``EXTRA_MIN`` s), so both keep a pace. A
+signalset covers a model's whole run of years and engines, so a given car refuses many of its
+values: one a module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, one that
+goes unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds, and a
+module that answers nothing at all (the signalset's address for other years, say) gets one of its
+commands asked that often as a probe, and all of them again once it answers. ``not_asked()`` says
+which and why; ``learned()`` / ``recall()`` carry it over to the car's next connection
+(``core.car_memory``), and ``forget()`` starts over.
+
+``extra_first`` (OBDb signal ids: the picked values) are asked every round, before the rest; with
+``extra_only_first`` (only the picks on screen) the rest get one ask a round, in the background,
+like ``background`` does for the PIDs.
 """
 
 import threading
@@ -70,6 +73,10 @@ class ObdStreamer:
         self._misses: dict = {}         # id(OBDb command) -> unanswered asks in a row
         self._module_misses: dict = {}  # module (request ID, 29-bit, address) -> unanswered asks in a row
         self._module_last: dict = {}    # module -> when any of its commands was last asked
+        self._answered: set = set()     # id(OBDb command) that answered
+        self._heard: set = set()        # modules that answered something (labels)
+        self._remembered: dict = {}     # id(OBDb command) -> date: refused when the car was last connected
+        self._known_good: set = set()   # OBDb command IDs the car answered last time: asked first
         self.rate = 0.0                 # answers per second
         self._running = False
         self._thread: threading.Thread | None = None
@@ -109,12 +116,50 @@ class ObdStreamer:
             return False
         self._misses.pop(key, None)
         self._module_misses.pop(mod, None)
+        self._heard.add(cmd.target.label())
         if answer[:1] == b"\x7f":
             nrc = answer[2] if len(answer) > 2 else None
             if nrc in REFUSED_FOR_GOOD:
                 self._refused[key] = (cmd, f"refused: {uds.NRC.get(nrc, f'code {nrc:02X}')}")
             return False
+        if answer:
+            self._answered.add(key)
+            self._refused.pop(key, None)
+            self._remembered.pop(key, None)
         return bool(answer)
+
+    def learned(self) -> dict:
+        """What this connection taught about the car's OBDb commands, by command ID (for
+        ``core.car_memory``): refused ones with why, silent and heard modules, answered ones."""
+        extra = list(self.extra)
+        silent = {c.target.label() for c in extra if self._module_silent(self._module(c))}
+        return {"refused": {c.id: self._refused[id(c)][1] for c in extra
+                            if self._refused.get(id(c), (None,))[0] is c and id(c) not in self._remembered},
+                "silent_modules": sorted(silent - self._heard), "heard_modules": sorted(self._heard),
+                "answered": sorted(c.id for c in extra if id(c) in self._answered)}
+
+    def recall(self, mem: dict):
+        """Start from what the car taught last time (``core.car_memory.recall``): its refusals
+        aren't asked, its silent modules get their one probe a minute, its answers come first."""
+        refused, silent = mem.get("refused") or {}, set(mem.get("silent_modules") or [])
+        when, now = mem.get("updated") or "?", time.time()
+        self._known_good = set(mem.get("answered") or [])
+        for c in list(self.extra):
+            if c.id in refused:
+                self._refused[id(c)] = (c, refused[c.id])
+                self._remembered[id(c)] = when
+            if c.target.label() in silent:
+                mod = self._module(c)
+                self._module_misses[mod] = SILENT_AFTER
+                self._module_last[mod] = now
+
+    def forget(self):
+        """Drop everything learned about the car: every OBDb command is asked again."""
+        for d in (self._refused, self._misses, self._module_misses, self._module_last, self._remembered):
+            d.clear()
+        self._answered.clear()
+        self._heard.clear()
+        self._known_good.clear()
 
     @staticmethod
     def _module(cmd) -> tuple:
@@ -129,7 +174,8 @@ class ObdStreamer:
         ones only every ``SILENT_EVERY``, and of a silent module's only one, that often."""
         now = time.time() if now is None else now
         out, probes = [], set()
-        for c in sorted(obdb_due(list(self.extra), self._last, now), key=lambda c: self._last.get(id(c), 0.0)):
+        for c in sorted(obdb_due(list(self.extra), self._last, now),
+                        key=lambda c: (self._last.get(id(c), 0.0), c.id not in self._known_good)):
             key, mod = id(c), self._module(c)
             if self._refused.get(key, (None,))[0] is c:
                 continue
@@ -149,7 +195,8 @@ class ObdStreamer:
         for c in list(self.extra):
             r = self._refused.get(id(c))
             if r is not None and r[0] is c:
-                out.append((c, r[1]))
+                when = self._remembered.get(id(c))
+                out.append((c, r[1] + (f" (remembered from {when})" if when else "")))
             elif self._module_silent(self._module(c)):
                 out.append((c, f"module not answering, one asked every {SILENT_EVERY:.0f} s"))
             elif self._misses.get(id(c), 0) >= SILENT_AFTER:

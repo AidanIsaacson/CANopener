@@ -226,10 +226,14 @@ class ScanPage(Screen):
                 self.extended()
             elif what == "unconfirmed":
                 self.unconfirmed()
+            elif what == "forget":
+                self.ctx.car_forget()
         opts = [("Every step the scan took", "steps"), ("About the vehicle", "vehicle"),
                 ("Extended live data...", "extended"), ("OBDb values still being checked...", "unconfirmed")]
         if self.ctx.car_report is not None:
             opts.append(("Save the report", "save"))
+        if self.ctx.obd_streamer is not None and self.ctx.obd_streamer.not_asked():
+            opts.append(("Forget what this car refused (ask everything again)", "forget"))
         choose(self.app, "Scan", opts, None, pick)
 
     def extended(self):

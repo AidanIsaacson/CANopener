@@ -488,3 +488,105 @@ def test_obdb_stream_drops_refused_backs_off_silent_and_shares_time(monkeypatch)
     # longest-waiting first, so a time share can't starve the tail of a long list
     st._last[id(good)], st._last[id(busy)] = t + 5, t + 1
     assert st._due_extra(t + 10)[:2] == [busy, good]
+
+
+def test_obdb_ours_corrects_drops_and_confirms_for_its_years(tmp_path, monkeypatch):
+    """Our own file sits over OBDb's unchanged one: for the years it names it replaces a command,
+    leaves one out, or marks OBDb's as confirmed; other years see OBDb's file as it is (made-up)."""
+    import json
+
+    from canopener.core import config, obdb
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
+    theirs = {"commands": [
+        {"hdr": "7E2", "rax": "7EA", "cmd": {"22": "1942"}, "freq": 1, "dbg": True,
+         "signals": [{"id": "T_OSS", "name": "Output", "fmt": {"len": 8, "div": 4, "max": 63.75, "unit": "rpm"}}]},
+        {"hdr": "7E0", "rax": "7E8", "cmd": {"22": "20E3"}, "freq": 1, "dbg": True,
+         "signals": [{"id": "T_BOOST", "name": "Boost", "fmt": {"len": 16, "div": 100, "unit": "kilopascal"}}]},
+        {"hdr": "7E0", "rax": "7E8", "cmd": {"22": "000D"}, "freq": 1, "dbg": True,
+         "signals": [{"id": "T_VSS", "name": "Speed", "fmt": {"len": 8, "unit": "kilometersPerHour", "max": 255}}]}]}
+    (tmp_path / "obdb").mkdir()
+    (tmp_path / "obdb" / "Honda-Simcar.json").write_text(json.dumps(theirs))
+    year = {"years": [2013]}
+    ours = {"commands": [
+        {"hdr": "7E2", "cmd": {"22": "1942"}, "filter": year, "source": "made-up capture",
+         "signals": [{"id": "O_OSS", "name": "Output shaft", "fmt": {"len": 16, "div": 8, "max": 8191, "unit": "rpm"}}]},
+        {"hdr": "7E0", "cmd": {"22": "20E3"}, "filter": year, "source": "stays 0 under boost", "signals": []}],
+        "confirmed": [{"hdr": "7E0", "cmd": {"22": "000D"}, "filter": year, "source": "same as 01 0D"}]}
+    (tmp_path / "obdb-ours").mkdir()
+    (tmp_path / "obdb-ours" / "Honda-Simcar.json").write_text(json.dumps(ours))
+    path = obdb.path_of("Honda-Simcar")
+
+    s = obdb.load(path, 2013)
+    by_id = {c.signals[0].id: c for c in s.commands}
+    assert set(by_id) == {"O_OSS", "T_VSS"}                     # boost left out, output shaft ours
+    assert by_id["O_OSS"].signals[0].decode(bytes.fromhex("4808")) == 2305.0
+    assert by_id["O_OSS"].signals[0].source == "made-up capture"
+    assert [c.signals[0].id for c in s.pick_commands(2013)] == ["T_VSS", "O_OSS"]   # both confirmed for 2013
+    assert [how.split(":")[0] for _w, how in s.ours] == \
+        ["corrected for 2013", "not on 2013", "confirmed for 2013"]
+    other = obdb.load(path, 2015)                                # another year: OBDb's own, all unconfirmed
+    assert {c.signals[0].id for c in other.commands} == {"T_OSS", "T_BOOST", "T_VSS"}
+    assert other.pick_commands(2015) == [] and other.ours == []
+    assert obdb.load(path).ours == []                            # no year known: nothing of ours applied
+
+
+def test_shipped_obdb_ours_files_are_readable_and_say_where_from():
+    import glob
+    import json
+    import os
+
+    from canopener.core import obdb
+    files = glob.glob(os.path.join(obdb.ours_dirs()[1], "*.json"))
+    assert files
+    for f in files:
+        doc = json.load(open(f))
+        assert doc.get("notice")
+        for c in doc.get("commands", []) + doc.get("confirmed", []):
+            assert c.get("source") and c.get("filter"), (f, c)  # evidence, and the years it's for
+            obdb._wire(c)                                        # a command we can send
+
+
+def test_car_memory_keeps_refusals_per_vin_and_the_next_connection_skips_them(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from canopener import uds
+    from canopener.core import car_memory, config, obd_stream, obdb
+    from canopener.uds.target import Target
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
+
+    def cmd(tx, did):
+        c = obdb.Command(Target(tx, tx + 8), bytes([0x22, 0x20, did]), [SimpleNamespace(hidden=False, id=f"S{did}")])
+        c.id = f"{tx:03X}.2220{did:02X}"
+        return c
+
+    def streamer(answers):
+        def ask(_client, c, _timeout):
+            a = answers.get(c.id)
+            if a is None:
+                raise uds.UdsError("no answer")
+            return a
+        monkeypatch.setattr(obdb, "ask", ask)
+        monkeypatch.setattr(obdb, "client_for", lambda *a: None)
+        st = obd_stream.ObdStreamer(SimpleNamespace(session=None, available=True))
+        st.extra = [cmd(0x7E0, 1), cmd(0x7E0, 2), cmd(0x7E4, 3)]
+        return st
+    vin = "1GCTEST0000000001"
+    st = streamer({"7E0.222001": b"\x62\x20\x01\x10", "7E0.222002": b"\x7f\x22\x31"})
+    for _ in range(obd_stream.SILENT_AFTER):
+        for c in list(st.extra):
+            st._ask(c)
+    assert car_memory.remember(vin, "Chevrolet-Simcar", 2013, st)
+    mem = car_memory.recall(vin, "Chevrolet-Simcar")
+    assert mem["refused"] == {"7E0.222002": "refused: request out of range"}
+    assert mem["silent_modules"] == ["7E4"] and mem["answered"] == ["7E0.222001"]
+    assert car_memory.recall(vin, "Other-Signalset") == {} and car_memory.recall("not a vin") == {}
+    assert "1 refused" in car_memory.summary(mem) and "7E4" in car_memory.summary(mem)
+
+    st2 = streamer({})                                            # the next connection
+    st2.recall(mem)
+    due = st2._due_extra()
+    assert [c.id for c in due] == ["7E0.222001"]                  # refused and silent ones not asked
+    assert any("remembered from" in why for _c, why in st2.not_asked())
+    st2.forget()
+    assert len(st2._due_extra()) == 3
+    assert car_memory.forget(vin) and car_memory.recall(vin) == {}

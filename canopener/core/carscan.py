@@ -677,7 +677,8 @@ class CarScan:
                 sigs = [s for c in self.obdb_commands for s in c.signals if not s.hidden]
                 sigs += self.obdb.synthetics_for(self.obdb_commands)
                 unsure = sum(1 for s in sigs if s.unconfirmed)
-                why += f"; {len(sigs) - unsure} values OBDb has confirmed" + (f" for {year}" if year else "") + \
+                why += f"; {len(sigs) - unsure} values confirmed" + (f" for {year}" if year else "") + \
+                    (" (by OBDb's tests or our own captures)" if self.obdb.ours else "") + \
                     f" ({os.path.basename(self.obdb.path)})"
                 if unsure:
                     why += f", and {unsure} it's still checking, marked ?"
@@ -694,6 +695,13 @@ class CarScan:
         r.extended, r.extended_why = name, why
         if name or names:
             self.step(NOTE, f"Extended live data: {name or 'none'}", f"{why}; {obdb.CREDIT}" if name else why)
+        if name and self.obdb.ours:
+            kinds = {}
+            for _what, how in self.obdb.ours:
+                k = how.split(" for ")[0].split(" on ")[0].split(":")[0]
+                kinds[k] = kinds.get(k, 0) + 1
+            self.step(NOTE, "Our own corrections to it: " + ", ".join(f"{n} {k}" for k, n in kinds.items()),
+                      "; ".join(f"{what}: {how}" for what, how in self.obdb.ours))
         return name
 
     def obdb_decoder(self):

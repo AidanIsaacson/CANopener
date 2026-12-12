@@ -195,6 +195,28 @@ passively by `obdb.Decoder` with the synthetics, feeding `ObdLiveData.use_obdb` 
 (`tests/test_cases/<year>/commands/*.yaml`) with this code and compares: all 7,491 values for the
 Toyota Sienna, Subaru Impreza and Chevrolet Silverado 2500 match (2026-12-09).
 
+**Our own corrections** (`apply_ours()`, run by `load(path, year)` once the year is known): a file
+of ours with the signalset's name, in OBDb's format, from `ours_dirs()` (the user's
+`~/.config/canopener/obdb-ours/` over the shipped `canopener/obdb_ours/`). Every command in it has a
+`filter` (the years it's for) and a `source` (our capture and what showed it). With signals it
+replaces OBDb's command for those years (matched by what goes on the wire: module, answer ID,
+request); with `"signals": []` OBDb's is left out for those years; `"confirmed"` entries mark OBDb
+commands our captures checked, so `is_debug()` is false for those years (`Command.confirmed_years`).
+`Signalset.ours` lists what changed, and the car scan reports it as a step. Our signals carry
+`source`. These are our findings (our captures, worded by us), not OBDb data, so they ship in this
+repo; being in OBDb's format, they can be offered upstream as they are.
+
+**Streaming them** (`core/obd_stream.py`): a signalset covers a model's whole run of years and
+engines, so most cars refuse much of it. A command refused as not supported (7F 11 / 12 / 31) is
+dropped; one unanswered three times running is asked once a minute; a module that answers nothing
+(another year's address) gets one probe a minute. OBDb commands get as long each round as the
+standard PIDs took, longest-waiting first; picked values come first, and with only picks on screen
+the rest are asked one a round. `not_asked()` says which and why (the handheld lists it under the
+scan's steps, the desktop beside the readings a second). **Per car** (`core/car_memory.py`): what a
+car refused, its silent modules and the commands it answered are kept by VIN
+(`~/.config/canopener/cars/`), recalled when it's scanned again (`ObdStreamer.recall`: refusals not
+asked, silent modules probed, known answers first) and forgotten on request. Handheld only so far.
+
 The ELM backend switches between 11- and 29-bit IDs by moving to the partner protocol (ATSP 6<->7,
 8<->9), and where a module answers on an ID other than request + 8 (GM's 0x241 -> 0x641, say) it
 sets the flow-control header (ATFCSH / ATFCSD / ATFCSM1) so multi-frame answers still arrive.
@@ -557,6 +579,11 @@ in order within each group. Other docs refer to these by name.
   captures (`"sure": true`); a maker's own codes and DIDs from public sources; OBDb's K-line
   commands and extended addressing (`eax`) through an ELM adapter; OBDb's generic signalset (the
   standard PIDs its tests also cover); KWP2000 snapshots; UDS on the K-line for non-CAN cars.
+  For OBDb: the desktop's Live Data to recall and keep each car's memory (`core/car_memory.py`,
+  handheld only today) and to show a value's `source`; a way to send our corrections upstream as
+  OBDb test cases (`tests/test_cases/<year>/commands/*.yaml`, drafted from a capture's answers);
+  fewer adapter setup commands (group a round's OBDb commands by module: on the 2013 Silverado the
+  header, flow-control and protocol switches outnumbered the requests).
 * **Bi-directional tests (cars).** *Planned.* Commanding a part to test it (cycle the cooling fan,
   pulse an injector, run the ABS pump, a DPF regeneration, a TPMS relearn). OBDb has none of this
   (its commands are reads only: services 01, 21, 22), so the definitions are ours. The design:

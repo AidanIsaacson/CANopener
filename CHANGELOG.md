@@ -5,6 +5,21 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Extended live data (OBDb) that keeps up** (checked on a 2013 Chevrolet Silverado HD diesel):
+  a signalset covers a model's whole run of years and engines, and that truck refused most of it,
+  so one pass took over a minute and the standard values slowed to one every 9 s. Now what a module
+  refuses isn't asked again, what never answers is asked once a minute, and a module that answers
+  nothing (another year's address) gets one try a minute. Picked values come first, OBDb ones too:
+  one picked value now refreshes about every 1.6 s instead of every 15 s or so. The handheld lists
+  what isn't asked, and why, under **Scan > More... > Every step the scan took**.
+- **Each car is remembered by its VIN** (handheld): what it refused isn't asked again the next time
+  it's connected, so its live data is quick from the start. **Scan > More... > Forget what this car
+  refused** starts over.
+- **Our own corrections to OBDb's files**, for the model years we checked on our own cars, in OBDb's
+  format so they can be offered upstream (`canopener/obdb_ours/`). First: the 2013 Silverado 2500
+  (transmission output shaft speed and its engine-speed reading corrected, actual boost and oil
+  temperature left out, eight values confirmed). The scan's steps list each one and its evidence.
+
 - **Diagnostics for a part that isn't found (System > Installed options):** Diagnose (soft key 1)
   runs read-only checks for the focused part (its config.txt lines, the kernel's messages, `/sys` and
   `/dev`, `ip link` / `lsusb` / `i2cdetect`), each with what to look for; Run all checks everything

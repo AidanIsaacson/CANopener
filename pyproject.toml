@@ -38,7 +38,7 @@ version = { attr = "canopener.__version__" }
 include = ["canopener*"]
 
 [tool.setuptools.package-data]
-canopener = ["profiles/*.json", "devices/*.json", "vehicles/*.json", "assets/*", "obd/data/*"]
+canopener = ["profiles/*.json", "devices/*.json", "vehicles/*.json", "obdb_ours/*.json", "assets/*", "obd/data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

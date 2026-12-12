@@ -1,0 +1,182 @@
+{
+ "notice": "CANopener's own additions and corrections for OBDb's Chevrolet-Silverado-2500 signalset (github.com/OBDb/Chevrolet-Silverado-2500), from our own captures, in OBDb's format so they can be offered upstream. Not OBDb's data: their files are used unchanged, this sits on top (core/obdb.py, 'our own additions and corrections').",
+ "commands": [
+  {
+   "hdr": "7E2",
+   "cmd": {
+    "22": "1941"
+   },
+   "freq": 1,
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: 16 bits / 8 equals engine speed (Mode 01 0C) within a few rpm, converter locked or slipping, so it is the engine side of the converter, not the turbine; OBDb's /4 read twice that",
+   "signals": [
+    {
+     "id": "CANOPENER_SILVERADO_TCM_ENGINE_SPEED",
+     "path": "Transmission",
+     "name": "Engine speed (transmission's reading)",
+     "description": "Turbine (input shaft) speed is this minus the torque converter slip.",
+     "fmt": {
+      "len": 16,
+      "max": 8191,
+      "div": 8,
+      "unit": "rpm"
+     }
+    }
+   ]
+  },
+  {
+   "hdr": "7E2",
+   "cmd": {
+    "22": "1942"
+   },
+   "freq": 0.25,
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: 16 bits / 8; (engine speed - converter slip) / this gives the Allison 1000 ratios (4th 0.997, 5th 0.712, 6th 0.614) and 2241 rpm at 92 km/h; OBDb's 8 bits / 4 read about 17 rpm",
+   "signals": [
+    {
+     "id": "CANOPENER_SILVERADO_TCM_OUTPUT_SPEED",
+     "path": "Transmission",
+     "name": "Output shaft speed",
+     "fmt": {
+      "len": 16,
+      "max": 8191,
+      "div": 8,
+      "unit": "rpm"
+     }
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "20E3"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: answers 0 to 1.8 kPa while manifold pressure (Mode 01 0B) read 177-213 kPa absolute under boost: not boost on this truck (use manifold pressure)",
+   "signals": []
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "005C"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: answers 00 (-40 C) every time, engine warm: no oil temperature on this truck",
+   "signals": []
+  }
+ ],
+ "confirmed": [
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "000D"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 0D (vehicle speed), 9 pairs"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0010"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 10 (MAF) read at the same moment"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "002F"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 2F (fuel level)"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0042"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 42 (module voltage) within 0.05 V"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "005E"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 5E (fuel rate) read at the same moment"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "328A"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: same as Mode 01 70 commanded boost (113 vs 112 kPa)"
+  },
+  {
+   "hdr": "7E2",
+   "cmd": {
+    "22": "199A"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: the gear counted by the driver through every shift; matches the shaft-speed ratios"
+  },
+  {
+   "hdr": "7E2",
+   "cmd": {
+    "22": "1991"
+   },
+   "filter": {
+    "years": [
+     2013
+    ]
+   },
+   "source": "our capture, 2013 Chevrolet Silverado HD 6.6 diesel with Allison 6-speed, drive of 2026-12-12: about 0 (within 5 rpm) with the converter locked; engine speed at a stop in gear"
+  }
+ ]
+}

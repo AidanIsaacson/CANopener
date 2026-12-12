@@ -198,6 +198,7 @@ class DeviceContext:
         self.speaker = None                 # (tone, volume 0-1) -> bool: the UI's own player (Pygame's mixer)
         self._jobs: queue.Queue = queue.Queue()
         self._last_sample = 0.0
+        self._car_remembered_t = 0.0                    # when what the car taught was last kept (core.car_memory)
         self.held = False                   # Hold: live values frozen on the screen (the bus and log go on)
         self.triggers = None                # timestamps the bus sets while recording (core.capture_triggers)
         self.battery_monitor = batt.BatteryMonitor()    # the pack, when the button ADC reads it
@@ -686,6 +687,7 @@ class DeviceContext:
         if self.capture.state == cap.RECORDING and self.connection is not None:
             self.stop_log()                 # the log can't keep a bus that's gone
         if self.obd_streamer is not None:
+            self.car_remember()
             self.obd_streamer.stop()
             self.obd_streamer = None
         if self.obd_client is not None:
@@ -1284,6 +1286,42 @@ class DeviceContext:
         self.obd_live.use_obdb(self.car.obdb_decoder() if cmds else None)
         if self.obd_streamer is not None:
             self.obd_streamer.extra = cmds
+            mem = self._car_memory()
+            if cmds and mem:
+                from ..core import car_memory, carscan
+                self.obd_streamer.recall(mem)
+                self.car_steps.append(carscan.Step(time.time(), carscan.NOTE,
+                                                   "Extended live data: " + car_memory.summary(mem),
+                                                   "not asked again; Scan > More > Forget ... to ask them all"))
+
+    def _car_memory(self) -> dict:
+        r = self.car_report
+        if r is None or not r.vin or not r.extended:
+            return {}
+        from ..core import car_memory
+        return car_memory.recall(r.vin, r.extended)
+
+    def car_remember(self) -> bool:
+        """Keep what the car taught about its extended live data (``core.car_memory``), by VIN."""
+        r, st = self.car_report, self.obd_streamer
+        if r is None or not r.vin or not r.extended or st is None or not st.extra:
+            return False
+        from ..core import car_memory
+        year = r.vin_info.year if r.vin_info is not None else None
+        try:
+            return car_memory.remember(r.vin, r.extended, year, st)
+        except OSError:
+            return False
+
+    def car_forget(self):
+        """Forget what this car refused: every extended value is asked again."""
+        from ..core import car_memory
+        r = self.car_report
+        gone = car_memory.forget(r.vin) if r is not None and r.vin else False
+        if self.obd_streamer is not None:
+            self.obd_streamer.forget()
+        self.toast("Forgot what this car refused: asking for every value again" if gone or self.obd_streamer
+                   else "Nothing remembered for this car")
 
     def car_stop(self):
         if self.car is not None:
@@ -1752,6 +1790,9 @@ class DeviceContext:
                     self.obd_live.sample(s)
                     if self.obd_streamer is not None and self.obd_streamer.running:
                         self._obd_plan()
+                        if now - self._car_remembered_t >= 60.0:
+                            self._car_remembered_t = now
+                            self.car_remember()
                 else:
                     self.j1939_live.sample(s)
             self.meter_live.sample(self.hub)

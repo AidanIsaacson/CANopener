@@ -180,6 +180,7 @@ class SignalDef:
     metric: str = ""                    # 'suggestedMetric'
     hidden: bool = False
     unconfirmed: bool = False           # its command is still being checked for this car's year (set when picked)
+    source: str = ""                    # ours (``obdb_ours``): the evidence behind it; '' = OBDb's
 
     def _raw(self, data: bytes) -> int | None:
         if self.bits <= 0 or (self.bix + self.bits + 7) // 8 > len(data):
@@ -299,6 +300,7 @@ class Command:
     session_in: int | None = None       # 'din'
     session_out: int | None = None      # 'dout'
     id: str = ""                        # OBDb's command ID: hdr.rax.service+identifier ('701.709.220103')
+    confirmed_years: Filter | None = None   # years our own captures confirmed it for (``obdb_ours``)
 
     @property
     def echo(self) -> bytes:
@@ -309,6 +311,8 @@ class Command:
         return self.years is None or year is None or self.years.matches(year)
 
     def is_debug(self, year: int | None) -> bool:
+        if self.confirmed_years is not None and year is not None and self.confirmed_years.matches(year):
+            return False
         return self.debug or (self.debug_years is not None and year is not None and self.debug_years.matches(year))
 
     def values(self, answer: bytes) -> list[tuple[SignalDef, object]]:
@@ -329,6 +333,7 @@ class Signalset:
     diagnostic_level: int | None = None              # 'diagnosticLevel', as given (not used yet)
     skipped: list = field(default_factory=list)      # (what, why): commands not taken in
     notice: str = ""
+    ours: list = field(default_factory=list)         # (what, why): what our own file changed (``obdb_ours``)
 
     def for_year(self, year: int | None, debug: bool = False) -> list[Command]:
         return [c for c in self.commands if c.fits(year) and (debug or not c.is_debug(year))]
@@ -502,7 +507,100 @@ def load(path: str, year: int | None = None) -> Signalset:
         path = year_file(path, year)
     with open(path, encoding="utf-8") as f:
         doc = json.load(f)
-    return parse(doc, name, path)
+    s = parse(doc, name, path)
+    if year is not None:
+        apply_ours(s, year)
+    return s
+
+
+# --- our own additions and corrections -----------------------------------------------------------
+#
+# OBDb's files stay as OBDb publishes them. What our own captures show about a model goes in a file of
+# ours with the same name, in OBDb's format (so it can be offered upstream), in ``ours_dirs()``. Each
+# command in it is for the years its ``filter`` names, and carries its ``source`` (the capture and
+# what showed it):
+#   * signals given: it replaces OBDb's command with the same ID for those years (or adds one);
+#   * ``"signals": []``: the command isn't on those years (it answers, but not with that value):
+#     OBDb's is left out;
+# and ``"confirmed"`` lists OBDb commands our captures checked, by ID and years: those count as
+# confirmed for those years, without the '?'.
+
+def ours_dirs() -> list[str]:
+    """Where our own files are: the user's (``~/.config/canopener/obdb-ours``) first, then the ones
+    that ship with CANopener (``canopener/obdb_ours``)."""
+    from . import config
+    return [os.path.join(config.config_dir(), "obdb-ours"),
+            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "obdb_ours")]
+
+
+def _ours_docs(name: str) -> list[tuple[str, dict]]:
+    out = []
+    for d in reversed(ours_dirs()):                     # shipped first, so the user's own win
+        p = os.path.join(d, name + ".json")
+        try:
+            with open(p, encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict):
+            out.append((p, doc))
+    return out
+
+
+def _wire(c) -> tuple:
+    """What goes on the wire for a command (ours as a dict, or a parsed ``Command``): module, answer
+    ID and request. OBDb's IDs name the answer ID only sometimes, so they're not compared."""
+    if isinstance(c, dict):
+        dummy = {k: v for k, v in c.items() if k not in ("filter", "signals")}
+        dummy["signals"] = [{"id": "_", "fmt": {"len": 8}}]
+        parsed = parse({"commands": [dummy]}).commands
+        if not parsed:
+            raise ValueError("not a command we can read")
+        c = parsed[0]
+    t = c.target
+    return (t.request_id, t.response_id, t.extended, t.address, bytes(c.request))
+
+
+def apply_ours(s: Signalset, year: int) -> Signalset:
+    """Put our own file's commands for ``year`` over OBDb's (see above); ``s.ours`` says what changed."""
+    for path, doc in _ours_docs(s.name):
+        where = os.path.basename(path)
+        for c in doc.get("commands") or []:
+            try:
+                key, years = _wire(c), Filter.from_json(c.get("filter"))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                s.ours.append((str(c.get("hdr", "?")) if isinstance(c, dict) else "?", f"not readable ({where})"))
+                continue
+            if years is not None and not years.matches(year):
+                continue
+            what = f"{c['hdr']} {''.join(dict(c['cmd']).popitem())}"
+            why = str(c.get("source") or where)
+            kept = [x for x in s.commands if _wire(x) != key]
+            replaced, s.commands = len(s.commands) - len(kept), kept
+            if not c.get("signals"):
+                s.ours.append((what, f"not on {year}: {why}"))
+                continue
+            mine = parse({"commands": [{k: v for k, v in c.items() if k != "filter"}]}, s.name, path)
+            for m in mine.commands:
+                m.debug, m.debug_years, m.years = bool(c.get("dbg")), None, years
+                for sig in m.signals:
+                    sig.source = why
+            s.commands += mine.commands
+            s.ours.append((what, ("corrected" if replaced else "added") + f" for {year}: {why}"))
+        for k in doc.get("confirmed") or []:
+            try:
+                key, years = _wire(k), Filter.from_json(k.get("filter"))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+            if years is not None and not years.matches(year):
+                continue
+            hit = [x for x in s.commands if _wire(x) == key and not x.signals[0].source]
+            for x in hit:
+                x.confirmed_years = years or Filter(years=(year,))
+            if hit:
+                s.ours.append((f"{k['hdr']} {''.join(dict(k['cmd']).popitem())}",
+                               f"confirmed for {year}: {k.get('source') or where}"))
+    return s
 
 
 def installed(folder: str | None = None) -> list[str]:

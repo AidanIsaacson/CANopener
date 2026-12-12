@@ -272,6 +272,20 @@ steps say how many. For many models that's most of them, so tick **Include uncon
 to show them anyway, each name ending in **?** (CLI: `--obdb-unconfirmed`). On the handheld:
 **Car > Scan > More... > Extended live data...** and **OBDb values still being checked...**.
 
+**What we found on our own cars** goes on top of OBDb's file, for the model years we checked: a value
+read wrongly for that year is corrected, one that isn't there for that year is left out, and OBDb's
+values that matched a standard reading count as confirmed (no **?**). The scan's steps list each one
+and the capture it came from (handheld: **Scan > More... > Every step the scan took**). For a
+2013 Chevrolet Silverado 2500 / 3500 diesel, for example: the transmission's output shaft speed
+and its engine-speed reading are corrected, two values it doesn't have are left out, and eight are
+confirmed. Your own go in `~/.config/canopener/obdb-ours/` (same name as the signalset).
+
+**Each car is remembered by its VIN:** the values it refused, and modules that never answered, aren't
+asked again the next time it's connected (the scan's steps say so, with the date), so its live data
+is quick from the start. **Car > Scan > More... > Forget what this car refused** asks for everything
+again (handheld). While streaming, the values on screen or ticked come first; with **Picked** or
+**Grid** the others are asked one at a time in the background.
+
 ## Machine profiles
 
 A profile names a specific machine's modules and adds its own parameters. The **Profile** box (top
@@ -742,6 +756,8 @@ canopener-cli --help                                # everything else
 | `~/canopener/reports/` | Saved reports (plus the raw log alongside) |
 | `~/canopener/car/` | Saved vehicle scans, as text |
 | `~/.config/canopener/obdb/*.json` | OBDb signalsets you installed, for extended live data |
+| `~/.config/canopener/obdb-ours/*.json` | Your own corrections to a signalset, in OBDb's format (same name) |
+| `~/.config/canopener/cars/<VIN>.json` | What each car refused or answered (extended live data), so it isn't asked again |
 | `~/.config/canopener/vehicles/*.json` | Your own additions to the vehicle library (module addresses, maker codes) |
 | `~/.config/canopener/settings.json` | Settings both screens share (connection, units, profile, sound); the desktop app keeps the rest in `~/.config/CANopener/` |
 | `~/.config/canopener/profiles/*.json` | Your machine profiles and labels |
