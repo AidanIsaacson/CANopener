@@ -402,6 +402,8 @@ def test_obd_tab_reads_simulator(app, tmp_path, monkeypatch):
     pump(app, 0.4)
     assert [o.live.table.isRowHidden(i) for i in range(len(o.live.order))].count(False) == len(o.live.plotted)
     assert o._poll == list(dict.fromkeys((o.model.rows[k].sa, o.model.rows[k].sig.pid) for k in o.live.plotted))
+    assert o._poll_background and not set(o._poll) & set(o._poll_background)   # the rest still comes, slowly
+    assert o._streamer.background == o._poll_background and o._streamer.extra_only_first
     o.live.only_checked.setChecked(False)
     o.toggle_stream()
     assert not o._streaming

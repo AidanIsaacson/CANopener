@@ -282,9 +282,10 @@ confirmed. Your own go in `~/.config/canopener/obdb-ours/` (same name as the sig
 
 **Each car is remembered by its VIN:** the values it refused, and modules that never answered, aren't
 asked again the next time it's connected (the scan's steps say so, with the date), so its live data
-is quick from the start. **Car > Scan > More... > Forget what this car refused** asks for everything
-again (handheld). While streaming, the values on screen or ticked come first; with **Picked** or
-**Grid** the others are asked one at a time in the background.
+is quick from the start. **Forget what this car refused** asks for everything again (desktop:
+**Vehicle Scan**; handheld: **Car > Scan > More...**). While streaming, the ticked values come first
+(the maker's own too); with **Hide unticked** (handheld: **Picked** or **Grid**) the others are asked
+one at a time in the background.
 
 ## Machine profiles
 

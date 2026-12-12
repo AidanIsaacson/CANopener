@@ -24,7 +24,7 @@ from .. import obd
 from ..core import units
 from ..core.live import ObdLiveData
 from ..core.obd import CLEAR_WARNING, ObdClient
-from ..core.obd_stream import LOG_CODES_EVERY, ObdStreamer
+from ..core.obd_stream import LOG_CODES_EVERY, ObdStreamer, plan
 from . import themes
 from .car_page import CarPage, code_help_html
 from .qt import Qt, QtCore, QtWidgets, Signal
@@ -67,6 +67,10 @@ class ObdTab(QtWidgets.QWidget):
         self._poll: list[tuple[int, int]] = []
         self._rate = 0.0
         self._streamer: ObdStreamer | None = None
+        self._poll_background: list = []           # with only ticked values polled: the rest, one at a time
+        self._obdb_picked: set = set()              # ticked OBDb values (signal ids): asked first
+        self._only_picks = False
+        self._remembered_t = 0.0                    # when the car's memory was last kept
         self._freeze_by_ecu: dict = {}
         self._codes: list[tuple[int, str, str]] = []     # (ecu, kind, code) per table row
         lay = QtWidgets.QVBoxLayout(self)
@@ -350,9 +354,14 @@ class ObdTab(QtWidgets.QWidget):
         if self._streaming:
             self._poll = self._poll_list()          # picked up by the polling thread
             if self._streamer is not None:
-                self._streamer.todo = self._poll
-                self._streamer.codes_every = LOG_CODES_EVERY if self._recording else 0.0
-                self._rate = self._streamer.rate
+                st = self._streamer
+                st.todo, st.background = self._poll, self._poll_background
+                st.extra_first, st.extra_only_first = self._obdb_picked, self._only_picks
+                st.codes_every = LOG_CODES_EVERY if self._recording else 0.0
+                self._rate = st.rate
+                if time.time() - self._remembered_t >= 60.0:
+                    self._remembered_t = time.time()
+                    self.remember_car()
             skipped = len(self._streamer.not_asked()) if self._streamer is not None else 0
             self.rate.setText(f"{self._rate:.0f} readings/s" + (f" · {skipped} extended not asked every round"
                                                                  if skipped else ""))
@@ -593,14 +602,44 @@ class ObdTab(QtWidgets.QWidget):
     # live streaming (the answers are decoded passively by the Live Data model)
     # ------------------------------------------------------------------
     def _poll_list(self) -> list[tuple[int, int]]:
-        """What to poll: the ticked values when 'Hide unticked' is on (or the Log tool is
-        recording with something ticked), else every value listed."""
-        polled = self.model.polled()
-        picked = [(self.model.rows[k].sa, self.model.rows[k].sig.pid) for k in self.model.selected
-                  if k in self.model.rows and self.model.rows[k].sig.pid is not None]
-        if picked and (self.live.only_checked.isChecked() or self._auto_stream):
-            return list(dict.fromkeys(picked))
-        return polled
+        """What to poll every round: the ticked values first (OBDb ones too), and with 'Hide
+        unticked' on (or the Log tool recording with something ticked) only those, the rest one at
+        a time in the background (``_poll_background``), as on the handheld."""
+        m = self.model
+        polled = m.polled()
+        picked = [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
+                  if k in m.rows and m.rows[k].sig.pid is not None]
+        self._obdb_picked = {m.rows[k].sig.sdef.id for k in m.selected
+                             if k in m.rows and getattr(m.rows[k].sig, "sdef", None) is not None}
+        only = self.live.only_checked.isChecked() or self._auto_stream
+        self._only_picks = only and bool(picked or self._obdb_picked)
+        if only and self._obdb_picked and not picked:
+            todo, self._poll_background = [], list(dict.fromkeys(polled))
+        else:
+            todo, self._poll_background = plan(polled, picked, only)
+        return todo
+
+    # --- what each car taught about its extended live data (core.car_memory), by VIN ---
+    def recall_car(self):
+        """Start the stream from what this car refused last time; says so on Vehicle Scan."""
+        from ..core import car_memory
+        r, st = self.car.report, self._streamer
+        if r is None or not r.vin or not r.extended or st is None or not st.extra:
+            return
+        mem = car_memory.recall(r.vin, r.extended)
+        if mem:
+            st.recall(mem)
+            self.car.note_memory(car_memory.summary(mem))
+
+    def remember_car(self) -> bool:
+        from ..core import car_memory
+        r, st = self.car.report, self._streamer
+        if r is None or not r.vin or not r.extended or st is None or not st.extra:
+            return False
+        try:
+            return car_memory.remember(r.vin, r.extended, r.vin_info.year if r.vin_info else None, st)
+        except OSError:
+            return False
 
     def toggle_stream(self):
         if self._streaming or self._stream_pending:
@@ -623,6 +662,8 @@ class ObdTab(QtWidgets.QWidget):
         self.stream_btn.setText("■ Stop")
         self._streamer = ObdStreamer(self.client, POLL_GAP)
         self._streamer.extra = list(self.car.obdb_commands)
+        self._streamer.background = self._poll_background
+        self.recall_car()
         self._streamer.start(self._poll)
         self._update_enabled()
 
@@ -642,6 +683,7 @@ class ObdTab(QtWidgets.QWidget):
             return
         self._streaming = False
         if self._streamer is not None:
+            self.remember_car()
             self._streamer.stop()
             self._streamer = None
         self.stream_btn.setText("▶ Stream")

@@ -49,7 +49,7 @@ def command(grant: dict) -> list[str]:
     """The ssh command for a server's answer ({host, port, user, listen_port})."""
     known = os.path.join(config.config_dir(), "tunnel_known_hosts")
     return ["ssh", "-N", "-T", "-i", key_path(), "-p", str(int(grant["port"])),
-            "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
+            "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
             "-o", "ServerAliveCountMax=3", "-o", "StrictHostKeyChecking=accept-new",
             "-o", f"UserKnownHostsFile={known}", "-o", "IdentitiesOnly=yes",
             "-R", f"127.0.0.1:{int(grant['listen_port'])}:127.0.0.1:{LOCAL_PORT}",

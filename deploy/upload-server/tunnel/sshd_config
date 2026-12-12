@@ -16,7 +16,7 @@ X11Forwarding no
 AllowAgentForwarding no
 PermitTunnel no
 ForceCommand /sbin/nologin
-ClientAliveInterval 30
-ClientAliveCountMax 4
+ClientAliveInterval 15
+ClientAliveCountMax 3
 MaxAuthTries 3
 LoginGraceTime 20

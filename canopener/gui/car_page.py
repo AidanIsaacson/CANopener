@@ -115,11 +115,18 @@ class CarPage(QtWidgets.QWidget):
                                     "model, then signalsets/v3/default.json)")
         self.install_btn.clicked.connect(self.install_obdb)
         xrow.addWidget(self.install_btn)
+        self.forget_btn = QtWidgets.QPushButton("Forget what this car refused")
+        self.forget_btn.setToolTip("Extended values this car refused, or modules that never answered, aren't asked "
+                                   "again (remembered by VIN). This asks for all of them again.")
+        self.forget_btn.clicked.connect(self.forget_car)
         self.extended_note = QtWidgets.QLabel("")
         self.extended_note.setWordWrap(True)
         xrow.addStretch(1)
         lay.addLayout(xrow)
-        lay.addWidget(self.extended_note)       # its own line, so the row stays narrow
+        nrow = QtWidgets.QHBoxLayout()          # its own line, so the row above stays narrow
+        nrow.addWidget(self.extended_note, 1)
+        nrow.addWidget(self.forget_btn)
+        lay.addLayout(nrow)
         self._fill_extended()
         self.summary = QtWidgets.QLabel("Press Scan vehicle: it finds the modules and reads their codes. "
                                         "Nothing is changed.")
@@ -238,11 +245,27 @@ class CarPage(QtWidgets.QWidget):
         st = self.tab._streamer
         if st is not None:
             st.extra = cmds
+            self.tab.recall_car()
         r = self.report
         if r is not None:
             self.extended_note.setText(f"{r.extended or 'none'}: {r.extended_why}"
                                        + (f". From {obdb.CREDIT}. Live Data shows them; Stream asks for them."
                                           if r.extended else ""))
+
+    def note_memory(self, text: str):
+        """What was remembered about this car, as a step (and in the note under the picker)."""
+        if text:
+            self.steps.addItem(f"   Extended live data: {text}; not asked again (Forget what this car refused: ask "
+                               "them all)")
+
+    def forget_car(self, _checked=False):
+        from ..core import car_memory
+        r = self.report
+        gone = car_memory.forget(r.vin) if r is not None and r.vin else False
+        if self.tab._streamer is not None:
+            self.tab._streamer.forget()
+        self.extended_note.setText("Forgot what this car refused: every value is asked again."
+                                   if gone or self.tab._streamer is not None else "Nothing remembered for this car.")
 
     # --- state ---
     @property

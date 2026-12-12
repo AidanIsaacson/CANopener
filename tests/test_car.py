@@ -509,7 +509,8 @@ def test_obdb_ours_corrects_drops_and_confirms_for_its_years(tmp_path, monkeypat
     year = {"years": [2013]}
     ours = {"commands": [
         {"hdr": "7E2", "cmd": {"22": "1942"}, "filter": year, "source": "made-up capture",
-         "signals": [{"id": "O_OSS", "name": "Output shaft", "fmt": {"len": 16, "div": 8, "max": 8191, "unit": "rpm"}}]},
+         "signals": [{"id": "O_OSS", "name": "Output shaft",
+                      "fmt": {"len": 16, "div": 8, "max": 8191, "unit": "rpm"}}]},
         {"hdr": "7E0", "cmd": {"22": "20E3"}, "filter": year, "source": "stays 0 under boost", "signals": []}],
         "confirmed": [{"hdr": "7E0", "cmd": {"22": "000D"}, "filter": year, "source": "same as 01 0D"}]}
     (tmp_path / "obdb-ours").mkdir()
@@ -590,3 +591,23 @@ def test_car_memory_keeps_refusals_per_vin_and_the_next_connection_skips_them(tm
     st2.forget()
     assert len(st2._due_extra()) == 3
     assert car_memory.forget(vin) and car_memory.recall(vin) == {}
+
+
+def test_obdb_stream_groups_a_round_by_module():
+    """Each switch between modules costs an ELM adapter several setup commands: a round's OBDb
+    commands go module by module, the one waiting longest first."""
+    from types import SimpleNamespace
+
+    from canopener.core import obd_stream, obdb
+    from canopener.uds.target import Target
+
+    def cmd(tx, did):
+        c = obdb.Command(Target(tx, tx + 8), bytes([0x22, 0x20, did]), [SimpleNamespace(hidden=False, id=f"S{did}")])
+        c.id = f"{tx:03X}.2220{did:02X}"
+        return c
+    st = obd_stream.ObdStreamer(SimpleNamespace(session=None, available=True))
+    st.extra = [cmd(0x7E0, 1), cmd(0x7E2, 2), cmd(0x7E0, 3), cmd(0x7E2, 4), cmd(0x7E0, 5)]
+    st._last = {id(st.extra[1]): 1.0}                  # 7E2's 2 has waited since t=1, the rest since 0
+    due = st._due_extra(now=100.0)
+    assert [c.id[:3] for c in due] == ["7E0"] * 3 + ["7E2"] * 2
+    assert [c.id for c in due][3:] == ["7E2.222004", "7E2.222002"]      # within a module: longest-waiting first

@@ -215,7 +215,10 @@ the rest are asked one a round. `not_asked()` says which and why (the handheld l
 scan's steps, the desktop beside the readings a second). **Per car** (`core/car_memory.py`): what a
 car refused, its silent modules and the commands it answered are kept by VIN
 (`~/.config/canopener/cars/`), recalled when it's scanned again (`ObdStreamer.recall`: refusals not
-asked, silent modules probed, known answers first) and forgotten on request. Handheld only so far.
+asked, silent modules probed, known answers first) and forgotten on request (handheld: **Scan >
+More...**; desktop: **Vehicle Scan**). A round's OBDb commands go module by module
+(`_by_module`): each switch costs an ELM adapter a header, flow-control and sometimes protocol
+change, which on the 2013 Silverado outnumbered the requests.
 
 The ELM backend switches between 11- and 29-bit IDs by moving to the partner protocol (ATSP 6<->7,
 8<->9), and where a module answers on an ID other than request + 8 (GM's 0x241 -> 0x641, say) it
@@ -579,11 +582,9 @@ in order within each group. Other docs refer to these by name.
   captures (`"sure": true`); a maker's own codes and DIDs from public sources; OBDb's K-line
   commands and extended addressing (`eax`) through an ELM adapter; OBDb's generic signalset (the
   standard PIDs its tests also cover); KWP2000 snapshots; UDS on the K-line for non-CAN cars.
-  For OBDb: the desktop's Live Data to recall and keep each car's memory (`core/car_memory.py`,
-  handheld only today) and to show a value's `source`; a way to send our corrections upstream as
-  OBDb test cases (`tests/test_cases/<year>/commands/*.yaml`, drafted from a capture's answers);
-  fewer adapter setup commands (group a round's OBDb commands by module: on the 2013 Silverado the
-  header, flow-control and protocol switches outnumbered the requests).
+  For OBDb: show a value's `source` (our evidence) beside it in Live Data; a way to send our
+  corrections upstream as OBDb test cases (`tests/test_cases/<year>/commands/*.yaml`, drafted from
+  a capture's answers); measure the module grouping's saving on a real car.
 * **Bi-directional tests (cars).** *Planned.* Commanding a part to test it (cycle the cooling fan,
   pulse an injector, run the ABS pump, a DPF regeneration, a TPMS relearn). OBDb has none of this
   (its commands are reads only: services 01, 21, 22), so the definitions are ours. The design:

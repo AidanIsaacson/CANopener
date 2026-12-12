@@ -170,8 +170,10 @@ class ObdStreamer:
         return self._module_misses.get(mod, 0) >= SILENT_AFTER
 
     def _due_extra(self, now: float | None = None) -> list:
-        """The OBDb commands to ask now, longest-waiting first: not the refused ones, the silent
-        ones only every ``SILENT_EVERY``, and of a silent module's only one, that often."""
+        """The OBDb commands to ask now: not the refused ones, the silent ones only every
+        ``SILENT_EVERY``, and of a silent module's only one, that often. Grouped by module (each
+        switch costs an adapter several setup commands), the module waiting longest first, and
+        longest-waiting first within each."""
         now = time.time() if now is None else now
         out, probes = [], set()
         for c in sorted(obdb_due(list(self.extra), self._last, now),
@@ -186,7 +188,14 @@ class ObdStreamer:
             elif self._misses.get(key, 0) >= SILENT_AFTER and now - self._last.get(key, 0.0) < SILENT_EVERY:
                 continue
             out.append(c)
-        return out
+        return self._by_module(out)
+
+    def _by_module(self, cmds: list) -> list:
+        """``cmds`` with each module's together, in the order the modules first appear (stable)."""
+        order: dict = {}
+        for c in cmds:
+            order.setdefault(self._module(c), len(order))
+        return sorted(cmds, key=lambda c: order[self._module(c)])
 
     def not_asked(self) -> list[tuple[object, str]]:
         """(OBDb command, why) for each one on ``extra`` that isn't asked every round: refused by
@@ -254,7 +263,7 @@ class ObdStreamer:
                 todo, extra = list(self.todo), self._due_extra()
                 first = [c for c in extra if self._picked(c)] if self.extra_first else []
                 if first:
-                    extra = first + [c for c in extra if not self._picked(c)]
+                    extra = self._by_module(first) + [c for c in extra if not self._picked(c)]
                 if not todo and not extra:
                     time.sleep(0.05 if self.extra else 0.2)
                 self._read_codes()

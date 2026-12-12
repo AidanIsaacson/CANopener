@@ -12,9 +12,14 @@ on an older one, `git checkout v0.3.2` in its checkout.
   nothing (another year's address) gets one try a minute. Picked values come first, OBDb ones too:
   one picked value now refreshes about every 1.6 s instead of every 15 s or so. The handheld lists
   what isn't asked, and why, under **Scan > More... > Every step the scan took**.
-- **Each car is remembered by its VIN** (handheld): what it refused isn't asked again the next time
-  it's connected, so its live data is quick from the start. **Scan > More... > Forget what this car
-  refused** starts over.
+- **Each car is remembered by its VIN**: what it refused isn't asked again the next time it's
+  connected, so its live data is quick from the start. **Forget what this car refused** starts over
+  (desktop: **Vehicle Scan**; handheld: **Scan > More...**).
+- **Desktop Live Data, like the handheld's:** ticked values come first, the maker's own (OBDb) too,
+  and with **Hide unticked** the others still come, one at a time, instead of not at all. The
+  extended values are asked module by module, so a Bluetooth adapter spends less time switching.
+- **The SSH tunnel for remote help notices a dropped connection sooner** (about 45 s instead of 90
+  on the unit, 2 minutes on the server), so it can be opened again quickly after a change of network.
 - **Our own corrections to OBDb's files**, for the model years we checked on our own cars, in OBDb's
   format so they can be offered upstream (`canopener/obdb_ours/`). First: the 2013 Silverado 2500
   (transmission output shaft speed and its engine-speed reading corrected, actual boost and oil
