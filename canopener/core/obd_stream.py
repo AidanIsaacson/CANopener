@@ -19,7 +19,9 @@ module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, and on
 unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds. A module
 that answers nothing at all (the signalset's address for other years, say) gets one of its
 commands asked every ``SILENT_EVERY`` as a probe, and all of them again once it answers.
-``not_asked()`` says which and why.
+``not_asked()`` says which and why. ``extra_first`` (OBDb signal ids: the picked values) are
+asked every round, before the rest; with ``extra_only_first`` (only the picks on screen) the rest
+get one ask a round, in the background, like ``background`` does for the PIDs.
 """
 
 import threading
@@ -60,6 +62,8 @@ class ObdStreamer:
         self.codes_every = 0.0
         self._codes_t = 0.0             # when the codes were last read (0: not yet)
         self.extra: list = []           # core.obdb.Command: an installed signalset's values, asked too
+        self.extra_first: set = set()   # OBDb signal ids picked by the user: their commands every round, first
+        self.extra_only_first = False   # only the picks are on screen: the other OBDb commands in the background
         self._clients: dict = {}
         self._last: dict = {}           # id(OBDb command) -> when it was last asked (each has its own interval)
         self._refused: dict = {}        # id(OBDb command) -> (command, why): refused for good, not asked again
@@ -174,11 +178,14 @@ class ObdStreamer:
         time.sleep(self.gap)
         return int(got)
 
-    def _read_background(self) -> int:
-        """The next background value, when its turn has come."""
+    def _picked(self, cmd) -> bool:
+        return any(getattr(s, "id", None) in self.extra_first for s in cmd.signals)
+
+    def _read_background(self, now_please: bool = False) -> int:
+        """The next background value, when its turn has come (``now_please``: now)."""
         bg = list(self.background)
         self._bg_wait += 1
-        if not bg or self._bg_wait < BACKGROUND_EVERY:
+        if not bg or (self._bg_wait < BACKGROUND_EVERY and not now_please):
             return 0
         self._bg_wait = 0
         self._bg_i = (self._bg_i + 1) % len(bg)
@@ -198,6 +205,9 @@ class ObdStreamer:
         try:
             while self._running:
                 todo, extra = list(self.todo), self._due_extra()
+                first = [c for c in extra if self._picked(c)] if self.extra_first else []
+                if first:
+                    extra = first + [c for c in extra if not self._picked(c)]
                 if not todo and not extra:
                     time.sleep(0.05 if self.extra else 0.2)
                 self._read_codes()
@@ -206,10 +216,17 @@ class ObdStreamer:
                     if not self._running:
                         break
                     n += self._read(item) + self._read_background()
+                if not todo and self.background and self._running:
+                    n += self._read_background(now_please=True)     # picks only: the rest still moves
                 share_end = time.time() + max(EXTRA_MIN, (time.time() - todo_t0) * EXTRA_SHARE) if todo else None
+                rest_left = 1 if self.extra_only_first and (first or todo) else len(extra)
                 for cmd in extra:
-                    if not self._running or (share_end is not None and time.time() > share_end):
+                    if not self._running:
                         break
+                    if cmd not in first:
+                        if rest_left <= 0 or (share_end is not None and time.time() > share_end):
+                            break
+                        rest_left -= 1
                     n += self._ask(cmd)
                     time.sleep(self.gap)
                 if time.time() - t0 >= 1.0:

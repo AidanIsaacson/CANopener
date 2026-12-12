@@ -1442,7 +1442,14 @@ class DeviceContext:
         first = [x for pid in self.focus_pids for x in offered if x[1] == pid]
         first += [(m.rows[k].sa, m.rows[k].sig.pid) for k in m.selected
                   if k in m.rows and m.rows[k].sig.pid is not None]
-        self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, self.live_picks_first)
+        picked_obdb = {m.rows[k].sig.sdef.id for k in m.selected
+                       if k in m.rows and getattr(m.rows[k].sig, "sdef", None) is not None}
+        if self.live_picks_first and picked_obdb and not first:     # only OBDb values picked
+            self.obd_streamer.todo, self.obd_streamer.background = [], list(dict.fromkeys(offered))
+        else:
+            self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, self.live_picks_first)
+        self.obd_streamer.extra_first = picked_obdb
+        self.obd_streamer.extra_only_first = self.live_picks_first and bool(first or picked_obdb)
         self.obd_streamer.codes_every = LOG_CODES_EVERY if self.recording else 0.0
 
     # ------------------------------------------------------------------
