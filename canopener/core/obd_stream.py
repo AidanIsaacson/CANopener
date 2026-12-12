@@ -16,7 +16,9 @@ each asked at its own interval (its ``freq``), the longest-waiting first, and fo
 as long as that round of ``todo`` took (``EXTRA_SHARE`` of it, at least ``EXTRA_MIN`` s) so both keep a pace. A signalset
 covers a model's whole run of years and engines, so a given car refuses many of its values: one a
 module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, and one that goes
-unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds.
+unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds. A module
+that answers nothing at all (the signalset's address for other years, say) gets one of its
+commands asked every ``SILENT_EVERY`` as a probe, and all of them again once it answers.
 ``not_asked()`` says which and why.
 """
 
@@ -62,6 +64,8 @@ class ObdStreamer:
         self._last: dict = {}           # id(OBDb command) -> when it was last asked (each has its own interval)
         self._refused: dict = {}        # id(OBDb command) -> (command, why): refused for good, not asked again
         self._misses: dict = {}         # id(OBDb command) -> unanswered asks in a row
+        self._module_misses: dict = {}  # module (request ID, 29-bit, address) -> unanswered asks in a row
+        self._module_last: dict = {}    # module -> when any of its commands was last asked
         self.rate = 0.0                 # answers per second
         self._running = False
         self._thread: threading.Thread | None = None
@@ -91,14 +95,16 @@ class ObdStreamer:
         that means 'not on this car' takes the command off the list (``not_asked``)."""
         from .. import uds
         from . import obdb
-        key = id(cmd)
-        self._last[key] = time.time()
+        key, mod = id(cmd), self._module(cmd)
+        self._last[key] = self._module_last[mod] = time.time()
         try:
             answer = obdb.ask(obdb.client_for(self.client.session, cmd, self._clients, 0.3), cmd, 0.3)
         except Exception:               # noqa: BLE001 - unanswered or unreachable: asked less often
             self._misses[key] = self._misses.get(key, 0) + 1
+            self._module_misses[mod] = self._module_misses.get(mod, 0) + 1
             return False
         self._misses.pop(key, None)
+        self._module_misses.pop(mod, None)
         if answer[:1] == b"\x7f":
             nrc = answer[2] if len(answer) > 2 else None
             if nrc in REFUSED_FOR_GOOD:
@@ -106,19 +112,31 @@ class ObdStreamer:
             return False
         return bool(answer)
 
+    @staticmethod
+    def _module(cmd) -> tuple:
+        t = cmd.target
+        return (t.request_id, t.extended, t.address)
+
+    def _module_silent(self, mod) -> bool:
+        return self._module_misses.get(mod, 0) >= SILENT_AFTER
+
     def _due_extra(self, now: float | None = None) -> list:
-        """The OBDb commands to ask now, longest-waiting first: not the refused ones, and the
-        silent ones only every ``SILENT_EVERY``."""
+        """The OBDb commands to ask now, longest-waiting first: not the refused ones, the silent
+        ones only every ``SILENT_EVERY``, and of a silent module's only one, that often."""
         now = time.time() if now is None else now
-        out = []
-        for c in obdb_due(list(self.extra), self._last, now):
-            key = id(c)
+        out, probes = [], set()
+        for c in sorted(obdb_due(list(self.extra), self._last, now), key=lambda c: self._last.get(id(c), 0.0)):
+            key, mod = id(c), self._module(c)
             if self._refused.get(key, (None,))[0] is c:
                 continue
-            if self._misses.get(key, 0) >= SILENT_AFTER and now - self._last.get(key, 0.0) < SILENT_EVERY:
+            if self._module_silent(mod):
+                if mod in probes or now - self._module_last.get(mod, 0.0) < SILENT_EVERY:
+                    continue
+                probes.add(mod)
+            elif self._misses.get(key, 0) >= SILENT_AFTER and now - self._last.get(key, 0.0) < SILENT_EVERY:
                 continue
             out.append(c)
-        return sorted(out, key=lambda c: self._last.get(id(c), 0.0))
+        return out
 
     def not_asked(self) -> list[tuple[object, str]]:
         """(OBDb command, why) for each one on ``extra`` that isn't asked every round: refused by
@@ -128,6 +146,8 @@ class ObdStreamer:
             r = self._refused.get(id(c))
             if r is not None and r[0] is c:
                 out.append((c, r[1]))
+            elif self._module_silent(self._module(c)):
+                out.append((c, f"module not answering, one asked every {SILENT_EVERY:.0f} s"))
             elif self._misses.get(id(c), 0) >= SILENT_AFTER:
                 out.append((c, f"no answer, asked every {SILENT_EVERY:.0f} s"))
         return out
