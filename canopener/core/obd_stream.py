@@ -13,7 +13,7 @@ Set while a log records, so the log has the car's codes, and one that sets on th
 
 Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``),
 each asked at its own interval (its ``freq``), the longest-waiting first, and for at most
-``EXTRA_SHARE`` seconds per round of ``todo`` so the standard values keep their pace. A signalset
+as long as that round of ``todo`` took (``EXTRA_SHARE`` of it, at least ``EXTRA_MIN`` s) so both keep a pace. A signalset
 covers a model's whole run of years and engines, so a given car refuses many of its values: one a
 module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, and one that goes
 unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds.
@@ -31,7 +31,8 @@ LOG_CODES_EVERY = 30.0  # seconds between code checks while a log records (about
 FIXED_PIDS = {0x13, 0x1C, 0x1D}     # which O2 sensors, which OBD standard: facts about the car, not readings
 FIXED_EVERY = 30.0      # seconds between asking those again, so they're in a log too
 BACKGROUND_EVERY = 4    # one background value per this many from the main list
-EXTRA_SHARE = 1.0       # seconds of OBDb asks, at most, per round of the main list
+EXTRA_SHARE = 1.0       # OBDb asks get this much of the time a round of the main list took ...
+EXTRA_MIN = 1.0         # ... and at least this many seconds
 REFUSED_FOR_GOOD = {0x11, 0x12, 0x31}    # service / sub-function not supported, request out of range
 SILENT_AFTER = 3        # unanswered this many times running: an OBDb value is asked only now and then
 SILENT_EVERY = 60.0     # ... this often
@@ -180,11 +181,12 @@ class ObdStreamer:
                 if not todo and not extra:
                     time.sleep(0.05 if self.extra else 0.2)
                 self._read_codes()
+                todo_t0 = time.time()
                 for item in todo:
                     if not self._running:
                         break
                     n += self._read(item) + self._read_background()
-                share_end = time.time() + EXTRA_SHARE if todo else None
+                share_end = time.time() + max(EXTRA_MIN, (time.time() - todo_t0) * EXTRA_SHARE) if todo else None
                 for cmd in extra:
                     if not self._running or (share_end is not None and time.time() > share_end):
                         break
