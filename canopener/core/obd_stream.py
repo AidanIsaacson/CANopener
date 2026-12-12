@@ -219,10 +219,13 @@ class ObdStreamer:
                 if not todo and self.background and self._running:
                     n += self._read_background(now_please=True)     # picks only: the rest still moves
                 share_end = time.time() + max(EXTRA_MIN, (time.time() - todo_t0) * EXTRA_SHARE) if todo else None
-                rest_left = 1 if self.extra_only_first and (first or todo) else len(extra)
+                rest_left = 1 if self.extra_only_first else len(extra)
                 for cmd in extra:
                     if not self._running:
                         break
+                    mod = self._module(cmd)
+                    if self._module_silent(mod) and time.time() - self._module_last.get(mod, 0.0) < SILENT_EVERY:
+                        continue                # went silent this round: its one probe a minute is enough
                     if cmd not in first:
                         if rest_left <= 0 or (share_end is not None and time.time() > share_end):
                             break
