@@ -446,3 +446,45 @@ def test_obdb_format_follows_the_schema_and_reference_decoder(tmp_path):
 
     # each command at its own interval
     assert obdb.due(s.commands, {id(odo): 100.0}, now=102.0) == [a, b]
+
+
+def test_obdb_stream_drops_refused_backs_off_silent_and_shares_time(monkeypatch):
+    """A signalset covers many engines and years: what this car refuses isn't asked again, what
+    it never answers is asked now and then, and the standard values keep their pace."""
+    from types import SimpleNamespace
+
+    from canopener import uds
+    from canopener.core import obd_stream, obdb
+    from canopener.uds.target import Target
+
+    def cmd(did):
+        return obdb.Command(Target(0x7E0, 0x7E8), bytes([0x22, 0x20, did]), [SimpleNamespace(hidden=False)])
+    good, refused, silent, busy = cmd(1), cmd(2), cmd(3), cmd(4)
+    answers = {1: b"\x62\x20\x01\x10", 2: b"\x7f\x22\x31", 4: b"\x7f\x22\x22"}
+
+    def ask(_client, c, _timeout):
+        a = answers.get(c.request[2])
+        if a is None:
+            raise uds.UdsError("no answer from module 7E0")
+        return a
+    monkeypatch.setattr(obdb, "ask", ask)
+    monkeypatch.setattr(obdb, "client_for", lambda *a: None)
+    st = obd_stream.ObdStreamer(SimpleNamespace(session=None, available=True))
+    st.extra = [good, refused, silent, busy]
+    t = 1000.0
+    for _ in range(obd_stream.SILENT_AFTER):
+        for c in st._due_extra(t):
+            st._ask(c)
+            st._last[id(c)] = t
+        t += 2.0
+    due = st._due_extra(t)
+    assert good in due and busy in due             # 'conditions not correct' may pass: keep asking
+    assert refused not in due and silent not in due
+    assert st._due_extra(t + obd_stream.SILENT_EVERY).count(silent) == 1
+    why = dict((id(c), w) for c, w in st.not_asked())
+    assert why[id(refused)] == "refused: request out of range" and why[id(silent)].startswith("no answer")
+    assert st.not_asked_lines() == ["OBDb: 1 value from 7E0 asked less (no answer, asked every 60 s)",
+                                    "OBDb: 1 value from 7E0 not asked again (refused: request out of range)"]
+    # longest-waiting first, so a time share can't starve the tail of a long list
+    st._last[id(good)], st._last[id(busy)] = t + 5, t + 1
+    assert st._due_extra(t + 10)[:2] == [busy, good]

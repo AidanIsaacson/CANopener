@@ -353,7 +353,11 @@ class ObdTab(QtWidgets.QWidget):
                 self._streamer.todo = self._poll
                 self._streamer.codes_every = LOG_CODES_EVERY if self._recording else 0.0
                 self._rate = self._streamer.rate
-            self.rate.setText(f"{self._rate:.0f} readings/s")
+            skipped = len(self._streamer.not_asked()) if self._streamer is not None else 0
+            self.rate.setText(f"{self._rate:.0f} readings/s" + (f" · {skipped} extended not asked every round"
+                                                                 if skipped else ""))
+            if skipped:
+                self.rate.setToolTip("\n".join(self._streamer.not_asked_lines()))
 
     # ------------------------------------------------------------------
     # reads

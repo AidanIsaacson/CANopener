@@ -12,7 +12,12 @@ K-line car answers about four to eight questions a second) and nothing on the li
 Set while a log records, so the log has the car's codes, and one that sets on the drive has its time.
 
 Both front-ends use it. ``extra`` adds the commands of an installed OBDb signalset (``core.obdb``),
-each asked at its own interval (its ``freq``).
+each asked at its own interval (its ``freq``), the longest-waiting first, and for at most
+``EXTRA_SHARE`` seconds per round of ``todo`` so the standard values keep their pace. A signalset
+covers a model's whole run of years and engines, so a given car refuses many of its values: one a
+module refuses as not supported (``REFUSED_FOR_GOOD``) isn't asked again, and one that goes
+unanswered ``SILENT_AFTER`` times running is asked only every ``SILENT_EVERY`` seconds.
+``not_asked()`` says which and why.
 """
 
 import threading
@@ -26,6 +31,10 @@ LOG_CODES_EVERY = 30.0  # seconds between code checks while a log records (about
 FIXED_PIDS = {0x13, 0x1C, 0x1D}     # which O2 sensors, which OBD standard: facts about the car, not readings
 FIXED_EVERY = 30.0      # seconds between asking those again, so they're in a log too
 BACKGROUND_EVERY = 4    # one background value per this many from the main list
+EXTRA_SHARE = 1.0       # seconds of OBDb asks, at most, per round of the main list
+REFUSED_FOR_GOOD = {0x11, 0x12, 0x31}    # service / sub-function not supported, request out of range
+SILENT_AFTER = 3        # unanswered this many times running: an OBDb value is asked only now and then
+SILENT_EVERY = 60.0     # ... this often
 
 
 def plan(offered: list, first: list, only_first: bool) -> tuple[list, list]:
@@ -50,6 +59,8 @@ class ObdStreamer:
         self.extra: list = []           # core.obdb.Command: an installed signalset's values, asked too
         self._clients: dict = {}
         self._last: dict = {}           # id(OBDb command) -> when it was last asked (each has its own interval)
+        self._refused: dict = {}        # id(OBDb command) -> (command, why): refused for good, not asked again
+        self._misses: dict = {}         # id(OBDb command) -> unanswered asks in a row
         self.rate = 0.0                 # answers per second
         self._running = False
         self._thread: threading.Thread | None = None
@@ -75,13 +86,61 @@ class ObdStreamer:
         self.rate = 0.0
 
     def _ask(self, cmd) -> bool:
-        """One OBDb command (a read); the answer is decoded passively like the PIDs'."""
+        """One OBDb command (a read); the answer is decoded passively like the PIDs'. A refusal
+        that means 'not on this car' takes the command off the list (``not_asked``)."""
+        from .. import uds
         from . import obdb
-        self._last[id(cmd)] = time.time()
+        key = id(cmd)
+        self._last[key] = time.time()
         try:
-            return bool(obdb.ask(obdb.client_for(self.client.session, cmd, self._clients, 0.3), cmd, 0.3))
-        except Exception:               # noqa: BLE001 - unanswered or refused: try again next round
+            answer = obdb.ask(obdb.client_for(self.client.session, cmd, self._clients, 0.3), cmd, 0.3)
+        except Exception:               # noqa: BLE001 - unanswered or unreachable: asked less often
+            self._misses[key] = self._misses.get(key, 0) + 1
             return False
+        self._misses.pop(key, None)
+        if answer[:1] == b"\x7f":
+            nrc = answer[2] if len(answer) > 2 else None
+            if nrc in REFUSED_FOR_GOOD:
+                self._refused[key] = (cmd, f"refused: {uds.NRC.get(nrc, f'code {nrc:02X}')}")
+            return False
+        return bool(answer)
+
+    def _due_extra(self, now: float | None = None) -> list:
+        """The OBDb commands to ask now, longest-waiting first: not the refused ones, and the
+        silent ones only every ``SILENT_EVERY``."""
+        now = time.time() if now is None else now
+        out = []
+        for c in obdb_due(list(self.extra), self._last, now):
+            key = id(c)
+            if self._refused.get(key, (None,))[0] is c:
+                continue
+            if self._misses.get(key, 0) >= SILENT_AFTER and now - self._last.get(key, 0.0) < SILENT_EVERY:
+                continue
+            out.append(c)
+        return sorted(out, key=lambda c: self._last.get(id(c), 0.0))
+
+    def not_asked(self) -> list[tuple[object, str]]:
+        """(OBDb command, why) for each one on ``extra`` that isn't asked every round: refused by
+        its module ('refused: request out of range'), or silent ('no answer, asked every 60 s')."""
+        out = []
+        for c in list(self.extra):
+            r = self._refused.get(id(c))
+            if r is not None and r[0] is c:
+                out.append((c, r[1]))
+            elif self._misses.get(id(c), 0) >= SILENT_AFTER:
+                out.append((c, f"no answer, asked every {SILENT_EVERY:.0f} s"))
+        return out
+
+    def not_asked_lines(self) -> list[str]:
+        """``not_asked`` counted by module and reason, in words: 'OBDb: 72 values from 7E0 not
+        asked again (refused: request out of range)'."""
+        counts: dict = {}
+        for c, why in self.not_asked():
+            k = (c.target.label(), why)
+            counts[k] = counts.get(k, 0) + max(1, sum(1 for sd in c.signals if not getattr(sd, "hidden", False)))
+        return [f"OBDb: {n} value{'s' if n != 1 else ''} from {mod} "
+                f"{'not asked again' if why.startswith('refused') else 'asked less'} ({why})"
+                for (mod, why), n in sorted(counts.items())]
 
     def _read(self, item) -> int:
         fixed = item[1] in FIXED_PIDS
@@ -117,7 +176,7 @@ class ObdStreamer:
         n, t0 = 0, time.time()
         try:
             while self._running:
-                todo, extra = list(self.todo), obdb_due(list(self.extra), self._last)
+                todo, extra = list(self.todo), self._due_extra()
                 if not todo and not extra:
                     time.sleep(0.05 if self.extra else 0.2)
                 self._read_codes()
@@ -125,8 +184,9 @@ class ObdStreamer:
                     if not self._running:
                         break
                     n += self._read(item) + self._read_background()
+                share_end = time.time() + EXTRA_SHARE if todo else None
                 for cmd in extra:
-                    if not self._running:
+                    if not self._running or (share_end is not None and time.time() > share_end):
                         break
                     n += self._ask(cmd)
                     time.sleep(self.gap)
