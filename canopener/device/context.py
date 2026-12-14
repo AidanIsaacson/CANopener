@@ -1780,6 +1780,8 @@ class DeviceContext:
     # ------------------------------------------------------------------
     def tick(self, now: float | None = None):
         now = time.time() if now is None else now
+        if self.capture.state == cap.RECORDING and self.capture.watch_clock():
+            self.toast("The clock was just set (network time): the log's times are corrected")
         self._drain_jobs()
         self._drain_triggers()
         if now - self._last_sample >= SAMPLE_EVERY and not self.held:

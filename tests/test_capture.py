@@ -245,3 +245,53 @@ def test_a_second_bus_is_recorded_beside_the_first(bus_and_session, tmp_path):
     meta = json.load(open(os.path.join(folder, "capture.json")))["meta"]
     assert len(lines) > 20 and meta["second"]["frames"] == len(lines) and meta["second"]["port"] == "CAN 2"
     assert cap.SECOND_LOG in open(os.path.join(folder, "README.md")).read()
+
+
+def _booted_with_a_stale_clock(folder, t0=1_700_000_000.0, jump=155_000.0, m0=100.0):
+    """Recording since boot on a clock 43 h slow (no battery-backed clock); the network sets it after
+    5 s, then 10 more seconds are recorded on the right clock. Seen on the handheld, 2026-12-14."""
+    os.makedirs(folder)
+    with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+        f.write("# CANopener capture\n")
+        for s in range(5):
+            f.write(f"({t0 + s:.6f}) can0 7E8#0641000000000000\n")
+        for s in range(5, 15):
+            f.write(f"({t0 + jump + s:.6f}) can0 7E8#0641000000000000\n")
+    with open(os.path.join(folder, cap.MEASUREMENTS_CSV), "w") as f:
+        f.write("time,channel,name,value,unit,flag\n")
+        f.write(f"{t0 + 1:.6f},obd.battery,Battery,14.3,V,\n{t0 + jump + 9:.6f},obd.battery,Battery,14.2,V,\n")
+    c = Capture("Truck", plan=["start"])
+    c.folder, c.root = folder, os.path.dirname(folder)
+    c.started, c.state, c._clock = t0, cap.RECORDING, t0 - m0
+    c.tag(0, t0 + 2)
+    return c, t0, jump, m0
+
+
+def test_a_clock_set_mid_recording_is_noticed_and_the_log_moved_onto_it(tmp_path):
+    c, t0, jump, m0 = _booted_with_a_stale_clock(str(tmp_path / ".recording_x"))
+    assert c.watch_clock(wall=t0 + 4, mono=m0 + 4) == 0.0                     # steady clock: nothing
+    assert c.watch_clock(wall=t0 + jump + 6, mono=m0 + 6) == jump
+    assert c.started == t0 + jump and c.markers[0].t == t0 + jump + 2      # length stays right
+    assert c.elapsed(now=t0 + jump + 15) == 15
+    assert c.watch_clock(wall=t0 + jump + 7, mono=m0 + 7) == 0.0              # once only
+    c.state, c.stopped = cap.STOPPED, t0 + jump + 14
+    folder = c.save(str(tmp_path / "saved"))
+    times = [float(line[1:line.index(")")]) for line in open(os.path.join(folder, cap.CAPTURE_LOG))
+             if line.startswith("(")]
+    assert times == [t0 + jump + s for s in range(15)]                    # no 43-hour hole
+    rows = list(csv.reader(open(os.path.join(folder, cap.MEASUREMENTS_CSV))))
+    assert [float(r[0]) for r in rows[1:]] == [t0 + jump + 1, t0 + jump + 9]
+    assert os.path.basename(folder) == time.strftime("%Y%m%d_%H%M%S", time.localtime(t0 + jump)) + "_Truck"
+    summary = open(os.path.join(folder, cap.SUMMARY_TXT)).read()
+    assert "Clock set    +155,000 s while recording" in summary and "0:14.0 long" in summary
+    assert len(open(os.path.join(folder, cap.LIVE_CSV)).readlines()) < 100     # not 43 h of empty rows
+    c.save()                                                                  # saving again: moved once
+    assert float(open(c.log_path).readlines()[1][1:18]) == t0 + jump
+
+
+def test_a_clock_set_back_is_only_noted(tmp_path):
+    c, t0, _jump, m0 = _booted_with_a_stale_clock(str(tmp_path / ".recording_x"))
+    assert c.watch_clock(wall=t0 - 3600 + 6, mono=m0 + 6) == -3600
+    assert c.started == t0 and c.meta["clock_jumps"][0]["applied"] is True
+    c.state = cap.IDLE
+    assert c.watch_clock(wall=t0, mono=m0) == 0.0                            # not recording: never

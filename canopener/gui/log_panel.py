@@ -910,6 +910,7 @@ class LogPanel(QtWidgets.QDockWidget):
     def refresh(self):
         """Called by the main window's timer."""
         if self.recording:
+            self.capture.watch_clock()      # the clock set mid-log: times are corrected on save
             self._update_status()
         elif self.capture.state == cap.SAVED and self.uploads is not None:
             self._sync_upload()

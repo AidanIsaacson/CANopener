@@ -44,7 +44,7 @@ from dataclasses import asdict, dataclass
 
 from .. import __version__
 from . import config
-from .measure import MEASUREMENTS_CSV, MeasurementLog, trim_measurements
+from .measure import MEASUREMENTS_CSV, MeasurementLog, shift_measurements, trim_measurements
 
 CAPTURE_LOG = "capture.log"
 SECOND_LOG = "capture-can2.log"     # a second bus watched at the same time (listen-only), same clock
@@ -62,6 +62,7 @@ SERIAL_LOG = "serial.log"           # serial lines heard while recording (serial
 PENDING_PREFIX = ".recording_"
 
 IDLE, RECORDING, STOPPED, SAVED = "idle", "recording", "stopped", "saved"
+CLOCK_JUMP = 30.0      # seconds the wall clock may move against the monotonic clock before it counts as set
 TRIM_BEFORE, TRIM_AFTER = 300.0, 120.0      # default seconds kept before the first / after the last tag
 
 # Machine details: (key, label). Free text; the bus can suggest most of them (core.identity).
@@ -124,6 +125,7 @@ class Capture:
         self._mlog: MeasurementLog | None = None
         self._slog = None                   # serialline.log.SerialLog while recording serial lines
         self.serial_bytes = 0
+        self._clock: float | None = None    # wall minus monotonic time while recording (watch_clock)
 
     # ------------------------------------------------------------------
     # markers
@@ -362,6 +364,7 @@ class Capture:
             raise ValueError("nothing to record: no bus, no meters and no serial lines")
         self.root = root or self.root or config.logs_dir()
         self.started = time.time()
+        self._clock = self.started - time.monotonic()
         stamp = datetime.datetime.fromtimestamp(self.started).strftime("%Y%m%d_%H%M%S")
         self.folder = config.ensure_dir(os.path.join(self.root, f"{PENDING_PREFIX}{stamp}"))
         self.meta = dict(meta or {})
@@ -394,9 +397,52 @@ class Capture:
         self.state = RECORDING
         self._write_state()
 
+    def watch_clock(self, wall: float | None = None, mono: float | None = None) -> float:
+        """While recording, notice the wall clock being set: a unit without a battery-backed clock
+        boots at the last time it knew, and the network corrects it minutes later, mid-log. Returns
+        the jump in seconds (0.0: none). A forward jump moves the start and earlier timestamps with
+        it, so the length stays right, and ``save`` moves what was recorded before it onto the
+        corrected clock. A backward jump is only noted: old and new times would overlap."""
+        if self.state != RECORDING or self.started is None:
+            return 0.0
+        wall = time.time() if wall is None else wall
+        offset = wall - (time.monotonic() if mono is None else mono)
+        if self._clock is None:
+            self._clock = offset
+            return 0.0
+        jump = offset - self._clock
+        if abs(jump) < CLOCK_JUMP:
+            return 0.0
+        self._clock = offset
+        before = wall - jump                # "now" on the old clock: everything earlier is old time
+        if jump > 0:
+            self.started += jump
+            for m in self.markers:
+                if m.t is not None and m.t <= before:
+                    m.t += jump
+        self.meta.setdefault("clock_jumps", []).append(
+            {"before": round(before, 6), "shift": round(jump, 6), "applied": jump <= 0})
+        self._write_state()
+        return jump
+
+    def _apply_clock_jumps(self):
+        """Move the frames and readings stamped before a forward clock jump onto the corrected
+        clock (``watch_clock``), once."""
+        for j in self.meta.get("clock_jumps", []):
+            if j.get("applied"):
+                continue
+            for name in (CAPTURE_LOG, SECOND_LOG):
+                path = os.path.join(self.folder, name)
+                if os.path.exists(path):
+                    _shift_log(path, j["before"], j["shift"])
+            if self.measurements_path and os.path.exists(self.measurements_path):
+                shift_measurements(self.measurements_path, j["before"], j["shift"])
+            j["applied"] = True
+
     def stop(self):
         if self.state != RECORDING:
             return
+        self.watch_clock()
         self._stop_trace()
         done = self._session.stop_recording() if self._session else None
         self.frames = done[1] if done else self.frames
@@ -474,6 +520,7 @@ class Capture:
                 shutil.move(self.folder, dest)
                 self.folder = dest
         self.state = SAVED
+        self._apply_clock_jumps()
         for name, text in (extra_files or {}).items():
             with open(os.path.join(self.folder, name), "w") as f:
                 f.write(text)
@@ -559,6 +606,18 @@ def _line_time(line: str) -> float | None:
         return float(line[1:line.index(")")])
     except ValueError:
         return None
+
+
+def _shift_log(path: str, before: float, shift: float):
+    """Add ``shift`` seconds to every candump line stamped at or before ``before``."""
+    tmp = path + ".clock"
+    with open(path, errors="replace") as fin, open(tmp, "w") as fout:
+        for line in fin:
+            t = _line_time(line)
+            if t is not None and t <= before + 1e-6:
+                line = f"({t + shift:.6f})" + line[line.index(")") + 1:]
+            fout.write(line)
+    os.replace(tmp, path)
 
 
 def _last_frame_time(path: str) -> float | None:

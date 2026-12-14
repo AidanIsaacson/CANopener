@@ -377,6 +377,10 @@ def summary_text(a: _Analysis, serial=None) -> str:
     for k in ("source", "interface", "bitrate", "profile", "listen_only", "app_version"):
         if k in c.meta:
             L.append(f"{k.replace('_', ' ').capitalize():<13}{c.meta[k]}")
+    for j in c.meta.get("clock_jumps", []):
+        L.append(f"Clock set    {j['shift']:+,.0f} s while recording (the network set the time); "
+                 + ("times before it are moved onto the corrected clock, except in the adapter trace"
+                    if j['shift'] > 0 else "times before it are on the old clock"))
     tr = c.meta.get("trimmed")
     if tr and tr.get("original_start") and tr.get("original_stop"):
         full = f"; full log kept as {tr['full_log']}" if tr.get("full_log") else ""

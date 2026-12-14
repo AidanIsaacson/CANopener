@@ -331,6 +331,26 @@ def trim_measurements(path: str, lo: float, hi: float) -> tuple[int, int]:
     return kept, dropped
 
 
+def shift_measurements(path: str, before: float, shift: float) -> int:
+    """Add ``shift`` seconds to rows stamped at or before ``before`` (a clock set mid-recording,
+    ``Capture.watch_clock``). Returns how many rows moved."""
+    moved = 0
+    tmp = path + ".clock"
+    with open(path, newline="", errors="replace") as fin, open(tmp, "w", newline="") as fout:
+        r, w = csv.reader(fin), csv.writer(fout)
+        for i, row in enumerate(r):
+            try:
+                t = float(row[0]) if i else None
+            except (IndexError, ValueError):
+                t = None
+            if t is not None and t <= before + 1e-6:
+                row[0] = f"{t + shift:.6f}"
+                moved += 1
+            w.writerow(row)
+    os.replace(tmp, path)
+    return moved
+
+
 def value_at(points: list, t: float, max_age: float | None = None):
     """The latest value at or before ``t`` (binary search over time-ordered points), or None."""
     lo, hi = 0, len(points)
