@@ -22,7 +22,9 @@ def test_single_and_multi_value_pids():
     assert obd.decode(bytes([0x41, 0x51, 0x01])).text == "Gasoline"
     assert obd.decode(bytes([0x41, 0x1C, 0x01])).text == "OBD-II as defined by the CARB"
     # Unknown PID: raw bytes, not invented.
-    assert obd.decode(bytes([0x41, 0xC3, 0x12, 0x34])).values == [("PID 0xC3", "12 34", "raw")]
+    assert obd.decode(bytes([0x41, 0xB3, 0x12, 0x34])).values == [("PID 0xB3", "12 34", "raw")]
+    # Named but not decoded yet: the name, and the same raw bytes.
+    assert obd.decode(bytes([0x41, 0xC3, 0x12, 0x34])).values == [("Fuel level inputs A / B", "12 34", "raw")]
 
 
 def test_readiness_spark_and_compression():

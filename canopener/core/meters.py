@@ -480,8 +480,11 @@ class IioSource(MeasurementSource):
 class ObdVoltageSource(MeasurementSource):
     """The battery voltage at the OBD port, from a connected ELM327-style adapter (ATRV): the
     cranking dip, the charging voltage, a battery going flat with the key on. Each read costs the
-    adapter a round trip (and pauses J1939 listening for it), so it's once a second, or every 5 s
+    adapter a round trip (and pauses J1939 listening for it), so it's every 15 s unless someone is
+    watching it (``want_fast``: picked in Live, the Meter screen): then once a second, or every 5 s
     on J1939. Its accuracy is the adapter's own (often +/- 0.1-0.2 V; docs/BLUETOOTH-OBD.md)."""
+
+    SLOW_S = 15.0           # between reads while nobody watches the voltage
 
     id = "obd"
     name = "OBD adapter"
@@ -491,7 +494,9 @@ class ObdVoltageSource(MeasurementSource):
         super().__init__()
         self.backend = backend
         self.rate = rate or (0.2 if getattr(backend, "j1939", False) else 1.0)
+        self.fast = False
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread = None
 
     def channels(self) -> list[Channel]:
@@ -520,13 +525,27 @@ class ObdVoltageSource(MeasurementSource):
         self._thread = threading.Thread(target=self._run, name="obd-volts", daemon=True)
         self._thread.start()
 
+    def want_fast(self, on: bool):
+        """Read at the full rate while someone watches the voltage, else every ``SLOW_S``: each read
+        is an adapter round trip taken from the car's live values."""
+        on = bool(on)
+        if on != self.fast:
+            self.fast = on
+            if on:
+                self._wake.set()            # don't sit out the slow wait: read now
+
+    def interval(self) -> float:
+        return 1.0 / self.rate if self.fast else max(self.SLOW_S, 1.0 / self.rate)
+
     def _run(self):
         while not self._stop.is_set():
             self.read_once()
-            self._stop.wait(1.0 / self.rate)
+            self._wake.clear()
+            self._wake.wait(self.interval())
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
         if self._thread is not None and self._thread is not threading.current_thread():
             self._thread.join(timeout=3.0)
         self._thread = None

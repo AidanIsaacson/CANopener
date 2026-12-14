@@ -186,6 +186,7 @@ class DeviceContext:
         self.obd_offered: list | None = None    # (module, PID) of every live value the car offers (None: not asked yet)
         self.obd_none_listed = False            # the car listed no live values: Live offers Try anyway
         self.live_picks_first = False       # Live shows only the picked values: ask for those most often
+        self.meter_screen_open = False      # the Meter screen is showing (the battery voltage reads fast)
         self.python_can_found: list[str] = []
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)
         self.bt_paired: list[bt.Device] = []
@@ -1471,6 +1472,18 @@ class DeviceContext:
             st.start()
         self.run_job("Asking for the common values anyway", client.try_unlisted, done)
 
+    def _battery_rate(self):
+        """The OBD port's battery voltage is read once a second only while someone watches it
+        (picked or enlarged in Live, or the Meter screen open); otherwise every 15 s."""
+        src = next((x for x in self.hub.sources() if isinstance(x, meters.ObdVoltageSource)), None)
+        if src is None:
+            return
+        ch = meters.ObdVoltageSource.CHANNEL.id
+        zoom = (self.settings.get("device.live_view") or {}).get("zoom") or []
+        watched = self.meter_screen_open or ch in zoom or \
+            any(ch in (str(part) for part in key) for key in self.meter_live.selected)
+        src.want_fast(watched)
+
     def _obd_plan(self):
         """What the streamer asks for: everything the car offers, always. The values a code's Live
         data button asked for and the picked ones come first, and most often while they're all
@@ -1782,6 +1795,7 @@ class DeviceContext:
         now = time.time() if now is None else now
         if self.capture.state == cap.RECORDING and self.capture.watch_clock():
             self.toast("The clock was just set (network time): the log's times are corrected")
+        self._battery_rate()
         self._drain_jobs()
         self._drain_triggers()
         if now - self._last_sample >= SAMPLE_EVERY and not self.held:

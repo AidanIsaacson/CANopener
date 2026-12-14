@@ -39,7 +39,7 @@ class Pid:
             return [(self.name, round(self.decode(data), 4), self.unit)]
         if self.text is not None:
             t = self.text(data)
-            return [(self.name, t, "")] if t else []
+            return [(self.name, t, "raw" if self.unit == "raw" else "")] if t else []
         out = []
         for label, unit, fn in self.fields:
             v = fn(data)
@@ -171,6 +171,33 @@ _B1B2 = ("bank 1 sensor 1", "bank 1 sensor 2", "bank 2 sensor 1", "bank 2 sensor
 def _egt(pid: int, bank: int) -> Pid:
     return Pid(pid, f"Exhaust gas temp bank {bank}", 9, fields=tuple(
         (f"sensor {s + 1}", "°C", _bit(0, s, lambda d, s=s: _u16(d, 1 + 2 * s) / 10 - 40)) for s in range(4)))
+
+
+def _named(pid: int, name: str) -> Pid:
+    """A standard PID we can name but not decode yet (the layout isn't public in a form we can use):
+    shown with the bytes the car sent, unit "raw" like an unknown PID's. docs/ARCHITECTURE.md "Open work" lists them."""
+    return Pid(pid, name, 1, "raw", text=lambda d: d.hex(" ").upper())
+
+
+# Named from the public PID list (Wikipedia "OBD-II PIDs"), worded by us; decode each when a
+# recording confirms its layout.
+_NAMED = {
+    0x5F: "Emission standard the vehicle is built to", 0x65: "Auxiliary inputs / outputs",
+    0x6E: "Injection pressure control", 0x71: "Variable geometry turbo control", 0x72: "Wastegate control",
+    0x75: "Turbocharger A temperatures", 0x76: "Turbocharger B temperatures",
+    0x7D: "NOx not-to-exceed area status", 0x7E: "PM not-to-exceed area status",
+    0x81: "Emission control device run time (AECD 1-5)", 0x82: "Emission control device run time (AECD 6-10)",
+    0x86: "Particulate matter sensor", 0x88: "SCR inducement system",
+    0x89: "Emission control device run time (AECD 11-15)", 0x8A: "Emission control device run time (AECD 16-20)",
+    0x8C: "Wide-range O2 sensors", 0x8F: "PM sensors, banks 1 and 2", 0x90: "WWH-OBD system information",
+    0x91: "WWH-OBD system information (2)", 0x92: "Fuel system control", 0x93: "WWH-OBD counters supported",
+    0x94: "NOx warning and inducement system", 0x98: "Exhaust gas temp sensors bank 1 (more)",
+    0x99: "Exhaust gas temp sensors bank 2 (more)", 0x9A: "Hybrid / EV battery voltage", 0x9C: "O2 sensor data",
+    0x9F: "Fuel system use", 0xA1: "NOx sensor (corrected)", 0xA3: "Evap system vapor pressure",
+    0xA7: "NOx sensors 3 and 4", 0xA8: "NOx sensors 3 and 4 (corrected)", 0xC3: "Fuel level inputs A / B",
+    0xC4: "Particulate control diagnostic time / count", 0xC5: "Fuel pressure A and B",
+    0xC8: "NOx / particulate control warning lamps",
+}
 
 
 PIDS: dict[int, Pid] = {p.pid: p for p in [
@@ -317,7 +344,14 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("gear ratio", "", _bit(0, 1, lambda d: _u16(d, 2) / 1000)))),
     Pid(0xA5, "DEF dosing", 4, fields=(("commanded", "%", _bit(0, 0, lambda d: d[1] / 2)),)),
     Pid(0xA6, "Odometer", 4, "km", lambda d: int.from_bytes(d[:4], "big") / 10),
-]}
+    Pid(0xA9, "ABS disable switch", 4, fields=(
+        ("state", "", _bit(0, 0, lambda d: "on" if d[1] & 1 else "off")),)),
+    Pid(0xC6, "Particulate control counters", 7, fields=(
+        ("aftertreatment removed or blocked", "h", lambda d: float(_u16(d, 1))),
+        ("reagent injection failure", "h", lambda d: float(_u16(d, 3))),
+        ("monitoring system malfunction", "h", lambda d: float(_u16(d, 5))))),
+    Pid(0xC7, "Distance since reflash or module replacement", 2, "km", lambda d: float(_u16(d))),
+]} | {pid: _named(pid, name) for pid, name in _NAMED.items()}
 
 
 def supported_pids(base: int, data: bytes) -> list[int]:
@@ -335,15 +369,19 @@ def pid_name(pid: int) -> str:
 # Live Data groups (for the group filter), by PID.
 _GROUPS = [
     ("Engine", (0x04, 0x0C, 0x0E, 0x1F, 0x43, 0x4D, 0x4E, 0x5D, 0x61, 0x62, 0x63, 0x64, 0x7F, 0x8E)),
-    ("Temperatures", (0x05, 0x0F, 0x3C, 0x3D, 0x3E, 0x3F, 0x46, 0x5C, 0x67, 0x68, 0x6B, 0x77, 0x78, 0x79, 0x84)),
-    ("Fuel", (0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x22, 0x23, 0x2F, 0x44, 0x51, 0x52, 0x59, 0x5E, 0x6D, 0x9D, 0xA2)),
+    ("Temperatures", (0x05, 0x0F, 0x3C, 0x3D, 0x3E, 0x3F, 0x46, 0x5C, 0x67, 0x68, 0x6B, 0x77, 0x78, 0x79, 0x84,
+                      0x98, 0x99)),
+    ("Fuel", (0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x22, 0x23, 0x2F, 0x44, 0x51, 0x52, 0x59, 0x5E, 0x6D, 0x6E,
+              0x92, 0x9D, 0x9F, 0xA2, 0xC3, 0xC5)),
     ("Air & throttle", (0x0B, 0x10, 0x11, 0x33, 0x45, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4F, 0x50, 0x5A, 0x66,
-                        0x6A, 0x6C, 0x6F, 0x70, 0x74, 0x87, 0x8D)),
+                        0x6A, 0x6C, 0x6F, 0x70, 0x71, 0x72, 0x74, 0x75, 0x76, 0x87, 0x8D)),
     ("Oxygen sensors", tuple(range(0x13, 0x1C)) + (0x1D,) + tuple(range(0x24, 0x2C)) + tuple(range(0x34, 0x3C))
-     + (0x55, 0x56, 0x57, 0x58)),
+     + (0x55, 0x56, 0x57, 0x58, 0x8C, 0x9C)),
     ("Emissions", (0x12, 0x2C, 0x2D, 0x2E, 0x30, 0x31, 0x32, 0x53, 0x54, 0x69, 0x73, 0x7A, 0x7B, 0x7C, 0x83, 0x85,
-                   0x8B, 0x9B, 0x9E, 0xA5)),
-    ("Vehicle", (0x0D, 0x1C, 0x1E, 0x21, 0x42, 0x5B, 0xA4, 0xA6)),
+                   0x7D, 0x7E, 0x81, 0x82, 0x86, 0x88, 0x89, 0x8A, 0x8B, 0x8F, 0x94, 0x9B, 0x9E, 0xA1, 0xA3, 0xA5,
+                   0xA7, 0xA8, 0xC4, 0xC6, 0xC8)),
+    ("Vehicle", (0x0D, 0x1C, 0x1E, 0x21, 0x42, 0x5B, 0x5F, 0x65, 0x90, 0x91, 0x93, 0x9A, 0xA4, 0xA6, 0xA9,
+                 0xC7)),
 ]
 PID_GROUPS = {pid: name for name, pids in _GROUPS for pid in pids}
 

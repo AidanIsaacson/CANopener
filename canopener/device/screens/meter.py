@@ -74,6 +74,12 @@ class MeterScreen(Screen):
         self.grid = GridView()
         self.hold: dict | None = None       # row key -> a copy of its row (value, min / max, trace) at Hold
 
+    def on_enter(self):
+        self.ctx.meter_screen_open = True
+
+    def on_leave(self):
+        self.ctx.meter_screen_open = False
+
     def softkeys(self):
         ctx = self.ctx
         if not ctx.hub.sources():

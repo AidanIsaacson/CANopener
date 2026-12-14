@@ -571,3 +571,15 @@ def test_a_value_asked_of_everyone_doesnt_narrow_the_filter_for_obd_requests(elm
         assert "ATCRA7E9" not in elm.simulator.adapter.commands
     finally:
         c.close()
+
+
+def test_the_battery_voltage_reads_slowly_unless_watched(elm):
+    # 2026-12-14: an ATRV every second was ~7 % of a busy car's adapter time. Now every 15 s,
+    # once a second only while it's picked in Live or the Meter screen is open.
+    from canopener.core import meters
+    src = meters.ObdVoltageSource(elm.session.backend)
+    assert not src.fast and src.interval() == meters.ObdVoltageSource.SLOW_S
+    src.want_fast(True)
+    assert src.fast and src.interval() == 1.0 and src._wake.is_set()     # reads now, not in 15 s
+    src.want_fast(False)
+    assert src.interval() == meters.ObdVoltageSource.SLOW_S

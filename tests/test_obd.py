@@ -130,4 +130,14 @@ def test_diesel_and_aftertreatment_pids():
     assert vals(0x6D, bytes.fromhex("073B703BE64D0000000000")) == {
         "commanded rail pressure A": 152160.0, "rail pressure A": 153340.0, "rail temp A": 37.0}
     assert PIDS[0x8D].values(b"\xff") == [("Throttle position G", 100.0, "%")]
-    assert len(PIDS) >= 125
+    assert len(PIDS) >= 165
+    # named but not decoded: the car's own bytes, said to be raw (the F-550's VGT answer, 2026-12-14)
+    assert PIDS[0x71].values(bytes.fromhex("079006000002")) == [
+        ("Variable geometry turbo control", "07 90 06 00 00 02", "raw")]
+    assert vals(0xA9, [1, 1, 0, 0]) == {"state": "on"} and vals(0xA9, [0, 1, 0, 0]) == {}
+    assert PIDS[0xC7].values(bytes([0x01, 0x2C])) == [("Distance since reflash or module replacement", 300.0, "km")]
+    assert vals(0xC6, [0, 0, 5, 0, 0, 0, 1]) == {
+        "aftertreatment removed or blocked": 5.0, "reagent injection failure": 0.0,
+        "monitoring system malfunction": 1.0}
+    from canopener.obd.pids import pid_group
+    assert all(pid_group(p) != "Other" for p in PIDS if p not in (0x01, 0x02, 0x41))
