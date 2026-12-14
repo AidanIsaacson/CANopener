@@ -44,7 +44,7 @@ class Pid:
         for label, unit, fn in self.fields:
             v = fn(data)
             if v is not None:
-                out.append((f"{self.name}: {label}", round(v, 4), unit))
+                out.append((f"{self.name}: {label}", v if isinstance(v, str) else round(v, 4), unit))
         return out
 
 
@@ -269,6 +269,13 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
     _each(0x6B, "EGR temp", _B1B2, "°C", lambda d, n: d[1 + n] - 40.0),
     _each(0x6C, "Throttle actuator control", ("commanded A", "position A", "commanded B", "position B"), "%",
           lambda d, n: d[1 + n] * 100 / 255),
+    Pid(0x6D, "Fuel pressure control", 11, fields=(
+        ("commanded rail pressure A", "kPa", _bit(0, 0, lambda d: _u16(d, 1) * 10.0)),
+        ("rail pressure A", "kPa", _bit(0, 1, lambda d: _u16(d, 3) * 10.0)),
+        ("rail temp A", "°C", _bit(0, 2, _temp(5))),
+        ("commanded rail pressure B", "kPa", _bit(0, 3, lambda d: _u16(d, 6) * 10.0)),
+        ("rail pressure B", "kPa", _bit(0, 4, lambda d: _u16(d, 8) * 10.0)),
+        ("rail temp B", "°C", _bit(0, 5, _temp(10))))),
     _each(0x6F, "Turbocharger compressor inlet pressure", ("sensor A", "sensor B"), "kPa",
           lambda d, n: float(d[1 + n])),
     _each(0x70, "Boost pressure", ("commanded A", "sensor A", "commanded B", "sensor B"), "kPa",
@@ -286,6 +293,14 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("tank level", "%", _bit(0, 2, lambda d: d[5] * 100 / 255)),)),
     _each(0x87, "Intake manifold absolute pressure", ("sensor A", "sensor B"), "kPa",
           lambda d, n: _u16(d, 1 + 2 * n) / 32, nbytes=5),
+    Pid(0x8B, "Diesel aftertreatment", 7, fields=(
+        ("DPF regeneration", "", _bit(0, 0, lambda d: "running" if d[1] & 1 else "not running")),
+        ("DPF regeneration type", "", _bit(0, 1, lambda d: "active" if d[1] & 2 else "passive")),
+        ("NOx adsorber regeneration", "", _bit(0, 2, lambda d: "running" if d[1] & 4 else "not running")),
+        ("NOx adsorber desulfurization", "", _bit(0, 3, lambda d: "running" if d[1] & 8 else "not running")),
+        ("DPF regeneration trigger", "%", _bit(0, 4, lambda d: d[2] * 100 / 255)),
+        ("average time between DPF regenerations", "min", _bit(0, 5, lambda d: float(_u16(d, 3)))),
+        ("average distance between DPF regenerations", "km", _bit(0, 6, lambda d: float(_u16(d, 5)))))),
     Pid(0x8D, "Throttle position G", 1, "%", _pct),
     Pid(0x7F, "Engine run time", 13, fields=(
         ("total", "s", _bit(0, 0, lambda d: float(int.from_bytes(d[1:5], "big")))),
@@ -321,13 +336,13 @@ def pid_name(pid: int) -> str:
 _GROUPS = [
     ("Engine", (0x04, 0x0C, 0x0E, 0x1F, 0x43, 0x4D, 0x4E, 0x5D, 0x61, 0x62, 0x63, 0x64, 0x7F, 0x8E)),
     ("Temperatures", (0x05, 0x0F, 0x3C, 0x3D, 0x3E, 0x3F, 0x46, 0x5C, 0x67, 0x68, 0x6B, 0x77, 0x78, 0x79, 0x84)),
-    ("Fuel", (0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x22, 0x23, 0x2F, 0x44, 0x51, 0x52, 0x59, 0x5E, 0x9D, 0xA2)),
+    ("Fuel", (0x03, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x22, 0x23, 0x2F, 0x44, 0x51, 0x52, 0x59, 0x5E, 0x6D, 0x9D, 0xA2)),
     ("Air & throttle", (0x0B, 0x10, 0x11, 0x33, 0x45, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4F, 0x50, 0x5A, 0x66,
                         0x6A, 0x6C, 0x6F, 0x70, 0x74, 0x87, 0x8D)),
     ("Oxygen sensors", tuple(range(0x13, 0x1C)) + (0x1D,) + tuple(range(0x24, 0x2C)) + tuple(range(0x34, 0x3C))
      + (0x55, 0x56, 0x57, 0x58)),
     ("Emissions", (0x12, 0x2C, 0x2D, 0x2E, 0x30, 0x31, 0x32, 0x53, 0x54, 0x69, 0x73, 0x7A, 0x7B, 0x7C, 0x83, 0x85,
-                   0x9B, 0x9E, 0xA5)),
+                   0x8B, 0x9B, 0x9E, 0xA5)),
     ("Vehicle", (0x0D, 0x1C, 0x1E, 0x21, 0x42, 0x5B, 0xA4, 0xA6)),
 ]
 PID_GROUPS = {pid: name for name, pids in _GROUPS for pid in pids}

@@ -122,5 +122,12 @@ def test_diesel_and_aftertreatment_pids():
     assert vals(0xA4, [0b11, 0x30, 0x03, 0xE8]) == {"actual gear": 3.0, "gear ratio": 1.0}
     assert vals(0xA5, [0b1, 100, 0, 0]) == {"commanded": 50.0}
     assert vals(0x6B, [0, 140, 0, 0, 0]) == {}             # nothing fitted: nothing shown
+    # Recorded on a 2019 F-550 6.7 diesel (2026-12-14): freeze frame of P24A2 during a regen, then Live
+    assert vals(0x8B, bytes.fromhex("73039E00370027")) == {
+        "DPF regeneration": "running", "DPF regeneration type": "active", "DPF regeneration trigger": 61.9608,
+        "average time between DPF regenerations": 55.0, "average distance between DPF regenerations": 39.0}
+    assert vals(0x8B, bytes.fromhex("7302E4003D002A"))["DPF regeneration"] == "not running"
+    assert vals(0x6D, bytes.fromhex("073B703BE64D0000000000")) == {
+        "commanded rail pressure A": 152160.0, "rail pressure A": 153340.0, "rail temp A": 37.0}
     assert PIDS[0x8D].values(b"\xff") == [("Throttle position G", 100.0, "%")]
     assert len(PIDS) >= 125
