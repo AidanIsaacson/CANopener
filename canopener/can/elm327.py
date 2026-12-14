@@ -375,6 +375,22 @@ def split_reply(raw: bytes, command: str = "", keep_progress: bool = False) -> l
     return out
 
 
+def frames_needed(lines: list[str], extended: bool) -> int:
+    """How many CAN frames the longest ISO-TP answer in ``lines`` takes (1 for single frames)."""
+    most = 1
+    for line in lines:
+        parsed = parse_frame_line(line, extended)
+        if parsed is not None and len(parsed[1]) >= 2 and parsed[1][0] >> 4 == 1:
+            size = ((parsed[1][0] & 0x0F) << 8) | parsed[1][1]
+            most = max(most, 1 + -(-(size - 6) // 7))
+    return most
+
+
+def _count_digit(count: int) -> str:
+    """The ELM327 response-count digit (1-F); none for an answer longer than that."""
+    return f"{count:X}" if count <= 15 else ""
+
+
 def parse_frame_line(line: str, extended: bool) -> tuple[int, bytes] | None:
     """``7E8064100BE3EB811`` (headers on) -> (0x7E8, bytes). Spaces are ignored. None for a line
     that isn't a frame (a message, or too short)."""
@@ -480,6 +496,7 @@ class ElmBackend(CanBackend):
         self.answers = 0
         self.last_round_trip = 0.0  # seconds, the last request's
         self.fast_single = True     # append the 'expect one answer' digit to single-PID requests
+        self.frames_for = {}        # (header, request) -> frames its answer takes, for the digit
         self._header: tuple | None = None   # (can_id, extended) currently set with ATSH
         self._filter: str | None = None     # ATCRA argument currently set ("" = automatic)
         self._answers: dict[tuple, int] = {}    # (request id, extended) -> the ID its answer comes on
@@ -946,10 +963,19 @@ class ElmBackend(CanBackend):
                 self._at("ATSTFF")
             t0 = time.time()
             try:
-                lines = self.command(cmd + ("1" if single else ""), REQUEST_TIMEOUT)
+                key = (frame.can_id, cmd)
+                count = self.frames_for.get(key, 1)
+                lines = self.command(cmd + (_count_digit(count) if single else ""), REQUEST_TIMEOUT)
                 if single and classify(lines) == "?":
                     self.fast_single = False        # an adapter without the response-count digit
                     lines = self.command(cmd, REQUEST_TIMEOUT)
+                elif single:
+                    # The digit counts frames: a longer answer (diesel PIDs 6D, 71, 8B ...) stopped
+                    # after its first frame. Ask again for all of it, and remember for next time.
+                    need = frames_needed(lines, self.extended)
+                    if need > count:
+                        self.frames_for[key] = need
+                        lines = self.command(cmd + _count_digit(need), REQUEST_TIMEOUT)
             finally:
                 if slow and self.is_open:
                     self._at("ATST32")              # back to the default (adaptive timing tunes it)

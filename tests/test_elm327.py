@@ -545,3 +545,15 @@ def test_raw_trace(tmp_path, monkeypatch):
         conn.close()
     text = path.read_text()
     assert "> ATZ" in text and "> 0902" in text and "< 486B10490201" in text
+
+
+def test_frames_needed_counts_iso_tp_frames():
+    # STN-based adapters (vLinker) count frames for the response-count digit, so a two-frame
+    # answer asked as "018B1" stops after its first frame: work out the real count from it.
+    f = elm327.frames_needed
+    assert f(["7E8064100BE3EB811"], False) == 1                     # single frame
+    assert f(["7E81009418B7302C800"], False) == 2                   # 9 bytes: PID 8B
+    assert f(["7E81013418C33141113"], False) == 3                   # 19 bytes: PID 8C
+    assert f(["NO DATA"], False) == 1
+    assert elm327._count_digit(2) == "2" and elm327._count_digit(15) == "F"
+    assert elm327._count_digit(16) == ""                            # longer: no digit at all
