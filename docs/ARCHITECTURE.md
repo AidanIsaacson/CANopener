@@ -617,8 +617,7 @@ in order within each group. Other docs refer to these by name.
   ...) are named from the public PID list but shown raw, because their layouts aren't public in a
   form we can use. Decode each one when a recording confirms its layout (a car's answer with the
   dash or a gauge to compare), test it with those bytes, and move it out of `_NAMED`. PIDs B0-BF
-  and C1-C2 aren't in the public list at all yet. Mode 09's calibration IDs, CVNs and ECU names are
-  decoded (`obd/decode.py`) but not shown on the handheld's **About the vehicle**.
+  and C1-C2 aren't in the public list at all yet.
 
 ### Supporting the core
 

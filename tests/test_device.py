@@ -2882,3 +2882,24 @@ def test_installed_options_diagnose_a_part_save_and_reopen(app_for, monkeypatch)
     saved[0].select()
     assert isinstance(app.top, ReportScreen) and app.top.path == report.path
     app.step([])
+
+
+def test_about_the_vehicle_reads_each_modules_mode_09_info(app_for, tmp_path, monkeypatch):
+    # 2019 F-550, 2026-12-14: it showed the VIN only; the calibration IDs and ECU names are read now.
+    from canopener.core import config
+    from canopener.device.screens.base import InfoDialog
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("car")
+    press(app, pygame.K_F1)                              # Scan
+    assert ctx.wait_idle(20)
+    app.step([])
+    app.top.page.vehicle()
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert isinstance(app.top, InfoDialog) and app.top.title == "The vehicle"
+    text = "\n".join(app.top.lines)
+    assert "SIMCAL-01A" in text and "SIMTCM-02B" in text

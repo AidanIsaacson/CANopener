@@ -274,7 +274,21 @@ class ScanPage(Screen):
             lines.append(f"Extended live data: {r.extended or 'none'}"
                          + (f" ({r.extended_why})" if r.extended_why else ""))
         lines += [f"Not done: {g}" for g in r.gaps]
-        self.app.push(InfoDialog(self.app, "The vehicle", lines))
+        ctx = self.ctx
+        client = ctx.obd_client
+        if client is None or not client.available or not r.obd:
+            self.app.push(InfoDialog(self.app, "The vehicle", lines))
+            return
+
+        def show(by_ecu):
+            # Mode 09 from each module: calibration IDs, CVNs, ECU name, in-use counters (a read).
+            out = list(lines)
+            for ecu, rows in by_ecu.items():
+                rows = [(n, v) for n, v in rows if not n.startswith("VIN")]
+                if rows:
+                    out += ["", ctx.obd_label(ecu)] + [f"  {n}: {v}" for n, v in rows]
+            self.app.push(InfoDialog(self.app, "The vehicle", out))
+        ctx.run_job("Reading the vehicle info", client.read_info_by_ecu, show, expect=2.0)
 
     def clear_all(self):
         def done(results):
