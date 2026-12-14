@@ -186,6 +186,7 @@ class DeviceContext:
         self.obd_offered: list | None = None    # (module, PID) of every live value the car offers (None: not asked yet)
         self.obd_none_listed = False            # the car listed no live values: Live offers Try anyway
         self.live_picks_first = False       # Live shows only the picked values: ask for those most often
+        self.live_open: set | None = None   # the car's values in Live's open sections, when some are folded
         self.meter_screen_open = False      # the Meter screen is showing (the battery voltage reads fast)
         self.python_can_found: list[str] = []
         self.bt_state: bt.ControllerState | None = None     # Bluetooth OBD adapters (core.bluetooth)
@@ -1495,12 +1496,18 @@ class DeviceContext:
                   if k in m.rows and m.rows[k].sig.pid is not None]
         picked_obdb = {m.rows[k].sig.sdef.id for k in m.selected
                        if k in m.rows and getattr(m.rows[k].sig, "sdef", None) is not None}
-        if self.live_picks_first and picked_obdb and not first:     # only OBDb values picked
+        only = self.live_picks_first
+        if not only and self.live_open is not None:     # folded sections: their values in the background
+            shown = [k for k in self.live_open if k in m.rows]
+            first += [(m.rows[k].sa, m.rows[k].sig.pid) for k in shown if m.rows[k].sig.pid is not None]
+            picked_obdb |= {m.rows[k].sig.sdef.id for k in shown if getattr(m.rows[k].sig, "sdef", None) is not None}
+            only = True
+        if only and picked_obdb and not first:     # only OBDb values wanted first
             self.obd_streamer.todo, self.obd_streamer.background = [], list(dict.fromkeys(offered))
         else:
-            self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, self.live_picks_first)
+            self.obd_streamer.todo, self.obd_streamer.background = plan(offered, first, only)
         self.obd_streamer.extra_first = picked_obdb
-        self.obd_streamer.extra_only_first = self.live_picks_first and bool(first or picked_obdb)
+        self.obd_streamer.extra_only_first = only and bool(first or picked_obdb)
         self.obd_streamer.codes_every = LOG_CODES_EVERY if self.recording else 0.0
 
     # ------------------------------------------------------------------

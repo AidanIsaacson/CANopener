@@ -2903,3 +2903,36 @@ def test_about_the_vehicle_reads_each_modules_mode_09_info(app_for, tmp_path, mo
     assert isinstance(app.top, InfoDialog) and app.top.title == "The vehicle"
     text = "\n".join(app.top.lines)
     assert "SIMCAL-01A" in text and "SIMTCM-02B" in text
+
+
+def test_folded_live_groups_are_asked_in_the_background(app_for):
+    # 2019 F-550, 2026-12-14: 186 values in one round, each refreshed every 30-50 s. With groups
+    # folded, what's still open on screen is asked every round and the folded rest in between.
+    from canopener.device.screens.live import GROUP_KIND, GROUPING
+    app = app_for()
+    ctx = app.ctx
+    ctx.settings.set(GROUPING, GROUP_KIND)
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    app.top.show_page_titled("Live")
+    live = app.top.page
+    end = time.time() + 15
+    while time.time() < end and len(ctx.obd_live.order) < 8:
+        app.step([])
+        time.sleep(0.05)
+    ctx.obd_live.selected.clear()
+    if live.big:
+        live.toggle_big()
+    app.step([])
+    assert ctx.live_open is None and not ctx.obd_streamer.background       # nothing folded: all alike
+    heads = live._heads()
+    live.saved.collapsed.fold_all(GROUP_KIND, [h.id for h in heads], True)
+    live.saved.collapsed.toggle(GROUP_KIND, heads[0].id)                  # one group left open
+    app.step([])
+    ctx._obd_plan()                                      # (the plan follows on the next sampling tick)
+    shown = {ctx.obd_live.rows[k].sig.pid for k in ctx.live_open}
+    assert shown and {pid for _, pid in ctx.obd_streamer.todo} == shown
+    assert ctx.obd_streamer.background
+    app.pop()
+    assert ctx.live_open is None

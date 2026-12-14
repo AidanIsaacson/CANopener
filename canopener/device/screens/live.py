@@ -224,6 +224,15 @@ class LivePage(Screen):
             out.insert(0, GroupRow())
         return out
 
+    def _open_car_keys(self) -> set | None:
+        """The car's values in open sections when some are folded (None: nothing folded), so the
+        folded ones are asked in the background and what's on screen refreshes faster."""
+        heads = [e for e in self.entries if isinstance(e, Head)]
+        if not any(self.saved.collapsed.is_folded(self.grouping, h.id) for h in heads):
+            return None
+        car = self.ctx.obd_live
+        return {k for e in self.entries if isinstance(e, tuple) and e[0] is car for k in [e[1]]}
+
     def _heads(self) -> list:
         """Every heading under the current grouping, folded ones included."""
         by = self.grouping
@@ -254,6 +263,7 @@ class LivePage(Screen):
         return [(m, k) for m in self.models() for k in m.selected if k in m.rows]
 
     def on_leave(self):
+        self.ctx.live_open = None
         self.ctx.live_closed()             # a car's streaming stops with the page (not while logging)
 
     def on_enter(self):
@@ -412,6 +422,7 @@ class LivePage(Screen):
         self.ctx.live_picks_first = self.big or self.only_picked
         system = self.ctx.units
         self.entries = self._entries()
+        self.ctx.live_open = self._open_car_keys()
         if self.big:
             items = self.picked()
             if not items and self.saved.pending:    # picked before: wait for them to turn up
