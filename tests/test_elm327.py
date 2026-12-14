@@ -557,3 +557,17 @@ def test_frames_needed_counts_iso_tp_frames():
     assert f(["NO DATA"], False) == 1
     assert elm327._count_digit(2) == "2" and elm327._count_digit(15) == "F"
     assert elm327._count_digit(16) == ""                            # longer: no digit at all
+
+
+def test_a_value_asked_of_everyone_doesnt_narrow_the_filter_for_obd_requests(elm):
+    # 2019 F-550, 2026-12-14: an OBDb value asked of 0x7DF and answered by the TCM (0x7E9) left the
+    # filter on 0x7E9, so readiness and codes asked of everyone only heard the transmission.
+    from canopener.uds.target import Target
+    elm.session.backend.expect_response(Target(0x7DF, 0x7E9))
+    c = ObdClient(elm.session)
+    try:
+        answers = c.query_all(0x01, 0x01)
+        assert {ECM, TCM} <= set(answers)
+        assert "ATCRA7E9" not in elm.simulator.adapter.commands
+    finally:
+        c.close()

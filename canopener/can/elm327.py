@@ -864,6 +864,12 @@ class ElmBackend(CanBackend):
         if getattr(target, "address", None) is not None:
             raise ElmError("This module uses extended addressing, which CANopener doesn't do through a "
                            "Bluetooth OBD adapter yet: use a CAN adapter.")
+        if not is_physical(target.request_id, target.extended):
+            # The functional ID is everyone's: one module answering it (an OBDb value asked of 0x7DF,
+            # answered by the TCM on 0x7E9) must not narrow the filter for every later OBD-II
+            # request (codes, readiness), or the engine's answers are dropped. The automatic filter
+            # already lets 7E8-7EF through; the client picks its module's answer.
+            return
         self._answers[(target.request_id, target.extended)] = target.response_id
 
     def force_flow_control(self, target):
@@ -871,6 +877,8 @@ class ElmBackend(CanBackend):
         ATFCSD / ATFCSM1), whatever ID it answers on: an OBDb command's ``fcm1``."""
         self.expect_response(target)
         key = (target.request_id, target.extended)
+        if not is_physical(*key):
+            return                              # (see expect_response: never for the functional ID)
         if key not in self._own_fc:
             self._own_fc.add(key)
             if self._header == key:
