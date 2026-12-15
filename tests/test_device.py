@@ -676,6 +676,8 @@ def test_test_results_on_the_codes_page(app_for):
     assert ctx.wait_idle(10)
     app.step([])
     assert app.top.title == "Test results" and "test(s)" in app.top.lines[0]
+    fails = [x for x in app.top.lines if isinstance(x, tuple)]           # failures first, in red
+    assert fails and fails[0][0].startswith("FAIL") and fails[0][1] == "bad" and app.top.lines[1] == fails[0]
 
 
 @pytest.mark.parametrize("size", [(800, 480), (1280, 720), (1280, 800)])

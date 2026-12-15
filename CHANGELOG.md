@@ -18,7 +18,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   numbers are bigger, and a value of a reading with several (the AECD timers) shows its own name,
   with the reading's under it. Bytes nothing decodes yet are drawn small, marked *raw*, so they
   don't pass for a reading. Five meter channels (or tiles) sit 3 + 2 instead of 4 + 1. **Ready for
-  an emissions test?** gives one answer for the whole vehicle first, with what isn't finished in red.
+  an emissions test?** gives one answer for the whole vehicle first, with what isn't finished in red,
+  and **Test results** shows a failed self-test in red.
   The Meter lamp in the status strip goes when every channel is switched off.
 - **Handheld readouts that say more:** the Car tile's Codes page says when the scan found codes it
   doesn't list (ABS, airbags ...) and that they're on the Scan page; the Connect page's Codes card

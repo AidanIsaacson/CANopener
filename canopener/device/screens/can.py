@@ -241,8 +241,9 @@ class CodesPage(Screen):
                      "No test results reported (they fill in as the self-tests run while driving)."]
             for ecu, t in fails + [(e, t) for e, t in results if t.passed]:
                 v = f"{t.value:g} {t.unit}".strip()
-                lines.append(f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
-                             f"{v} (limits {t.minimum:g} to {t.maximum:g})")
+                line = (f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
+                        f"{v} (limits {t.minimum:g} to {t.maximum:g})")
+                lines.append(line if t.passed else (line, "bad"))          # failures in red
             self.app.push(InfoDialog(self.app, "Test results", lines))
         ctx.run_job("Reading test results", ctx.obd_client.read_test_results, show, expect=3.0)
 
