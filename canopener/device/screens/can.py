@@ -215,12 +215,17 @@ class CodesPage(Screen):
             return
 
         def show(by_ecu):
-            lines = []
-            for ecu, s in by_ecu.items():
-                head = [ctx.obd_label(ecu)] if len(by_ecu) > 1 else []
-                lines += ([""] if lines else []) + head + readiness.words(s)
-            self.app.push(InfoDialog(self.app, "Ready for an emissions test?",
-                                     lines or ["No module answered. Is the key on?"]))
+            """The vehicle's answer first (a transmission alone isn't 'ready' with the engine's light
+            on), then each module's light and self-tests, what isn't finished in red."""
+            if not by_ecu:
+                lines = ["No module answered. Is the key on?"]
+            else:
+                words, ready = readiness.verdict(list(by_ecu.values()))
+                lines = [(words, "ok" if ready else "bad")]
+                for ecu, s in by_ecu.items():
+                    lines += [""] + ([ctx.obd_label(ecu)] if len(by_ecu) > 1 else [])
+                    lines += [text if fine else (text, "bad") for text, fine in readiness.module_lines(s)]
+            self.app.push(InfoDialog(self.app, "Ready for an emissions test?", lines))
         ctx.run_job("Reading readiness", ctx.obd_client.read_readiness, show, expect=1.0)
 
     def test_results(self):

@@ -306,12 +306,17 @@ def label_of(options: list, value, default: str = "") -> str:
 class Dialog(Screen):
     modal = True
 
-    def panel(self, ui: UI, rect, w_frac=0.86, h_frac=0.86) -> pygame.Rect:
+    def panel(self, ui: UI, rect, w_frac=0.86, h_frac=0.86, need_h: int | None = None) -> pygame.Rect:
+        """The dialog's card, centred. ``need_h``: the height its content needs, so a short one
+        isn't a big empty box (never taller than ``h_frac`` of the screen)."""
         shade = pygame.Surface(rect.size, pygame.SRCALPHA)
         shade.fill((0, 0, 0, 170))
         ui.surface.blit(shade, rect.topleft)
         ui.hit(rect, lambda: None)                  # swallow taps outside the panel
-        p = pygame.Rect(0, 0, rect.w * w_frac, rect.h * h_frac)
+        h = rect.h * h_frac
+        if need_h is not None:
+            h = max(min(h, need_h), ui.theme.touch * 3)
+        p = pygame.Rect(0, 0, rect.w * w_frac, h)
         p.center = rect.center
         ui.card(p, "panel", ui.theme.radius * 2)
         ui.fill(p, "line", ui.theme.radius * 2, 1)
@@ -353,7 +358,12 @@ class ConfirmDialog(Dialog):
     def draw(self, ui, rect):
         t = ui.theme
         long = len(self.text) > 200             # a full warning (clearing codes): use the whole screen
-        p = self.panel(ui, rect, 0.94, 0.96) if long else self.panel(ui, rect, 0.8, 0.8)
+        if long:
+            p = self.panel(ui, rect, 0.94, 0.96)
+        else:
+            lines = len(ui.wrap(self.text, "body", rect.w * 0.8 - 4 * t.pad))
+            need = t.touch * 2.6 + lines * t.font("body").get_linesize() + t.pad * 2
+            p = self.panel(ui, rect, 0.8, 0.8, round(need))
         ui.text(self.title, (p.x + t.pad * 2, p.y + t.pad * 2), "big", "text", valign="top", max_w=p.w - 4 * t.pad)
         body = pygame.Rect(p.x + t.pad * 2, p.y + t.touch * 1.1, p.w - 4 * t.pad, p.h - t.touch * 2.6)
         font = "body"
@@ -400,7 +410,7 @@ class ChoiceDialog(Dialog):
 
     def draw(self, ui, rect):
         t = ui.theme
-        p = self.panel(ui, rect, 0.7, 0.92)
+        p = self.panel(ui, rect, 0.7, 0.92, t.touch + len(self.options) * t.row + t.pad * 2)
         ui.text(self.title, (p.x + t.pad * 2, p.y + t.touch * .5), "big", "text", max_w=p.w - 4 * t.pad)
         area = pygame.Rect(p.x + t.pad, p.y + t.touch, p.w - 2 * t.pad, p.h - t.touch - t.pad)
 
@@ -417,9 +427,15 @@ class ChoiceDialog(Dialog):
         self.view.draw(ui, area, len(self.options), t.row, draw_row, self._pick)
 
 
+def _line_color(line) -> tuple[str, str]:
+    """An InfoDialog line: plain text, or (text, a theme colour role such as "bad" or "ok")."""
+    return (line[0], line[1]) if isinstance(line, tuple) else (line, "text")
+
+
 class InfoDialog(Dialog):
     """Text to read (a fault code's details, about, an error), with optional extra soft keys and a
-    small button in the top corner (``corner``: (label or a function returning it, fn))."""
+    small button in the top corner (``corner``: (label or a function returning it, fn)). A line can
+    be (text, colour role) to stand out: a failure in "bad", a pass in "ok"."""
 
     def __init__(self, app, title: str, lines: list[str], keys: list | None = None, corner=None):
         super().__init__(app)
@@ -440,7 +456,11 @@ class InfoDialog(Dialog):
 
     def draw(self, ui, rect):
         t = ui.theme
-        p = self.panel(ui, rect, 0.92, 0.94)
+        lh = t.font("body").get_linesize() + 2
+        p_w = round(rect.w * 0.92)                  # (the panel's width, as panel() makes it)
+        wrapped = [(w, color) for text, color in map(_line_color, self.lines)
+                   for w in (ui.wrap(text, "body", p_w - 5 * t.pad) or [""])]
+        p = self.panel(ui, rect, 0.92, 0.94, t.touch + len(wrapped) * lh + t.pad * 2)
         title_w = p.w - 4 * t.pad
         if self.corner is not None:
             label, fn = self.corner
@@ -451,11 +471,9 @@ class InfoDialog(Dialog):
             title_w = b.x - p.x - 3 * t.pad
         ui.text(self.title, (p.x + t.pad * 2, p.y + t.touch * .5), "big", "text", max_w=title_w)
         area = pygame.Rect(p.x + t.pad * 2, p.y + t.touch, p.w - 4 * t.pad, p.h - t.touch - t.pad)
-        wrapped = [w for line in self.lines for w in (ui.wrap(line, "body", area.w - t.pad) or [""])]
-        lh = t.font("body").get_linesize() + 2
 
         def draw_row(ui, i, r, focused):
-            ui.text(wrapped[i], (r.x, r.centery), "body", "text")
+            ui.text(wrapped[i][0], (r.x, r.centery), "body", wrapped[i][1])
 
         self.view.draw(ui, area, len(wrapped), lh, draw_row)
 

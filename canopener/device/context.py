@@ -2231,6 +2231,11 @@ class DeviceContext:
         return getattr(self, "_fps", 0.0)
 
     @property
+    def fps_known(self) -> bool:
+        """``frames_per_second`` has counted a whole second yet (before that it says 0)."""
+        return hasattr(self, "_fps")
+
+    @property
     def unsaved(self) -> bool:
         """A log is recording or stopped but not saved (closing will save it)."""
         return self.capture.state in (cap.RECORDING, cap.STOPPED)

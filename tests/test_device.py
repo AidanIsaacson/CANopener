@@ -623,7 +623,10 @@ def test_readiness_in_words_on_the_codes_page(app_for):
     app.top.page.readiness()
     assert ctx.wait_idle()
     app.step([])
-    assert "emissions test" in app.top.title and any("Check-engine light" in x for x in app.top.lines)
+    texts = [x[0] if isinstance(x, tuple) else x for x in app.top.lines]
+    assert "emissions test" in app.top.title and any("Check-engine light" in x for x in texts)
+    assert app.top.lines[0][0].startswith("Not ready") and app.top.lines[0][1] == "bad"    # the vehicle first
+    assert ("Check-engine light: ON, 2 confirmed code(s)", "bad") in app.top.lines
 
 
 def test_car_tests_page_runs_readiness_and_test_results(app_for, tmp_path, monkeypatch):
@@ -2079,7 +2082,7 @@ def test_bus_explorer_lists_every_field_live_and_names_one(app_for):
     time.sleep(1.5)
     ctx.fieldwatch.refresh()
     labels = [r.label for r in home.rows.refresh()]
-    assert any(lb.startswith("Listening:") for lb in labels) and "Explore the bus" in labels
+    assert any(lb.startswith("Listening") for lb in labels) and "Explore the bus" in labels
     home.explore()
     screen = app.top
     assert isinstance(screen, explore.ExploreScreen)
@@ -2992,3 +2995,70 @@ def test_folded_live_groups_are_asked_in_the_background(app_for):
     assert ctx.obd_streamer.background
     app.pop()
     assert ctx.live_open is None
+
+
+# --- layout (the 2026-12-15 walk through every screen) ------------------------------------------
+def test_grid_rows_are_balanced():
+    from canopener.device.ui import GridView
+    g = GridView()
+    tiles = g.layout(pygame.Rect(0, 0, 1000, 500), 5, 200, 100)
+    assert g.cols == 3 and len({r.y for r in tiles}) == 2            # 3 + 2, not 4 + 1
+    g.layout(pygame.Rect(0, 0, 1000, 500), 8, 200, 100)
+    assert g.cols == 4
+
+
+def test_live_names_minmax_and_raw():
+    from types import SimpleNamespace as NS
+
+    from canopener.device.screens.live import RAW, fmt_value, split_name
+    shared = {"Emission control device run time (AECD 6-10)"}
+    assert split_name("Emission control device run time (AECD 6-10): AECD 9 timer 1 ?", shared) == \
+        ("AECD 9 timer 1 ?", "Emission control device run time (AECD 6-10)")
+    assert split_name("Boost pressure: sensor A", shared) == ("Boost pressure: sensor A", "")
+    sig = NS(unit="%", decimals=1, enum=False, out_of_range=lambda v: False)
+    row = NS(sig=sig, key="k", value=13.7, lo=13.7, hi=13.7)
+    assert fmt_value(None, row, "metric")[2] == ""                     # hasn't moved: no "13.7 - 13.7"
+    row.hi = 14.2
+    assert fmt_value(None, row, "metric")[2] == "13.7 - 14.2"
+    raw = NS(sig=NS(unit=RAW), key="r", value="07 B3 06 00 00 02", recent=())
+    assert fmt_value(None, raw, "metric")[1] == RAW                   # drawn small, marked raw
+
+
+def test_dialogs_fit_what_they_hold(app_for):
+    from canopener.device.screens.base import ChoiceDialog, Dialog, InfoDialog
+    app = app_for(size=(1024, 600))
+    panels = []
+    real = Dialog.panel
+
+    def spy(self, ui, rect, *a, **kw):
+        panels.append(real(self, ui, rect, *a, **kw))
+        return panels[-1]
+    Dialog.panel = spy
+    try:
+        app.push(ChoiceDialog(app, "Pick", [("One", 1), ("Two", 2)], 1, lambda v: None))
+        app.step([])
+        app.pop()
+        app.push(InfoDialog(app, "Note", ["One line."]))
+        app.step([])
+        app.pop()
+        app.push(InfoDialog(app, "Long", [f"line {i}" for i in range(80)]))
+        app.step([])
+    finally:
+        Dialog.panel = real
+    two, one, long = panels
+    assert two.h < 600 * .5 and one.h < 600 * .4 and long.h > 1.5 * two.h     # long ones keep the full size
+
+
+def test_meter_lamp_hidden_with_every_channel_off(app_for):
+    app = app_for(**{"meters__sim": True})
+    hub = app.ctx.hub
+    assert hub.sources()
+    pills = []
+    real = app.ui.pill
+    app.ui.pill = lambda r, level, label, *a, **kw: (pills.append(label), real(r, level, label, *a, **kw))[1]
+    app.step([])
+    assert "Meter" in pills
+    hub.set_off([c.id for c in hub.all_channels()])
+    pills.clear()
+    app.step([])
+    assert "Meter" not in pills                     # nothing switched on: no lamp saying "Meter"

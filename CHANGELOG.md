@@ -13,6 +13,13 @@ on an older one, `git checkout v0.3.2` in its checkout.
   before only a tap on the lamps) and **Scan** / **Bus** instead. On/off keys keep their label and
   light up while on (**Grid**, **Picked only**, **Ask**). The Car tile's Codes page drops a **More...**
   that only pointed to its Tests page.
+- **Handheld screens with less dead space:** pop-ups are only as tall as what they say; Live's
+  units sit beside their values, a value's lowest - highest shows once it has moved, the grid's
+  numbers are bigger, and a value of a reading with several (the AECD timers) shows its own name,
+  with the reading's under it. Bytes nothing decodes yet are drawn small, marked *raw*, so they
+  don't pass for a reading. Five meter channels (or tiles) sit 3 + 2 instead of 4 + 1. **Ready for
+  an emissions test?** gives one answer for the whole vehicle first, with what isn't finished in red.
+  The Meter lamp in the status strip goes when every channel is switched off.
 - **Extended live data (OBDb) that keeps up** (checked on a 2013 Chevrolet Silverado HD diesel):
   a signalset covers a model's whole run of years and engines, and that truck refused most of it,
   so one pass took over a minute and the standard values slowed to one every 9 s. Now what a module

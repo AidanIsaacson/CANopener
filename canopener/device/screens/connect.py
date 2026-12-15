@@ -101,7 +101,8 @@ class ConnectPage(Screen):
                 return "Pair a Bluetooth adapter", "Plug the adapter into the car's OBD port, key on, then pair it"
             return f"Connect to {ctx.bt_label()}", "Opens the Bluetooth link, then reads the car's codes"
         if kind in SIMULATORS:
-            return "Connect", f"To the {source_label(kind).lower()}: practice without a machine"
+            label = source_label(kind)
+            return "Connect", f"To the {label[:1].lower() + label[1:]}: practice without a machine"
         manual = ctx.manual_settings()
         label = f"Connect ({', '.join(manual)})" if manual else "Auto"
         if ctx.adapter.level == "bad" and kind == SOCKETCAN:

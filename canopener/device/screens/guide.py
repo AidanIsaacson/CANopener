@@ -96,7 +96,8 @@ def bus_rows(ctx) -> list:
         return [Row("Not connected", kind="info", level=lambda: "bad", hint="CAN > Connect first")]
     p = profiles.active()
     named = len(p.signals) if p is not None else 0
-    return [Row(f"Listening: {ctx.frames_per_second():.0f} frames a second", kind="info",
+    fps = ctx.frames_per_second()
+    return [Row(f"Listening: {fps:.0f} frames a second" if ctx.fps_known else "Listening...", kind="info",
                 level=lambda: "ok" if ctx.frames_per_second() > 0 else "wait",
                 hint=f"Profile in use: {ctx.profile_name()} ({named} values named)")]
 
@@ -129,8 +130,8 @@ class BuilderHome(Screen):
     def _rows(self):
         ctx = self.ctx
         rows = [Row("Build a profile for this machine", kind="header"),
-                Row("It asks what the machine is, then walks you through its controls and functions one at a "
-                    "time and shows what each one does on the bus, live.", kind="info",
+                Row("It asks what the machine is, then shows what each control does on the bus, one at a time.",
+                    kind="info",
                     hint="It only listens. Takes 5 to 15 minutes; skip anything the machine doesn't have.")]
         rows += bus_rows(ctx)
         rows.append(Row("Start the guided builder", kind="action", select=lambda: start(self.app)))

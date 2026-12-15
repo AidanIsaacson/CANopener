@@ -16,6 +16,7 @@ Select (or a tap) on a heading folds it away; the grouping and which headings ar
 """
 
 import time
+from collections import Counter
 
 import pygame
 
@@ -96,15 +97,26 @@ class SavedView:
         self.pending, self.zoom = [], None
 
 
+RAW = "raw"         # the unit of bytes nothing decodes yet: drawn small, so they don't pass for a reading
+
+
+def split_name(name: str, shared: set) -> tuple[str, str]:
+    """A value of a reading with several ("Emission control device run time (AECD 6-10): AECD 9
+    timer 1 ?") -> (its own part, the reading's name), when other rows share that reading; else
+    (name, "")."""
+    head, sep, tail = name.partition(": ")
+    return (tail, head) if sep and head in shared else (name, "")
+
+
 def fmt_value(model, row, system: str) -> tuple[str, str, str, bool]:
-    """(value, unit, "min - max", out of range) for one live row."""
+    """(value, unit, "min - max" once it has moved, out of range) for one live row."""
     sig = row.sig
     flag = getattr(model, "flags", {}).get(row.key, "")
     if row.value is None:
         return (flag or "--"), "", "", bool(flag)
     if isinstance(row.value, str):          # a text signal: the message, and the others it showed
         others = [m for m in getattr(row, "recent", ()) if m != row.value]
-        return row.value, "", " · ".join(others[-3:]), False
+        return row.value, RAW if sig.unit == RAW else "", " · ".join(others[-3:]), False
     text = sig.text(row.value) if getattr(sig, "enum", False) else None
     if text is not None:
         return text, "", "", False
@@ -112,7 +124,7 @@ def fmt_value(model, row, system: str) -> tuple[str, str, str, bool]:
     nd = units.display_decimals(sig.unit, unit, sig.decimals)
     lo = units.convert(row.lo, sig.unit, system)[0]
     hi = units.convert(row.hi, sig.unit, system)[0]
-    lohi = "" if lo is None else f"{lo:.{nd}f} - {hi:.{nd}f}"
+    lohi = "" if lo is None or f"{lo:.{nd}f}" == f"{hi:.{nd}f}" else f"{lo:.{nd}f} - {hi:.{nd}f}"   # once it moves
     return f"{v:.{nd}f}", unit, lohi, sig.out_of_range(row.value)
 
 
@@ -151,11 +163,15 @@ def draw_value_tile(ui, r, model, row, system: str, focused: bool = False, sourc
         ui.text(source, (r.right - pad, r.y + pad + t.font("body").get_linesize()), "small", "faint",
                 align="right", valign="top", max_w=r.w - 2 * pad)
     roomy = r.h > t.touch * 4.5                         # an enlarged tile: bigger digits, a taller trace
-    px = min(round(t.font_px["huge"] * 1.7), round(r.h * .3)) if roomy else min(t.font_px["huge"], round(r.h * .38))
+    # the digits as big as the tile allows (they're read from arm's length), up to the enlarged size
+    px = min(round(t.font_px["huge"] * 1.7), round(r.h * .34) if roomy else round(r.h * .36))
+    if unit == RAW:                                     # bytes nothing decodes yet: not a reading
+        px = t.font_px["body"]
     # sized for the lowest and highest seen too, so the digits don't change size as the value moves
     px = digits_px(ui, [value, *(lohi.split(" - ") if row.lo is not None and lohi else ())], px,
                    r.w - 2 * pad - t.touch)
-    vr = ui.text(value, (r.x + pad, r.y + r.h * (.33 if roomy else .48)), "huge", "bad" if bad else "text", px=px,
+    vr = ui.text(value, (r.x + pad, r.y + r.h * (.33 if roomy else .48)), "huge", "dim" if unit == RAW else
+                 "bad" if bad else "text", px=px,
                  max_w=r.w - 2 * pad - t.touch)
     if unit:
         ui.text(unit, (vr.right + pad // 2, vr.bottom - t.pad), "body", "dim", valign="center")
@@ -455,12 +471,16 @@ class LivePage(Screen):
                                 "Some older computers still answer the common ones (engine speed, coolant "
                                 "temperature ...) when asked. Reads only.", "Try anyway", ctx.try_obd_anyway)
                 else:
-                    empty_state(ui, rect, "Live data stopped", "A car only sends values when asked.", "Stream",
+                    empty_state(ui, rect, "Live data stopped", "A car only sends values when asked.", "Ask",
                                 ctx.toggle_obd_stream)
             else:
                 empty_state(ui, rect, "Nothing decoded yet", "Values show up as the machine sends them.")
             return
         t = ui.theme
+        unit_w, self._unit_w = getattr(self, "_unit_w", 0) or t.touch, 0       # from the last frame
+        names = [e[0].rows[e[1]].sig.name for e in self.entries if isinstance(e, tuple)]
+        heads = Counter(n.partition(": ")[0] for n in names if ": " in n)
+        shared = {h for h, n in heads.items() if n > 1}
 
         def draw_row(ui, i, r, focused):
             e = self.entries[i]
@@ -500,14 +520,19 @@ class LivePage(Screen):
             box.midleft = (inner.x + t.pad, inner.centery)
             ui.checkbox(box, k in m.selected)
             value, unit, lohi, bad = fmt_value(m, row, system)
-            vx = inner.right - t.pad - round(inner.w * .16)
+            if unit:
+                self._unit_w = max(self._unit_w, t.font("small").size(unit)[0])
+            # the units in a column just wide enough for the widest, each value right beside its unit
+            vx = inner.right - t.pad * 2 - unit_w
             ui.text(unit, (inner.right - t.pad, inner.centery), "small", "dim", align="right")
-            vr = ui.text(value, (vx, inner.centery), "big", "bad" if bad else "text", align="right",
-                         max_w=round(inner.w * .3))
+            raw = unit == RAW
+            vr = ui.text(value, (vx, inner.centery), "body" if raw else "big", "dim" if raw else "bad" if bad else
+                         "text", align="right", max_w=round(inner.w * .3))
             name_w = vr.left - box.right - 3 * t.pad
-            ui.text(row.sig.name, (box.right + t.pad, inner.y + inner.h * .36), "body", "text", max_w=name_w)
+            title, reading = split_name(row.sig.name, shared)
+            ui.text(title, (box.right + t.pad, inner.y + inner.h * .36), "body", "text", max_w=name_w)
             src = "" if self.grouping == GROUP_SOURCE else m.source_label(row.sa)     # the heading says it
-            sub = "   ".join(x for x in (src, lohi) if x)
+            sub = "   ".join(x for x in (src, reading, lohi) if x)
             ui.text(sub, (box.right + t.pad, inner.y + inner.h * .76), "small", "faint", max_w=name_w)
 
         self.view.draw(ui, rect, len(self.entries), round(t.row * 1.15), draw_row, self.toggle)

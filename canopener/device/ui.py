@@ -593,6 +593,7 @@ class GridView:
         while rows > 1 and rect.h // rows < min_h and cols < count:
             cols += 1
             rows = math.ceil(count / cols)
+        cols = math.ceil(count / rows)      # balanced rows: 5 as 3 + 2, not 4 + 1
         self.cols = cols
         w = (rect.w - gap * (cols - 1)) // cols
         h = (rect.h - gap * (rows - 1)) // rows

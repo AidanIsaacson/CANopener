@@ -41,6 +41,22 @@ def test_readiness_spark_and_compression():
     assert [m.name for m in d.monitors if m.supported][-2:] == ["PM filter", "EGR / VVT system"]
 
 
+def test_readiness_one_answer_for_the_vehicle():
+    """A transmission that's clean doesn't make the vehicle ready while the engine's light is on,
+    and every module's unfinished self-tests are named once."""
+    from canopener.obd import readiness
+    ecm = obd.decode_monitor_status(bytes([0x82, 0b0000_0111, 0b0110_0101, 0b0000_0100]))   # evap not done
+    tcm = obd.decode_monitor_status(bytes([0x00, 0b0000_0100, 0x00, 0x00]))
+    words, ready = readiness.verdict([ecm, tcm])
+    assert not ready and words.startswith("Not ready for an emissions test: the check-engine light is on")
+    assert words.endswith("not finished: Evaporative system")
+    words, ready = readiness.verdict([tcm])
+    assert ready and words.startswith("Ready")
+    lines = dict(readiness.module_lines(ecm))
+    assert lines["Evaporative system: NOT FINISHED"] is False and lines["Catalyst: finished"] is True
+    assert lines["Check-engine light: ON, 2 confirmed code(s)"] is False
+
+
 def test_freeze_frame_skips_the_frame_number():
     r = obd.decode(bytes([0x42, 0x05, 0x00, 0x7B]))          # coolant 123-40 = 83 C, frame 0
     assert r.mode == 2 and r.frame == 0 and r.value == 83.0
