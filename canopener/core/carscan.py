@@ -160,6 +160,10 @@ class Module:
     def where(self) -> str:
         return self.place or self.target.label()
 
+    def where_both(self) -> str:
+        """Its address asked on and answered on ('7E0/7E8'), or its place on a non-CAN car."""
+        return self.place or self.target.pair()
+
     def active_codes(self) -> list:
         return [c for c in self.codes or [] if c.state in ("Active", "Stored", "Pending", "Permanent", "Intermittent")]
 

@@ -2077,6 +2077,10 @@ class DeviceContext:
         """What this is, in a few words: "J1939 machine", "OBD-II vehicle", "Identifying..."."""
         if self.connection is None:
             return ""
+        if self.identity.protocol is None:          # the traffic alone doesn't say ("11-bit CAN traffic"):
+            p = profiles.active()                   # the profile someone picked for it does
+            if p is not None and not p.replaceable:
+                return p.name
         if self.identity.text:
             return self.identity.text
         if self.protocol == profiles.OBD2:

@@ -15,6 +15,7 @@ heading. When button 5 does something else, a **Group** row at the top of the li
 Select (or a tap) on a heading folds it away; the grouping and which headings are folded are kept.
 """
 
+import re
 import time
 from collections import Counter
 
@@ -98,6 +99,7 @@ class SavedView:
 
 
 RAW = "raw"         # the unit of bytes nothing decodes yet: drawn small, so they don't pass for a reading
+UNNAMED = re.compile(r"^[0-9A-F]{4}:[0-9A-F]{2}$")     # a CANopen object nothing names yet (core.auto)
 
 
 def split_name(name: str, shared: set) -> tuple[str, str]:
@@ -530,8 +532,13 @@ class LivePage(Screen):
                          "text", align="right", max_w=round(inner.w * .3))
             name_w = vr.left - box.right - 3 * t.pad
             title, reading = split_name(row.sig.name, shared)
+            src = m.source_label(row.sa)
+            if reading and src.startswith(reading):         # "Node 01: ..." under "Node 01 TRACTION ...": once
+                reading = ""
+            if UNNAMED.match(title):
+                title += " (no name yet)"
             ui.text(title, (box.right + t.pad, inner.y + inner.h * .36), "body", "text", max_w=name_w)
-            src = "" if self.grouping == GROUP_SOURCE else m.source_label(row.sa)     # the heading says it
+            src = "" if self.grouping == GROUP_SOURCE else src      # the heading says it
             sub = "   ".join(x for x in (src, reading, lohi) if x)
             ui.text(sub, (box.right + t.pad, inner.y + inner.h * .76), "small", "faint", max_w=name_w)
 

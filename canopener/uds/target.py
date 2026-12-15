@@ -38,6 +38,14 @@ class Target:
         head = f"{self.request_id:08X}" if self.extended else f"{self.request_id:03X}"
         return f"{head}.{self.address:02X}" if self.address is not None else head
 
+    def pair(self) -> str:
+        """'7E0/7E8': asked on, answers on (the Codes and Live pages name a module by its answer). ASCII:
+        not every font on the handheld has an arrow."""
+        rx = f"{self.response_id:08X}" if self.extended else f"{self.response_id:03X}"
+        if self.rx_address is not None:
+            rx += f".{self.rx_address:02X}"
+        return f"{self.label()}/{rx}"
+
     def to_dict(self) -> dict:
         d = {"tx": self.label().split(".")[0], "rx": f"{self.response_id:08X}" if self.extended
              else f"{self.response_id:03X}"}

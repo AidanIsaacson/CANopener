@@ -413,7 +413,28 @@ class CodesPage(Screen):
             ui.text(r.summary() + " (Bus page)", (rect.x + t.pad, y + t.touch * .3), "body", "bad",
                     max_w=rect.w - 2 * t.pad)
             y += round(t.touch * .6)
+        more = self._scan_only() if self.obd else None
+        if more:
+            ui.text(more, (rect.x + t.pad, y + t.touch * .3), "body", "warn", max_w=rect.w - 2 * t.pad)
+            y += round(t.touch * .6)
         return y - rect.y
+
+    def _scan_only(self) -> str:
+        """The codes a car scan found that this list (the OBD-II modes) doesn't have: ABS, airbags,
+        body ... only answer the scan's own questions, so say where they are."""
+        r = self.ctx.car_report
+        if r is None:
+            return ""
+        here = {code for _, code, _ in fold_codes(self.ctx.obd_codes)}
+        where, n = [], 0
+        for m in r.modules:
+            new = {c.base for c in m.active_codes()} - here
+            if new:
+                n += len(new)
+                where.append(m.title())
+        if not n:
+            return ""
+        return f"The scan also found {n} code{'s' * (n != 1)} in {', '.join(where)}: Scan page"
 
     def _summary(self) -> str:
         ctx = self.ctx

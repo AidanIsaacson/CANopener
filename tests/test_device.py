@@ -2960,8 +2960,12 @@ def test_about_the_vehicle_reads_each_modules_mode_09_info(app_for, tmp_path, mo
     assert ctx.wait_idle(10)
     app.step([])
     assert isinstance(app.top, InfoDialog) and app.top.title == "The vehicle"
-    text = "\n".join(app.top.lines)
+    lines = app.top.lines
+    text = "\n".join(x[0] if isinstance(x, tuple) else x for x in lines)
     assert "SIMCAL-01A" in text and "SIMTCM-02B" in text
+    heads = [x for x in lines if isinstance(x, tuple)]       # a group's name once, over its counters
+    assert ("In-use performance (spark):", "accent") in heads and "Ignition cycles: 450" in lines
+    assert not any(isinstance(x, str) and x.startswith("In-use performance") for x in lines)
 
 
 def test_folded_live_groups_are_asked_in_the_background(app_for):
@@ -3062,3 +3066,54 @@ def test_meter_lamp_hidden_with_every_channel_off(app_for):
     pills.clear()
     app.step([])
     assert "Meter" not in pills                     # nothing switched on: no lamp saying "Meter"
+
+
+def test_car_readouts_after_a_scan(app_for, tmp_path, monkeypatch):
+    """The Car tile after a scan: Codes says where the scan's other codes are, the Connect card
+    names a code, the tile counts modules, Scan rows give both addresses."""
+    from canopener.core import config
+    from canopener.device.screens import car as carscreen
+    from canopener.device.screens.can import CodesPage
+    from canopener.device.screens.connect import worst_code
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("car")
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    ctx.car_scan(False)
+    assert ctx.wait_idle(20)
+    app.open_mode("car")
+    app.top.show_page(CodesPage)
+    ctx.read_codes()
+    assert ctx.wait_idle(15) and ctx.obd_codes
+    more = app.top.page._scan_only()
+    assert more.startswith("The scan also found") and "ABS / stability control" in more and "Scan page" in more
+    assert worst_code(ctx) and not worst_code(ctx).startswith("P0")      # in words, not the number
+    assert carscreen.status(ctx).startswith("5 modules · 2003 Honda")
+    assert ctx.car_report.modules[0].where_both() == "7E0/7E8"
+
+
+def test_machine_named_by_its_picked_profile_and_auto_words():
+    from canopener.core import auto, profiles
+    from canopener.core.autoconnect import Identity
+    from canopener.uds.target import Target
+    s = Settings()
+    ctx = DeviceContext(s)
+    try:
+        ctx.apply_profile("zapi-combiacx")
+        ctx.connection = object()                               # (what machine_text looks at)
+        ctx.identity = Identity(None, "11-bit CAN traffic", std_only=True)
+        assert ctx.machine_text() == profiles.active().name     # picked for it: named by it
+        ctx.apply_profile("generic-canopen")
+        assert ctx.machine_text() == "11-bit CAN traffic"
+    finally:
+        ctx.connection = None
+        ctx.shutdown()
+    m = auto.Machine()
+    m.gaps = [auto.NOT_ASKED]
+    assert m.short().endswith("nodes not asked (no heartbeat)")
+    m.gaps = []
+    m.signals = [{"name": "Node 01: 2001:01"}, {"name": "Node 01: Motor speed"}]
+    assert "2 values mapped, 1 named" in m.short()
+    assert Target(0x18DA28F1, 0x18DAF128, extended=True).pair() == "18DA28F1/18DAF128"

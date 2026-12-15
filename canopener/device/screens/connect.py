@@ -486,7 +486,9 @@ class ConnectPage(Screen):
                self.auto_details if m is not None else self.auto_steps)
         return card.bottom
 
-    def _tile(self, ui, r, title: str, big: str, sub: str, color: str, fn, spinning=False):
+    def _tile(self, ui, r, title: str, big: str, sub: str, color: str, fn, spinning=False, detail: str = ""):
+        """A card: its title, one big figure, a footer; ``detail`` (the code to look at first) in
+        the room under the figure."""
         t = ui.theme
         ui.card(r, "panel")
         ui.text(title, (r.x + t.pad * 2, r.y + t.touch * .45), "big", "text", max_w=r.w - 3 * t.pad)
@@ -495,7 +497,13 @@ class ConnectPage(Screen):
             ui.spinner((r.centerx, cy), min(r.h * .14, t.touch * .4))
         else:
             px = round(min(t.font_px["huge"], r.h * .34))
+            if detail:
+                cy = r.y + r.h * .42
             ui.text(big, (r.centerx, cy), "huge", color, align="center", max_w=r.w - 2 * t.pad, px=px)
+            if detail:
+                top = cy + px * .6
+                ui.paragraph(detail, pygame.Rect(r.x + t.pad * 2, top, r.w - t.pad * 4,
+                                                 r.bottom - t.touch * .7 - top), "body", "text")
         ui.text(sub, (r.centerx, r.bottom - t.touch * .4), "small", "dim", align="center", max_w=r.w - 2 * t.pad)
         ui.hit(r, fn)
         self.targets.add(r, fn)
@@ -511,8 +519,9 @@ class ConnectPage(Screen):
             self._tile(ui, r, "Codes", "-", "Tap to read", "dim", lambda: self._open("Codes"))
         else:
             when = time.strftime("%H:%M", time.localtime(ctx.codes_read_at)) if ctx.codes_read_at else ""
+            worst = worst_code(ctx) if n else ""
             self._tile(ui, r, "Codes", str(n), (f"read {when}" if n else f"none · read {when}"),
-                       "bad" if n else "ok", lambda: self._open("Codes"))
+                       "bad" if n else "ok", lambda: self._open("Codes"), detail=worst)
 
     def _live_tile(self, ui, r):
         ctx = self.ctx
@@ -531,6 +540,22 @@ class ConnectPage(Screen):
                        ctx.toggle_log)
         else:
             self._tile(ui, r, "Data log", "REC", "tap to record", "dim", ctx.toggle_log)
+
+
+def worst_code(ctx) -> str:
+    """The code to name on the Codes card: an active one before a stored or pending one, in the
+    Codes list's own words."""
+    from ...core.obd import fold_codes
+    from ...obd import describe_dtc
+    if ctx.protocol == profiles.OBD2:
+        codes = sorted(fold_codes(ctx.obd_codes), key=lambda e: e[2] == ("pending",))
+        return (describe_dtc(codes[0][1]) or codes[0][1]) if codes else ""
+    res = ctx.result
+    if res is None:
+        return ""
+    items = [(not row.status.lower().startswith("active"), row.spn_text) for row in res.rows]
+    items += [(c.status != "Active", c.text) for c in res.canopen]
+    return min(items, key=lambda x: x[0])[1] if items else ""
 
 
 def _offer(sug) -> str:

@@ -204,7 +204,7 @@ def _named(pid: int, name: str) -> Pid:
 # recording confirms its layout.
 _NAMED = {
     0x5F: "Emission standard the vehicle is built to", 0x65: "Auxiliary inputs / outputs",
-    0x6E: "Injection pressure control", 0x71: "Variable geometry turbo control", 0x72: "Wastegate control",
+    0x6E: "Injection pressure control", 0x72: "Wastegate control",
     0x75: "Turbocharger A temperatures", 0x76: "Turbocharger B temperatures",
     0x7D: "NOx not-to-exceed area status", 0x7E: "PM not-to-exceed area status",
     0x81: "Emission control device run time (AECD 1-5)", 0x82: "Emission control device run time (AECD 6-10)",
@@ -328,6 +328,15 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
           lambda d, n: float(d[1 + n])),
     _each(0x70, "Boost pressure", ("commanded A", "sensor A", "commanded B", "sensor B"), "kPa",
           lambda d, n: _u16(d, 1 + 2 * n) / 32, nbytes=10, bits=(0, 1, 3, 4)),
+    # VGT: support bits in A, then commanded and actual vane position for turbo A and B (the J1979 layout,
+    # like 0x69 / 0x6C). Our 2019 F-550 6.7 diesel's recordings (2026-12-14, 286 answers, all 07 xx 06 00 00 02):
+    # commanded A averages 82 % at idle and 41-49 % above 1500 rpm, as a VGT's vanes do; position A never moved
+    # off 2.4 %, so it's marked ?, and turbo B (not supported there) too. The status byte (F) isn't decoded.
+    Pid(0x71, "Variable geometry turbo", 6, fields=(
+        ("commanded A", "%", _bit(0, 0, lambda d: d[1] * 100 / 255)),
+        ("position A ?", "%", _bit(0, 1, lambda d: d[2] * 100 / 255)),
+        ("commanded B ?", "%", _bit(0, 3, lambda d: d[3] * 100 / 255)),
+        ("position B ?", "%", _bit(0, 4, lambda d: d[4] * 100 / 255)))),
     _each(0x73, "Exhaust pressure", ("bank 1", "bank 2"), "kPa", lambda d, n: _u16(d, 1 + 2 * n) / 100, nbytes=5),
     _each(0x74, "Turbocharger speed", ("A", "B"), "rpm", lambda d, n: _u16(d, 1 + 2 * n) * 10.0, nbytes=5),
     _each(0x77, "Charge air cooler temp", _B1B2, "°C", lambda d, n: d[1 + n] - 40.0),

@@ -29,7 +29,9 @@ def status(ctx) -> str:
         return "In use on a machine"
     if r is None:
         return "Scanning…" if ctx.car is not None and ctx.busy else "Ready to scan"
-    return f"{r.vehicle()} · {len(r.modules)} modules"
+    v = r.vin_info               # the tile is narrow: modules first, then just the year and make
+    short = " ".join(str(b) for b in (v.year, v.make or v.manufacturer) if b) if v is not None else ""
+    return f"{len(r.modules)} modules · {short or r.vehicle()}"
 
 
 def badge(ctx):
@@ -51,6 +53,24 @@ def code_lines(code: carscan.Code, module: carscan.Module) -> list[str]:
     lines += book_lines(code.base)
     lines += ["", f"Code: {code.code} (read with {code.how})"]
     return lines
+
+
+def info_lines(rows: list) -> list:
+    """A module's Mode 09 (name, value) rows as dialog lines: a group's name ("In-use performance
+    (spark)") once, as a heading over its counters, not in front of every one."""
+    heads = [n.partition(": ")[0] for n, _ in rows if ": " in n]
+    out, last = [], None
+    for n, v in rows:
+        head, sep, tail = n.partition(": ")
+        if sep and heads.count(head) > 1:
+            if head != last:
+                out.append((head + ":", "accent"))
+                last = head
+            out.append(f"{tail}: {v}")
+        else:
+            last = None
+            out.append(f"{n}: {v}")
+    return out
 
 
 class ModulePage(Screen):
@@ -148,7 +168,7 @@ class ModulePage(Screen):
         t = ui.theme
         m = self.m
         y = rect.y + t.touch * .4
-        head = f"{m.where()} · {(m.protocol or '?').upper()}" + (f" · calls itself {m.name}" if m.name else "")
+        head = f"{m.where_both()} · {(m.protocol or '?').upper()}" + (f" · calls itself {m.name}" if m.name else "")
         ui.text(head, (rect.x + t.pad, y), "body", "dim", max_w=rect.w - 2 * t.pad)
         if not m.kind_sure:
             y += t.touch * .55
@@ -286,7 +306,7 @@ class ScanPage(Screen):
             for ecu, rows in by_ecu.items():
                 rows = [(n, v) for n, v in rows if not n.startswith("VIN")]
                 if rows:
-                    out += ["", ctx.obd_label(ecu)] + [f"  {n}: {v}" for n, v in rows]
+                    out += ["", ctx.obd_label(ecu)] + info_lines(rows)
             self.app.push(InfoDialog(self.app, "The vehicle", out))
         ctx.run_job("Reading the vehicle info", client.read_info_by_ecu, show, expect=2.0)
 
@@ -395,7 +415,7 @@ class ScanPage(Screen):
             ui.text(tag, tr.center, "small", "bad" if active else "dim", align="center")
             ui.text(m.title(), (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "text",
                     max_w=tr.x - inner.x - t.pad * 3)
-            sub = f"{m.where()} · {(m.protocol or '?').upper()}" + (f" · {m.name}" if m.name else "")
+            sub = f"{m.where_both()} · {(m.protocol or '?').upper()}" + (f" · {m.name}" if m.name else "")
             if active:
                 sub += " · " + ", ".join(c.code for c in active[:3]) + (" …" if len(active) > 3 else "")
             ui.text(sub, (inner.x + t.pad * 1.5, inner.y + inner.h * .74), "small", "dim", max_w=inner.w - 2 * t.pad)
