@@ -611,3 +611,26 @@ def test_obdb_stream_groups_a_round_by_module():
     due = st._due_extra(now=100.0)
     assert [c.id[:3] for c in due] == ["7E0"] * 3 + ["7E2"] * 2
     assert [c.id for c in due][3:] == ["7E2.222004", "7E2.222002"]      # within a module: longest-waiting first
+
+
+def test_a_quick_scan_asks_the_modules_the_obdb_signalset_reads(car, tmp_path, monkeypatch):
+    # 2019 F-550, 2026-12-14: the Ford signalset reads the body module at 726, which isn't in the
+    # vehicle library, so only a full scan found it (with 4 codes). Now the quick scan asks it too.
+    import json
+
+    from canopener.core import config
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
+    theirs = {"commands": [
+        {"hdr": "7A0", "cmd": {"22": "4001"}, "freq": 1, "signals": [{"id": "SIM_A", "fmt": {"len": 8}}]},
+        {"hdr": "7DF", "rax": "7E9", "cmd": {"22": "4003"}, "freq": 1,
+         "signals": [{"id": "SIM_B", "fmt": {"len": 8}}]}]}
+    (tmp_path / "obdb").mkdir()
+    (tmp_path / "obdb" / "Honda-Simcar.json").write_text(json.dumps(theirs))
+    sc = carscan.CarScan(car.session)
+    sc.run()
+    plan = {(t.request_id, why) for t, why, _h in sc._plan()}
+    assert (0x7A0, "OBDb signalset") in plan                       # asked, though nothing answers there
+    assert not any(rid == 0x7DF for rid, _why in plan)             # never the functional address
+    off = carscan.CarScan(car.session, extended_choice="-")
+    off.run()
+    assert not any(why == "OBDb signalset" for _t, why, _h in off._plan())

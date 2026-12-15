@@ -1023,6 +1023,37 @@ class DeviceContext:
             self.toast(f"{len(by_ecu)} module(s) answered, no codes. {THIN_SHORT} (More...)")
         if n:
             self.cue("codes")
+        self.car_extended_from_vin()
+
+    def car_extended_from_vin(self) -> bool:
+        """After connecting to a car, before any scan: its VIN picks the OBDb signalset, so the
+        maker's own values are in Live straight away (they only came with a Scan before). Reads the
+        VIN only (one Mode 09 request)."""
+        from ..core import carscan
+        if self.car is not None or self.obd_client is None or not self.obd_client.available \
+                or self.protocol != profiles.OBD2 or self.settings.get("car.extended") == "-":
+            return False
+        client, session = self.obd_client, self.session
+
+        def work():
+            vin = client.read_vin()
+            if not vin or len(carscan.vinlib.clean(vin)) < 11:
+                return None
+            scan = carscan.CarScan(session, obd_client=client,
+                                   extended_choice=self.settings.get("car.extended") or "",
+                                   extended_unconfirmed=bool(self.settings.get("car.extended_unconfirmed")))
+            scan.report.vin = carscan.vinlib.clean(vin)
+            scan.report.vin_info = carscan.vinlib.decode(scan.report.vin)
+            scan.use_extended(scan.extended_choice)
+            return scan
+
+        def done(scan):
+            if scan is None or not scan.obdb_commands or self.car is not None:
+                return
+            self.car = scan
+            self._car_extended()
+            self.toast(f"Extended live data: {scan.report.extended} (from the VIN)")
+        return self.run_job("Reading the VIN", work, done)
 
     # --- clearing codes (changes the vehicle: screens confirm first, default No) ---
     def clear_j1939(self, which: str, da: int, then=None) -> bool:
@@ -1297,7 +1328,7 @@ class DeviceContext:
                                                    "not asked again; Scan > More > Forget ... to ask them all"))
 
     def _car_memory(self) -> dict:
-        r = self.car_report
+        r = self.car_report if self.car_report is not None else (self.car.report if self.car is not None else None)
         if r is None or not r.vin or not r.extended:
             return {}
         from ..core import car_memory
@@ -1305,7 +1336,8 @@ class DeviceContext:
 
     def car_remember(self) -> bool:
         """Keep what the car taught about its extended live data (``core.car_memory``), by VIN."""
-        r, st = self.car_report, self.obd_streamer
+        r, st = self.car_report if self.car_report is not None else (
+            self.car.report if self.car is not None else None), self.obd_streamer
         if r is None or not r.vin or not r.extended or st is None or not st.extra:
             return False
         from ..core import car_memory

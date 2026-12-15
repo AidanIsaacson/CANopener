@@ -428,9 +428,20 @@ class TestsPage(CodesPage):
         ctx = self.ctx
         return bool(ctx.live) and ctx.protocol == profiles.OBD2 and not ctx.busy
 
+    def refusal(self, i) -> str:
+        """Why row ``i`` can't run on this vehicle ('' : it can). The deep probes are for K-line cars."""
+        if self.ITEMS[i][2].startswith("kline") and self.ctx.live:
+            return self.ctx.kline_probe_refusal() or ""
+        return ""
+
     def run(self, i):
-        if 0 <= i < len(self.ITEMS) and self._ready():
-            getattr(self, self.ITEMS[i][2])()
+        if not (0 <= i < len(self.ITEMS) and self._ready()):
+            return
+        why = self.refusal(i)
+        if why:
+            self.ctx.toast(why)
+            return
+        getattr(self, self.ITEMS[i][2])()
 
     def on_action(self, action, n=1):
         if not self.ctx.live:
@@ -455,13 +466,14 @@ class TestsPage(CodesPage):
 
         def draw_row(ui, i, r, focused):
             name, what, _fn = self.ITEMS[i]
+            why = self.refusal(i)               # greyed out, saying why, rather than looking runnable
             inner = r.inflate(-t.pad // 2, -t.pad // 3)
             ui.panel(inner, "panel", t.radius)
             if focused:
                 ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
-            ui.text(name, (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "text",
+            ui.text(name, (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "dim" if why else "text",
                     max_w=inner.w - 3 * t.pad)
-            ui.text(what, (inner.x + t.pad * 1.5, inner.y + inner.h * .74), "small", "dim",
+            ui.text(why or what, (inner.x + t.pad * 1.5, inner.y + inner.h * .74), "small", "dim",
                     max_w=inner.w - 3 * t.pad)
         self.view.draw(ui, rect, len(self.ITEMS), round(t.row * 1.2), draw_row, self.run)
 

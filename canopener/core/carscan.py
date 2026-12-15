@@ -429,6 +429,8 @@ class CarScan:
         if self.maker is not None:
             for h in self.maker.hints:
                 add(h.target, "vehicle library", h)
+        for t in self._obdb_targets():
+            add(t, "OBDb signalset")
         for rid in STANDARD_PLACES:
             add(normal(rid), "standard address")
         if self.full:
@@ -450,6 +452,30 @@ class CarScan:
                     continue
                 add(fixed29(a), "sweep")
         return plan
+
+    def _obdb_targets(self) -> list:
+        """The modules the OBDb signalset for this car reads (one address each, never the functional
+        one): a quick scan asks them too, since the maker's own values come from them (a 2019 F-550's
+        body module at 726 was only found by a full scan)."""
+        from . import obdb
+        r = self.report
+        if self.extended_choice == "-" or r.vin_info is None:
+            return []
+        year = r.vin_info.year
+        try:
+            name, _why = obdb.pick(r.vin_info.make, obdb.installed(self.obdb_dir), self.extended_choice)
+            if not name:
+                return []
+            commands = obdb.load(obdb.path_of(name, self.obdb_dir), year).pick_commands(year, True)
+        except (OSError, ValueError):
+            return []
+        out = {}
+        for c in commands:
+            t = c.target
+            functional = t.request_id == 0x7DF if not t.extended else (t.request_id & 0xFFFF0000) == 0x18DB0000
+            if not functional:
+                out.setdefault((t.request_id, t.extended, t.address), t)
+        return list(out.values())
 
     def _find(self):
         r = self.report

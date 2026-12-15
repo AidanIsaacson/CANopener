@@ -2986,3 +2986,45 @@ def test_folded_live_groups_are_asked_in_the_background(app_for):
     assert ctx.obd_streamer.background
     app.pop()
     assert ctx.live_open is None
+
+
+def test_after_connecting_the_vin_picks_the_obdb_signalset_without_a_scan(app_for, tmp_path, monkeypatch):
+    # 2019 F-550, 2026-12-14: after a reconnect the Ford values only came back with a Scan.
+    import json
+
+    from canopener.core import config
+    from tests.test_car import MADE_UP_SIGNALSET
+    monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
+    (tmp_path / "obdb").mkdir()
+    (tmp_path / "obdb" / "Honda-Simcar.json").write_text(json.dumps(MADE_UP_SIGNALSET))
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    assert ctx.read_codes("active") and ctx.wait_idle(10)
+    app.step([])
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert ctx.car is not None and ctx.car_report is None                    # no scan was run
+    assert ctx.car.report.extended == "Honda-Simcar" and ctx.obd_streamer.extra
+
+
+def test_tests_page_greys_out_the_deep_probes_on_a_can_car(app_for, tmp_path, monkeypatch):
+    from canopener.core import config
+    from canopener.device.screens.base import InfoDialog
+    from canopener.device.screens.car import TestsPage
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("car")
+    app.top.show_page_titled("Tests")
+    app.step([])
+    page = app.top.page
+    assert isinstance(page, TestsPage)
+    k = next(i for i, it in enumerate(page.ITEMS) if it[2] == "kline_probe")
+    assert page.refusal(k) and not page.refusal(0)                # readiness runs, the probe says why not
+    page.run(k)
+    app.step([])
+    assert not isinstance(app.top, InfoDialog) and ctx.current_toast() == page.refusal(k)
