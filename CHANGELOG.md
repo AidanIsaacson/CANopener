@@ -5,6 +5,14 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open
+  the **CAN**, **Car** and **Meter** tiles (and **Data log**) instead of always going to CAN pages,
+  even with a car connected. **Start log** is the same button on every CAN, Car and Meter page
+  (button 5 with five soft keys), and both Codes pages have **More...** and **Clear...** on the same
+  buttons. The connected Connect page's keys no longer repeat its cards: **Details** (the connection,
+  before only a tap on the lamps) and **Scan** / **Bus** instead. On/off keys keep their label and
+  light up while on (**Grid**, **Picked only**, **Ask**). The Car tile's Codes page drops a **More...**
+  that only pointed to its Tests page.
 - **Extended live data (OBDb) that keeps up** (checked on a 2013 Chevrolet Silverado HD diesel):
   a signalset covers a model's whole run of years and engines, and that truck refused most of it,
   so one pass took over a minute and the standard values slowed to one every 9 s. Now what a module

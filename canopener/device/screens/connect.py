@@ -33,7 +33,7 @@ from ..context import (
     bitrate_label,
     source_label,
 )
-from .base import InfoDialog, Row, RowList, Screen, SoftKey, Targets, choose, confirm, progress_card
+from .base import InfoDialog, Row, RowList, Screen, SoftKey, Targets, choose, confirm, log_key, progress_card
 
 # ctx.verdict -> (title, lamp level)
 VERDICTS = {
@@ -188,10 +188,11 @@ class ConnectPage(Screen):
     def softkeys(self):
         ctx = self.ctx
         if ctx.connection is not None:
+            # Codes, Live data and the log are the cards below and the rail: the keys do what isn't
             return [SoftKey("Disconnect", ctx.disconnect, enabled=not ctx.busy),
-                    SoftKey("Codes", lambda: self._open("Codes")),
-                    SoftKey("Live data", lambda: self._open("Live")),
-                    SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)]
+                    SoftKey("Details", self.details),
+                    self._other_key(),
+                    log_key(ctx)]
         if ctx.finding:
             return [SoftKey("Stop", ctx.stop_finder, active=True)]
         if ctx.busy:
@@ -231,10 +232,14 @@ class ConnectPage(Screen):
         if not self.ctx.start_auto():
             self.ctx.toast("Auto can't run now (busy, or not on a CAN bus)")
 
-    def key5(self):
-        """Connected: the page the other keys don't have: a car's scan, or a machine's bus."""
-        if self.ctx.connection is None:
-            return None
+    def softkeys5(self):
+        keys = self.softkeys()
+        if self.ctx.connection is not None:      # the log moves to button 5 with the other pages'
+            return keys[:3] + [None, keys[3]]
+        return keys
+
+    def _other_key(self):
+        """The page the cards don't have: a car's scan, or a machine's bus."""
         titles = [p.title for p in getattr(getattr(self, "parent", None), "pages", [])]
         page = "Scan" if "Scan" in titles else "Bus"
         return SoftKey(page, lambda: self._open(page))

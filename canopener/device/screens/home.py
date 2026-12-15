@@ -10,7 +10,7 @@ from ... import __version__
 from .. import input as inp
 from .. import modes
 from ..ui import GridView
-from .base import Screen, SoftKey
+from .base import Screen, SoftKey, log_key
 
 
 class TileDrag:
@@ -68,29 +68,15 @@ class HomeScreen(Screen):
         self.drag = None
 
     def softkeys(self):
-        """Quick actions (the tiles already open each mode): connect, codes, live data, the log."""
-        ctx = self.ctx
-        connected = ctx.connection is not None
-        return [SoftKey("Disconnect" if connected else "Connect", ctx.disconnect if connected else self.connect,
-                        enabled=not ctx.busy and not ctx.finding),
-                SoftKey("Codes", lambda: self._can("Codes")),
-                SoftKey("Live data", lambda: self._can("Live")),
-                SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)]
+        """Shortcuts to the main tiles (fixed, so a button always opens the same one), and the log.
+        With four buttons the log is button 4, as on the Meter; with five, button 5."""
+        return [SoftKey("CAN", lambda: self.app.open_mode("can")),
+                SoftKey("Car", lambda: self.app.open_mode("car")),
+                SoftKey("Meter", lambda: self.app.open_mode("meter")),
+                log_key(self.ctx)]
 
-    def key5(self):
-        return SoftKey("Meter", lambda: self.app.open_mode("meter"))
-
-    def connect(self):
-        """Connect from Home: open CAN > Connect, which shows it listening, then what it found."""
-        self._can("Connect")
-        self.ctx.auto_connect()
-
-    def _can(self, page: str):
-        self.app.open_mode("can")
-        can = self.app.top
-        for i, p in enumerate(getattr(can, "pages", [])):
-            if p.title == page:
-                can._go(i)
+    def softkeys5(self):
+        return self.softkeys()[:3] + [SoftKey("Data log", lambda: self.app.open_mode("log")), log_key(self.ctx)]
 
     def on_action(self, action, n=1):
         g = self.grid

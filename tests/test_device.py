@@ -241,9 +241,15 @@ def test_home_tiles_keys_and_soft_keys(app_for):
     app = app_for()
     titles = [m.title for m in __import__("canopener.device.modes", fromlist=["modes"]).modes()]
     assert titles[:6] == ["CAN", "Car", "Meter", "Data log", "System", "Profile builder"]
-    assert [k.label for k in app.softkey_slots()[:4]] == ["Connect", "Codes", "Live data", "Start log"]
-    press(app, pygame.K_F3)                               # soft key 3 = straight to CAN > Live
-    assert app.top.title == "CAN · Live"
+    assert [k.label for k in app.softkey_slots()[:4]] == ["CAN", "Car", "Meter", "Start log"]
+    press(app, pygame.K_F2)                               # soft key 2 = the Car tile, whatever is connected
+    assert app.top.title.startswith("Car")
+    press(app, pygame.K_HOME)
+    app.ctx.settings.set("device.button5", "soft")         # five soft keys: Data log on 4, the log on 5
+    assert [k.label for k in app.softkey_slots()] == ["CAN", "Car", "Meter", "Data log", "Start log"]
+    app.ctx.settings.set("device.button5", "back")
+    press(app, pygame.K_F1)
+    assert app.top.title.startswith("CAN")
     press(app, pygame.K_ESCAPE)
     assert len(app.stack) == 1
     app.step([pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1)])     # encoder / wheel moves the focus
@@ -257,8 +263,8 @@ def test_soft_key_and_tile_taps(app_for):
     app = app_for()
     keys, _, content = app.layout()
     slot_w = keys.w // 5
-    tap(app, (keys.x + slot_w * 1 + slot_w // 2, keys.centery))      # 2nd soft key on screen: Codes
-    assert app.top.title == "CAN · Codes"
+    tap(app, (keys.x + slot_w * 1 + slot_w // 2, keys.centery))      # 2nd soft key on screen: Car
+    assert app.top.title.startswith("Car")
     app.home()
     app.step([])
     tiles = app.top.grid.layout(content, 5, 1, 1)                    # where the home screen drew its tiles
@@ -650,9 +656,8 @@ def test_car_tests_page_runs_readiness_and_test_results(app_for, tmp_path, monke
     car.show_page_titled("Codes")
     app.step([])
     assert ctx.wait_idle(15)
-    car.page.more_obd()                                  # the Car tile's Codes > More points there
-    app.step([])
-    assert isinstance(app.top, InfoDialog) and "Tests page" in app.top.lines[0]
+    app.step([])                                         # the Car tile's Codes has no More... (Tests has it)
+    assert app.softkey_slots()[1] is None
 
 
 def test_test_results_on_the_codes_page(app_for):
@@ -1133,7 +1138,7 @@ def test_event_tones_volume_and_touch_chirps(app_for, monkeypatch):
     s.set("sound.volume", 50)
     # touch chirps: off by default, on in System > Sound; once per press, not per soft key too
     keys, _, _ = app.layout()
-    pos = (keys.x + keys.w // 5 * 2 + keys.w // 10, keys.centery)     # soft key 3: Live data, then Reset min/max
+    pos = (keys.x + keys.w // 5 * 1 + keys.w // 10, keys.centery)     # soft key 2: the Car tile, then Settings
     app.step([pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos),
               pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=pos)])
     assert len(played) == n
@@ -2568,17 +2573,18 @@ def test_control_mapping_tests_and_remaps_the_buttons(app_for, monkeypatch):
 
 
 def test_soft_key_5_has_a_job_on_each_screen(app_for):
-    """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button gets a job of
-    the page's own: Codes reads Read again / Active / More... / Clear / Live data, Live and Bus start
-    the log, Home opens the Meter; a page with nothing for it gets Home; a dialog gets nothing."""
+    """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button is the log on
+    Home, the Meter and every CAN / Car page, so it's always the same button; Codes reads Read again /
+    Live data / More... / Clear...; a tool tile's page gets Home; a dialog gets nothing."""
     from canopener.device.screens.base import ConfirmDialog
     from canopener.device.screens.can import CodesPage
     app = app_for(**{"device__button5": "soft"})
     labels = lambda: [k.label if k else None for k in app.softkey_slots()]  # noqa: E731
-    assert labels()[4] == "Meter"
+    assert labels()[3:] == ["Data log", "Start log"]
     app.open_mode("can")
+    assert labels()[4] == "Start log"                       # Connect, not connected
     app.top.show_page(CodesPage)
-    assert labels() == ["Read again", "Active", "More...", "Clear...", "Live data"]
+    assert labels() == ["Read again", "Live data", "More...", "Clear...", "Start log"]
     app.top._go(2)                                          # Live
     assert labels()[4] == "Start log"
     app.top._go(3)                                          # Bus
@@ -2589,7 +2595,7 @@ def test_soft_key_5_has_a_job_on_each_screen(app_for):
     assert labels()[4] is None
     app.pop()
     app.open_mode("meter")
-    assert labels()[4] == "CAN"
+    assert labels()[4] == "Start log"
     app.ctx.settings.set("device.button5", "back")          # Back on button 5: the usual four, then Back
     app.open_mode("can")
     app.top.show_page(CodesPage)

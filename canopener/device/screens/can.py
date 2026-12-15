@@ -18,7 +18,7 @@ from .. import input as inp
 from .. import ui as icons
 from ..context import bitrate_label
 from ..ui import ListView
-from .base import InfoDialog, Screen, SoftKey, Targets, choose, confirm, empty_state, progress_card
+from .base import InfoDialog, Screen, SoftKey, Targets, choose, confirm, empty_state, log_key, progress_card
 from .connect import LAMPS, ConnectPage, lamp_status
 from .live import LivePage
 from .log import LogScreen
@@ -73,9 +73,6 @@ def kinds_text(kinds: tuple) -> str:
     return ", ".join(kinds).capitalize()
 
 
-def _log_key(ctx) -> SoftKey:
-    """Start / stop the data log: the fifth button's job where watching is what the page is for."""
-    return SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)
 
 
 # ----------------------------------------------------------------------------
@@ -126,32 +123,33 @@ class CodesPage(Screen):
         r = item[1]
         return Code(spn=r.spn, fmi=r.fmi, sa=r.sa)
 
+    def _more_key(self, can: bool):
+        """More...: the Car tile's checks are on its Tests page, so there it's only there for the
+        note about a machine that answers almost nothing (``obd_thin``)."""
+        if self.obd and getattr(self.parent, "HAS_TESTS", False) and not self.ctx.obd_thin:
+            return None
+        return SoftKey("More...", self.more_obd if self.obd else self.more, enabled=can)
+
+    def _clear_key(self, can: bool):
+        if self.obd:
+            return SoftKey("Clear...", self.clear_obd, enabled=can and self.ctx.can_transmit)
+        return SoftKey("Clear...", self.clear_j1939, enabled=can)       # says why in listen-only
+
     def softkeys(self):
         ctx = self.ctx
         can = ctx.live and not ctx.busy
         live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
-        if self.obd:
-            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
-                    SoftKey("More...", self.more_obd, enabled=can),
-                    SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live]
-        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
-                SoftKey("More...", self.more, enabled=can),
-                SoftKey("Clear...", self.clear_j1939, enabled=can), live]      # says why in listen-only
+        read = SoftKey("Read again", (lambda: ctx.read_codes()) if self.obd else (lambda: ctx.read_codes("full")),
+                       enabled=can)
+        return [read, self._more_key(can), self._clear_key(can), live]
 
     def softkeys5(self):
-        """Five buttons: everything the codes page does without a menu."""
+        """Five buttons: More... on 3 and Clear... on 4 on both tiles, the log on 5 (only the codes
+        on now, or only the history, are in More...)."""
         ctx = self.ctx
         can = ctx.live and not ctx.busy
-        live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
-        if self.obd:
-            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
-                    SoftKey("More...", self.more_obd, enabled=can),
-                    SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live,
-                    _log_key(ctx)]
-        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
-                SoftKey("Active", lambda: ctx.read_codes("active"), enabled=can),
-                SoftKey("More...", self.more, enabled=can),                   # stored, DPF
-                SoftKey("Clear...", self.clear_j1939, enabled=can), live]     # says why in listen-only
+        read, _more, _clear, live = self.softkeys()
+        return [read, live, self._more_key(can), self._clear_key(can), log_key(ctx)]
 
     def more(self):
         def pick(what):
@@ -186,12 +184,8 @@ class CodesPage(Screen):
                 from ...core.obd import THIN_NOTE
                 self.app.push(InfoDialog(self.app, "No codes, but is that right?", [THIN_NOTE]))
         thin = [("Why 'no codes' may be wrong on this machine", "thin")] if self.ctx.obd_thin else []
-        if getattr(self.parent, "HAS_TESTS", False):     # the Car tile: those are on its Tests page
-            if thin:
-                choose(self.app, "Codes", thin, None, pick)
-            else:
-                self.app.push(InfoDialog(self.app, "Codes", [
-                    "Readiness, test results and the deep probes are on the Tests page (left)."]))
+        if getattr(self.parent, "HAS_TESTS", False):     # the Car tile: the rest is on its Tests page
+            choose(self.app, "Codes", thin, None, pick)
             return
         opts = thin + [
             ("Ready for an emissions test?", "ready"),
@@ -568,7 +562,7 @@ class BusPage(Screen):
                 "the machine.", "Save", lambda: ctx.toast(ctx.remember_modules()), danger=False)
 
     def key5(self):
-        return _log_key(self.ctx)
+        return log_key(self.ctx)
 
     def _connect(self):
         self.ctx.auto_connect()
@@ -718,7 +712,12 @@ class CanScreen(Screen):
         return self.page.softkeys()
 
     def softkeys5(self):
-        return self.page.softkeys5()
+        """The page's keys; button 5 is the log on every page of the tile that leaves it free, so
+        it's always the same button (the Data log page has its own Start there)."""
+        keys = (list(self.page.softkeys5() or []) + [None] * 5)[:5]
+        if keys[4] is None and type(self.page).__name__ != "LogScreen":
+            keys[4] = log_key(self.ctx)
+        return keys
 
     def back_key(self):
         return self.page.back_key()

@@ -21,6 +21,12 @@ class SoftKey:
     active: bool = False        # drawn highlighted (a mode that's on)
 
 
+def log_key(ctx) -> SoftKey:
+    """Start / stop the data log: the same button on every page that has it (button 5 with five
+    soft keys, else button 4 on Home, the Meter and Connect)."""
+    return SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)
+
+
 class Screen:
     title = ""
     modal = False               # dialogs: drawn over the screen underneath

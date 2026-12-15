@@ -14,7 +14,7 @@ from .. import input as inp
 from .. import ui as icons
 from ..ui import ListView
 from .base import InfoDialog, Screen, SoftKey, Targets, confirm, empty_state, progress_card
-from .can import CanScreen, CodesPage, _log_key, book_lines
+from .can import CanScreen, CodesPage, book_lines, log_key
 from .connect import ConnectPage
 from .live import LivePage
 from .log import LogScreen
@@ -210,7 +210,7 @@ class ScanPage(Screen):
                 SoftKey("More...", self.more)]
 
     def softkeys5(self):
-        return self.softkeys() + [_log_key(self.ctx)]
+        return (list(self.softkeys()) + [None] * 4)[:4] + [log_key(self.ctx)]
 
     def more(self):
         from .base import choose
@@ -422,7 +422,7 @@ class TestsPage(CodesPage):
         return [SoftKey("Run", lambda: self.run(self.view.focus), enabled=self._ready())]
 
     def softkeys5(self):
-        return self.softkeys() + [_log_key(self.ctx)]
+        return (list(self.softkeys()) + [None] * 4)[:4] + [log_key(self.ctx)]
 
     def _ready(self) -> bool:
         ctx = self.ctx

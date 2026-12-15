@@ -25,7 +25,7 @@ from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, named_
 from ...obd import pid_name
 from .. import input as inp
 from ..ui import GridView, ListView, draw_scroll_bar, scroll_bar_w
-from .base import Screen, SoftKey, empty_state
+from .base import Screen, SoftKey, empty_state, log_key
 
 TRACE_SECONDS = 60
 VIEW = "device.live_view"           # {"grid": bool, "picks": [[model, signal key, source], ...], "zoom": pick,
@@ -313,16 +313,16 @@ class LivePage(Screen):
     # --- input ---
     def softkeys(self):
         ctx = self.ctx
-        keys = [SoftKey("List" if self.big else "Grid", self.toggle_big, enabled=bool(self.picked()) or self.big),
-                SoftKey("All" if self.only_picked else "Picked", self.toggle_picked, active=self.only_picked),
+        # toggles keep their label and light up while on
+        keys = [SoftKey("Grid", self.toggle_big, enabled=bool(self.picked()) or self.big, active=self.big),
+                SoftKey("Picked only", self.toggle_picked, active=self.only_picked),
                 SoftKey("Try anyway", ctx.try_obd_anyway, enabled=not ctx.busy)
                 if ctx.protocol == profiles.OBD2 and ctx.obd_none_listed else SoftKey("Reset min/max", self.reset)]
         if ctx.protocol == profiles.OBD2:
             st = ctx.obd_streamer
-            keys.append(SoftKey("Stop" if st and st.running else "Stream", ctx.toggle_obd_stream,
-                                enabled=st is not None, active=bool(st and st.running)))
+            keys.append(SoftKey("Ask", ctx.toggle_obd_stream, enabled=st is not None, active=bool(st and st.running)))
         elif ctx.can_ask:
-            keys.append(SoftKey("Stop asking" if ctx.asking else "Ask", ctx.toggle_asking, active=ctx.asking))
+            keys.append(SoftKey("Ask", ctx.toggle_asking, active=ctx.asking))
         else:
             keys.append(SoftKey("Clear picks", self.clear_picks, enabled=bool(self.picked())))
         return keys
@@ -336,8 +336,7 @@ class LivePage(Screen):
 
     def key5(self):
         """Watching values is when a log is wanted."""
-        ctx = self.ctx
-        return SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)
+        return log_key(self.ctx)
 
     def toggle_big(self):
         self.big = not self.big
