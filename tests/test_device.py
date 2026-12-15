@@ -241,9 +241,15 @@ def test_home_tiles_keys_and_soft_keys(app_for):
     app = app_for()
     titles = [m.title for m in __import__("canopener.device.modes", fromlist=["modes"]).modes()]
     assert titles[:6] == ["CAN", "Car", "Meter", "Data log", "System", "Profile builder"]
-    assert [k.label for k in app.softkey_slots()[:4]] == ["Connect", "Codes", "Live data", "Start log"]
-    press(app, pygame.K_F3)                               # soft key 3 = straight to CAN > Live
-    assert app.top.title == "CAN · Live"
+    assert [k.label for k in app.softkey_slots()[:4]] == ["CAN", "Car", "Meter", "Start log"]
+    press(app, pygame.K_F2)                               # soft key 2 = the Car tile, whatever is connected
+    assert app.top.title.startswith("Car")
+    press(app, pygame.K_HOME)
+    app.ctx.settings.set("device.button5", "soft")         # five soft keys: Data log on 4, the log on 5
+    assert [k.label for k in app.softkey_slots()] == ["CAN", "Car", "Meter", "Data log", "Start log"]
+    app.ctx.settings.set("device.button5", "back")
+    press(app, pygame.K_F1)
+    assert app.top.title.startswith("CAN")
     press(app, pygame.K_ESCAPE)
     assert len(app.stack) == 1
     app.step([pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-1)])     # encoder / wheel moves the focus
@@ -257,8 +263,8 @@ def test_soft_key_and_tile_taps(app_for):
     app = app_for()
     keys, _, content = app.layout()
     slot_w = keys.w // 5
-    tap(app, (keys.x + slot_w * 1 + slot_w // 2, keys.centery))      # 2nd soft key on screen: Codes
-    assert app.top.title == "CAN · Codes"
+    tap(app, (keys.x + slot_w * 1 + slot_w // 2, keys.centery))      # 2nd soft key on screen: Car
+    assert app.top.title.startswith("Car")
     app.home()
     app.step([])
     tiles = app.top.grid.layout(content, 5, 1, 1)                    # where the home screen drew its tiles
@@ -617,7 +623,10 @@ def test_readiness_in_words_on_the_codes_page(app_for):
     app.top.page.readiness()
     assert ctx.wait_idle()
     app.step([])
-    assert "emissions test" in app.top.title and any("Check-engine light" in x for x in app.top.lines)
+    texts = [x[0] if isinstance(x, tuple) else x for x in app.top.lines]
+    assert "emissions test" in app.top.title and any("Check-engine light" in x for x in texts)
+    assert app.top.lines[0][0].startswith("Not ready") and app.top.lines[0][1] == "bad"    # the vehicle first
+    assert ("Check-engine light: ON, 2 confirmed code(s)", "bad") in app.top.lines
 
 
 def test_car_tests_page_runs_readiness_and_test_results(app_for, tmp_path, monkeypatch):
@@ -650,9 +659,8 @@ def test_car_tests_page_runs_readiness_and_test_results(app_for, tmp_path, monke
     car.show_page_titled("Codes")
     app.step([])
     assert ctx.wait_idle(15)
-    car.page.more_obd()                                  # the Car tile's Codes > More points there
-    app.step([])
-    assert isinstance(app.top, InfoDialog) and "Tests page" in app.top.lines[0]
+    app.step([])                                         # the Car tile's Codes has no More... (Tests has it)
+    assert app.softkey_slots()[1] is None
 
 
 def test_test_results_on_the_codes_page(app_for):
@@ -668,6 +676,8 @@ def test_test_results_on_the_codes_page(app_for):
     assert ctx.wait_idle(10)
     app.step([])
     assert app.top.title == "Test results" and "test(s)" in app.top.lines[0]
+    fails = [x for x in app.top.lines if isinstance(x, tuple)]           # failures first, in red
+    assert fails and fails[0][0].startswith("FAIL") and fails[0][1] == "bad" and app.top.lines[1] == fails[0]
 
 
 @pytest.mark.parametrize("size", [(800, 480), (1280, 720), (1280, 800)])
@@ -1133,7 +1143,7 @@ def test_event_tones_volume_and_touch_chirps(app_for, monkeypatch):
     s.set("sound.volume", 50)
     # touch chirps: off by default, on in System > Sound; once per press, not per soft key too
     keys, _, _ = app.layout()
-    pos = (keys.x + keys.w // 5 * 2 + keys.w // 10, keys.centery)     # soft key 3: Live data, then Reset min/max
+    pos = (keys.x + keys.w // 5 * 1 + keys.w // 10, keys.centery)     # soft key 2: the Car tile, then Settings
     app.step([pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos),
               pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=pos)])
     assert len(played) == n
@@ -2074,7 +2084,7 @@ def test_bus_explorer_lists_every_field_live_and_names_one(app_for):
     time.sleep(1.5)
     ctx.fieldwatch.refresh()
     labels = [r.label for r in home.rows.refresh()]
-    assert any(lb.startswith("Listening:") for lb in labels) and "Explore the bus" in labels
+    assert any(lb.startswith("Listening") for lb in labels) and "Explore the bus" in labels
     home.explore()
     screen = app.top
     assert isinstance(screen, explore.ExploreScreen)
@@ -2568,17 +2578,18 @@ def test_control_mapping_tests_and_remaps_the_buttons(app_for, monkeypatch):
 
 
 def test_soft_key_5_has_a_job_on_each_screen(app_for):
-    """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button gets a job of
-    the page's own: Codes reads Read again / Active / More... / Clear / Live data, Live and Bus start
-    the log, Home opens the Meter; a page with nothing for it gets Home; a dialog gets nothing."""
+    """With Back on a button of its own (Button 5 does: Soft key 5) the fifth button is the log on
+    Home, the Meter and every CAN / Car page, so it's always the same button; Codes reads Read again /
+    Live data / More... / Clear...; a tool tile's page gets Home; a dialog gets nothing."""
     from canopener.device.screens.base import ConfirmDialog
     from canopener.device.screens.can import CodesPage
     app = app_for(**{"device__button5": "soft"})
     labels = lambda: [k.label if k else None for k in app.softkey_slots()]  # noqa: E731
-    assert labels()[4] == "Meter"
+    assert labels()[3:] == ["Data log", "Start log"]
     app.open_mode("can")
+    assert labels()[4] == "Start log"                       # Connect, not connected
     app.top.show_page(CodesPage)
-    assert labels() == ["Read again", "Active", "More...", "Clear...", "Live data"]
+    assert labels() == ["Read again", "Live data", "More...", "Clear...", "Start log"]
     app.top._go(2)                                          # Live
     assert labels()[4] == "Start log"
     app.top._go(3)                                          # Bus
@@ -2589,7 +2600,7 @@ def test_soft_key_5_has_a_job_on_each_screen(app_for):
     assert labels()[4] is None
     app.pop()
     app.open_mode("meter")
-    assert labels()[4] == "CAN"
+    assert labels()[4] == "Start log"
     app.ctx.settings.set("device.button5", "back")          # Back on button 5: the usual four, then Back
     app.open_mode("can")
     app.top.show_page(CodesPage)
@@ -2951,8 +2962,12 @@ def test_about_the_vehicle_reads_each_modules_mode_09_info(app_for, tmp_path, mo
     assert ctx.wait_idle(10)
     app.step([])
     assert isinstance(app.top, InfoDialog) and app.top.title == "The vehicle"
-    text = "\n".join(app.top.lines)
+    lines = app.top.lines
+    text = "\n".join(x[0] if isinstance(x, tuple) else x for x in lines)
     assert "SIMCAL-01A" in text and "SIMTCM-02B" in text
+    heads = [x for x in lines if isinstance(x, tuple)]       # a group's name once, over its counters
+    assert ("In-use performance (spark):", "accent") in heads and "Ignition cycles: 450" in lines
+    assert not any(isinstance(x, str) and x.startswith("In-use performance") for x in lines)
 
 
 def test_folded_live_groups_are_asked_in_the_background(app_for):
@@ -3028,3 +3043,121 @@ def test_tests_page_greys_out_the_deep_probes_on_a_can_car(app_for, tmp_path, mo
     page.run(k)
     app.step([])
     assert not isinstance(app.top, InfoDialog) and ctx.current_toast() == page.refusal(k)
+
+
+# --- layout (the 2026-12-15 walk through every screen) ------------------------------------------
+def test_grid_rows_are_balanced():
+    from canopener.device.ui import GridView
+    g = GridView()
+    tiles = g.layout(pygame.Rect(0, 0, 1000, 500), 5, 200, 100)
+    assert g.cols == 3 and len({r.y for r in tiles}) == 2            # 3 + 2, not 4 + 1
+    g.layout(pygame.Rect(0, 0, 1000, 500), 8, 200, 100)
+    assert g.cols == 4
+
+
+def test_live_names_minmax_and_raw():
+    from types import SimpleNamespace as NS
+
+    from canopener.device.screens.live import RAW, fmt_value, split_name
+    shared = {"Emission control device run time (AECD 6-10)"}
+    assert split_name("Emission control device run time (AECD 6-10): AECD 9 timer 1 ?", shared) == \
+        ("AECD 9 timer 1 ?", "Emission control device run time (AECD 6-10)")
+    assert split_name("Boost pressure: sensor A", shared) == ("Boost pressure: sensor A", "")
+    sig = NS(unit="%", decimals=1, enum=False, out_of_range=lambda v: False)
+    row = NS(sig=sig, key="k", value=13.7, lo=13.7, hi=13.7)
+    assert fmt_value(None, row, "metric")[2] == ""                     # hasn't moved: no "13.7 - 13.7"
+    row.hi = 14.2
+    assert fmt_value(None, row, "metric")[2] == "13.7 - 14.2"
+    raw = NS(sig=NS(unit=RAW), key="r", value="07 B3 06 00 00 02", recent=())
+    assert fmt_value(None, raw, "metric")[1] == RAW                   # drawn small, marked raw
+
+
+def test_dialogs_fit_what_they_hold(app_for):
+    from canopener.device.screens.base import ChoiceDialog, Dialog, InfoDialog
+    app = app_for(size=(1024, 600))
+    panels = []
+    real = Dialog.panel
+
+    def spy(self, ui, rect, *a, **kw):
+        panels.append(real(self, ui, rect, *a, **kw))
+        return panels[-1]
+    Dialog.panel = spy
+    try:
+        app.push(ChoiceDialog(app, "Pick", [("One", 1), ("Two", 2)], 1, lambda v: None))
+        app.step([])
+        app.pop()
+        app.push(InfoDialog(app, "Note", ["One line."]))
+        app.step([])
+        app.pop()
+        app.push(InfoDialog(app, "Long", [f"line {i}" for i in range(80)]))
+        app.step([])
+    finally:
+        Dialog.panel = real
+    two, one, long = panels
+    assert two.h < 600 * .5 and one.h < 600 * .4 and long.h > 1.5 * two.h     # long ones keep the full size
+
+
+def test_meter_lamp_hidden_with_every_channel_off(app_for):
+    app = app_for(**{"meters__sim": True})
+    hub = app.ctx.hub
+    assert hub.sources()
+    pills = []
+    real = app.ui.pill
+    app.ui.pill = lambda r, level, label, *a, **kw: (pills.append(label), real(r, level, label, *a, **kw))[1]
+    app.step([])
+    assert "Meter" in pills
+    hub.set_off([c.id for c in hub.all_channels()])
+    pills.clear()
+    app.step([])
+    assert "Meter" not in pills                     # nothing switched on: no lamp saying "Meter"
+
+
+def test_car_readouts_after_a_scan(app_for, tmp_path, monkeypatch):
+    """The Car tile after a scan: Codes says where the scan's other codes are, the Connect card
+    names a code, the tile counts modules, Scan rows give both addresses."""
+    from canopener.core import config
+    from canopener.device.screens import car as carscreen
+    from canopener.device.screens.can import CodesPage
+    from canopener.device.screens.connect import worst_code
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("car")
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    ctx.car_scan(False)
+    assert ctx.wait_idle(20)
+    app.open_mode("car")
+    app.top.show_page(CodesPage)
+    ctx.read_codes()
+    assert ctx.wait_idle(15) and ctx.obd_codes
+    more = app.top.page._scan_only()
+    assert more.startswith("The scan also found") and "ABS / stability control" in more and "Scan page" in more
+    assert worst_code(ctx) and not worst_code(ctx).startswith("P0")      # in words, not the number
+    assert carscreen.status(ctx).startswith("5 modules · 2003 Honda")
+    assert ctx.car_report.modules[0].where_both() == "7E0/7E8"
+
+
+def test_machine_named_by_its_picked_profile_and_auto_words():
+    from canopener.core import auto, profiles
+    from canopener.core.autoconnect import Identity
+    from canopener.uds.target import Target
+    s = Settings()
+    ctx = DeviceContext(s)
+    try:
+        ctx.apply_profile("zapi-combiacx")
+        ctx.connection = object()                               # (what machine_text looks at)
+        ctx.identity = Identity(None, "11-bit CAN traffic", std_only=True)
+        assert ctx.machine_text() == profiles.active().name     # picked for it: named by it
+        ctx.apply_profile("generic-canopen")
+        assert ctx.machine_text() == "11-bit CAN traffic"
+    finally:
+        ctx.connection = None
+        ctx.shutdown()
+    m = auto.Machine()
+    m.gaps = [auto.NOT_ASKED]
+    assert m.short().endswith("nodes not asked (no heartbeat)")
+    m.gaps = []
+    m.signals = [{"name": "Node 01: 2001:01"}, {"name": "Node 01: Motor speed"}]
+    assert "2 values mapped, 1 named" in m.short()
+    assert Target(0x18DA28F1, 0x18DAF128, extended=True).pair() == "18DA28F1/18DAF128"

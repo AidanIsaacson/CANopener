@@ -63,6 +63,32 @@ def words(s: MonitorStatus) -> list[str]:
     return out + [f"{m.name}: {'finished' if m.complete else 'NOT FINISHED'}" for m in s.monitors if m.supported]
 
 
+def verdict(statuses: list[MonitorStatus]) -> tuple[str, bool]:
+    """One answer for the whole vehicle from every module's status: (words, ready). The light is
+    the engine module's to switch on, but any module that says it's on counts; a self-test any
+    module hasn't finished keeps the vehicle from being ready."""
+    mil = any(s.mil for s in statuses)
+    codes = sum(s.dtc_count for s in statuses)
+    left = list(dict.fromkeys(m.name for s in statuses for m in s.incomplete))
+    if mil or codes:
+        why = "the check-engine light is on" if mil else "codes are stored"
+        return ("Not ready for an emissions test: " + why
+                + (f"; not finished: {', '.join(left)}" if left else ""), False)
+    if left:
+        return (f"Not ready yet: {', '.join(left)} not finished since the codes were last cleared or "
+                "the battery was disconnected. Normal driving finishes them", False)
+    return "Ready: every self-test has finished and the check-engine light is off", True
+
+
+def module_lines(s: MonitorStatus) -> list[tuple[str, bool]]:
+    """One module's part under the vehicle's answer: its light and codes, then each self-test it
+    supports, as (words, fine)."""
+    return ([(f"Check-engine light: {'ON' if s.mil else 'off'}, {s.dtc_count} confirmed code(s)",
+              not s.mil and not s.dtc_count)]
+            + [(f"{m.name}: {'finished' if m.complete else 'NOT FINISHED'}", m.complete)
+               for m in s.monitors if m.supported])
+
+
 def decode_monitor_status(data: bytes) -> MonitorStatus:
     a, b, c, d = (bytes(data) + b"\x00" * 4)[:4]
     s = MonitorStatus(mil=bool(a & 0x80), dtc_count=a & 0x7F, compression=bool(b & 0x08))

@@ -2109,6 +2109,10 @@ class DeviceContext:
         """What this is, in a few words: "J1939 machine", "OBD-II vehicle", "Identifying..."."""
         if self.connection is None:
             return ""
+        if self.identity.protocol is None:          # the traffic alone doesn't say ("11-bit CAN traffic"):
+            p = profiles.active()                   # the profile someone picked for it does
+            if p is not None and not p.replaceable:
+                return p.name
         if self.identity.text:
             return self.identity.text
         if self.protocol == profiles.OBD2:
@@ -2261,6 +2265,11 @@ class DeviceContext:
                 self._fps = (s.rx_count - prev[1]) / (now - prev[0])
             self._fps_mark = (now, s.rx_count)
         return getattr(self, "_fps", 0.0)
+
+    @property
+    def fps_known(self) -> bool:
+        """``frames_per_second`` has counted a whole second yet (before that it says 0)."""
+        return hasattr(self, "_fps")
 
     @property
     def unsaved(self) -> bool:

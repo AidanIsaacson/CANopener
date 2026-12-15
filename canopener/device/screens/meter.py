@@ -16,7 +16,7 @@ import pygame
 from ...core import measure
 from .. import input as inp
 from ..ui import GridView
-from .base import Row, RowList, Screen, SoftKey
+from .base import Row, RowList, Screen, SoftKey, log_key
 from .live import draw_value_tile
 
 ZOOM = "device.meter_zoom"          # the enlarged channel's row key, kept between screens and restarts
@@ -87,13 +87,14 @@ class MeterScreen(Screen):
         return [SoftKey("Hold", self.toggle_hold, active=self.hold is not None),
                 SoftKey("Inputs", self.inputs),
                 SoftKey("Reset min/max", ctx.meter_live.reset_minmax),         # where Live has it
-                SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)]
+                log_key(ctx)]
 
-    def key5(self):
-        """Recording: mark the moment. Otherwise across to the CAN side."""
-        if self.ctx.recording:
-            return SoftKey("Timestamp", self.ctx.tag)
-        return SoftKey("CAN", lambda: self.app.open_mode("can"))
+    def softkeys5(self):
+        """Five buttons: the log on 5 like every other page; Timestamp on 4 while it records."""
+        keys = self.softkeys()
+        if len(keys) < 4:                       # no meter yet: Simulated, Setup
+            return (keys + [None] * 4)[:4] + [log_key(self.ctx)]
+        return keys[:3] + [SoftKey("Timestamp", self.ctx.tag) if self.ctx.recording else None, keys[3]]
 
     def use_sim(self):
         self.ctx.settings.set("meters.sim", True)

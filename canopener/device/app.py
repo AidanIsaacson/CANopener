@@ -593,7 +593,7 @@ class DeviceApp:
         two = ctx.second is not None
         pw = min(round(t.touch * 4.4), (right - x) // (3 if two else 2))
         srcs = ctx.hub.sources()
-        if srcs:
+        if srcs and ctx.hub.channels():     # every channel switched off: nothing to say "Meter" about
             worst = _worst([s.status.level for s in srcs])
             r = pygame.Rect(right - round(t.touch * 2), rect.y + t.pad, round(t.touch * 2), rect.h - 2 * t.pad)
             u.pill(r, worst, "Meter")

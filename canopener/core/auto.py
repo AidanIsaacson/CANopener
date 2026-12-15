@@ -71,6 +71,7 @@ SWEEP_LISTEN = 0.8          # after asking every node number
 J1939_LISTEN = 1.5          # after the J1939 requests (BAM answers take a moment)
 PDO_LIMIT = 8
 NOT_ASKED = "11-bit traffic with no CANopen heartbeat: its senders weren't asked"
+_NUMBER_ONLY = re.compile(r"(^|: )[0-9A-F]{4}:[0-9A-F]{2}$")     # "Node 01: 2001:01": mapped, not named
 OBJECT_NUMBER = re.compile(r"\b[0-9A-F]{4}:[0-9A-F]{2}$")      # a value nothing names: "Node 20: 21FB:00"
 NO_ANSWER = "didn't answer SDO reads"
 NO_NAME = {"", "NA", "N/A", "-", "?", "NONE"}     # device names that say nothing (Zapi nodes answer "NA")
@@ -187,12 +188,19 @@ class Machine:
             bits.append(f"{known}/{len(self.modules)} identified")
         mapped, guessed = self.value_counts()
         if mapped:
-            bits.append(f"{mapped} values mapped")
+            named = self.named_count()
+            bits.append(f"{mapped} values mapped" + ("" if named == mapped else ", none named" if not named
+                                                      else f", {named} named"))
         if guessed:
             bits.append(f"{guessed} guessed")
         if self.reads:
             bits.append(f"{len(self.reads)} on request")
-        bits.append("complete" if self.complete else f"{len(self.gaps)} not found out")
+        if self.complete:
+            bits.append("complete")
+        elif self.gaps == [NOT_ASKED]:          # held back on purpose: say so, Ask anyway is beside it
+            bits.append("nodes not asked (no heartbeat)")
+        else:
+            bits.append(f"{len(self.gaps)} thing{'s' * (len(self.gaps) != 1)} not found out (Details)")
         return " · ".join(bits)
 
     def summary(self) -> str:
@@ -209,6 +217,10 @@ class Machine:
         if self.reads:
             bits.append(f"{len(self.reads)} on request")
         return " · ".join(bits)
+
+    def named_count(self) -> int:
+        """Values with a name (the device library's, CiA 301's), not just an object number."""
+        return sum(1 for s in self.signals if not _NUMBER_ONLY.search(s.get("name", "")))
 
     def value_counts(self) -> tuple[int, int]:
         """(values the nodes' maps or the device library lay out, values guessed from the traffic)."""

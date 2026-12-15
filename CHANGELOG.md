@@ -5,6 +5,34 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+- **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open
+  the **CAN**, **Car** and **Meter** tiles (and **Data log**) instead of always going to CAN pages,
+  even with a car connected. **Start log** is the same button on every CAN, Car and Meter page
+  (button 5 with five soft keys), and both Codes pages have **More...** and **Clear...** on the same
+  buttons. The connected Connect page's keys no longer repeat its cards: **Details** (the connection,
+  before only a tap on the lamps) and **Scan** / **Bus** instead. On/off keys keep their label and
+  light up while on (**Grid**, **Picked only**, **Ask**). The Car tile's Codes page drops a **More...**
+  that only pointed to its Tests page.
+- **Handheld screens with less dead space:** pop-ups are only as tall as what they say; Live's
+  units sit beside their values, a value's lowest - highest shows once it has moved, the grid's
+  numbers are bigger, and a value of a reading with several (the AECD timers) shows its own name,
+  with the reading's under it. Bytes nothing decodes yet are drawn small, marked *raw*, so they
+  don't pass for a reading. Five meter channels (or tiles) sit 3 + 2 instead of 4 + 1. **Ready for
+  an emissions test?** gives one answer for the whole vehicle first, with what isn't finished in red,
+  and **Test results** shows a failed self-test in red.
+  The Meter lamp in the status strip goes when every channel is switched off.
+- **Handheld readouts that say more:** the Car tile's Codes page says when the scan found codes it
+  doesn't list (ABS, airbags ...) and that they're on the Scan page; the Connect page's Codes card
+  names the code to look at first; the Car tile reads *5 modules · 2003 Honda*; the Scan page gives
+  each module's address both ways (*7E0/7E8*), as Codes and Live name it by its answer. A machine
+  whose traffic isn't recognised is called by the profile picked for it, not *11-bit CAN traffic*,
+  and Auto says *nodes not asked (no heartbeat)* rather than *1 not found out*. A CANopen value that
+  nothing names yet says so (*2001:01 (no name yet)*, and Auto's line *15 values mapped, none
+  named*), with its node named once. **About the vehicle** puts *In-use performance* over its
+  counters once instead of in front of each.
+- **OBD-II PID 71 (variable geometry turbo) decoded** from our 2019 F-550's recordings: the
+  commanded vane position (82 % at idle, 41-49 % above 1500 rpm), and the position, marked **?**
+  because it never moved there.
 - **Extended live data (OBDb) that keeps up** (checked on a 2013 Chevrolet Silverado HD diesel):
   a signalset covers a model's whole run of years and engines, and that truck refused most of it,
   so one pass took over a minute and the standard values slowed to one every 9 s. Now what a module

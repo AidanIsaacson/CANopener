@@ -131,9 +131,11 @@ def test_diesel_and_aftertreatment_pids():
         "commanded rail pressure A": 152160.0, "rail pressure A": 153340.0, "rail temp A": 37.0}
     assert PIDS[0x8D].values(b"\xff") == [("Throttle position G", 100.0, "%")]
     assert len(PIDS) >= 165
-    # named but not decoded: the car's own bytes, said to be raw (the F-550's VGT answer, 2026-12-14)
-    assert PIDS[0x71].values(bytes.fromhex("079006000002")) == [
-        ("Variable geometry turbo control", "07 90 06 00 00 02", "raw")]
+    # the F-550's VGT answers (2026-12-14): commanded A at idle and higher up, position A that never moved (?)
+    assert vals(0x71, bytes.fromhex("07D806000002")) == {"commanded A": 84.7059, "position A ?": 2.3529}
+    assert vals(0x71, bytes.fromhex("077406000002"))["commanded A"] == 45.4902
+    # named but not decoded: the car's own bytes, said to be raw
+    assert PIDS[0x72].values(bytes.fromhex("0102")) == [("Wastegate control", "01 02", "raw")]
     assert vals(0xA9, [1, 1, 0, 0]) == {"state": "on"} and vals(0xA9, [0, 1, 0, 0]) == {}
     assert PIDS[0xC7].values(bytes([0x01, 0x2C])) == [("Distance since reflash or module replacement", 300.0, "km")]
     assert vals(0xC6, [0, 0, 5, 0, 0, 0, 1]) == {

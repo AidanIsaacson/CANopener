@@ -613,7 +613,7 @@ in order within each group. Other docs refer to these by name.
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once
   to migrate) is the remaining step.
 * **The rest of SAE J1979.** *Partly done:* `obd/pids.py` decodes most Mode 01 PIDs; about 35 more
-  (`_NAMED`: VGT, wastegate, turbo temperatures, NTE status, AECD timers, PM / NOx sensors, WWH-OBD
+  (`_NAMED`: wastegate, turbo temperatures, NTE status, AECD timers, PM / NOx sensors, WWH-OBD
   ...) are named from the public PID list but shown raw, because their layouts aren't public in a
   form we can use. Decode each one when a recording confirms its layout (a car's answer with the
   dash or a gauge to compare), test it with those bytes, and move it out of `_NAMED`. PIDs B0-BF

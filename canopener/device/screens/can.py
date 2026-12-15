@@ -18,7 +18,7 @@ from .. import input as inp
 from .. import ui as icons
 from ..context import bitrate_label
 from ..ui import ListView
-from .base import InfoDialog, Screen, SoftKey, Targets, choose, confirm, empty_state, progress_card
+from .base import InfoDialog, Screen, SoftKey, Targets, choose, confirm, empty_state, log_key, progress_card
 from .connect import LAMPS, ConnectPage, lamp_status
 from .live import LivePage
 from .log import LogScreen
@@ -73,9 +73,6 @@ def kinds_text(kinds: tuple) -> str:
     return ", ".join(kinds).capitalize()
 
 
-def _log_key(ctx) -> SoftKey:
-    """Start / stop the data log: the fifth button's job where watching is what the page is for."""
-    return SoftKey("Stop log" if ctx.recording else "Start log", ctx.toggle_log, active=ctx.recording)
 
 
 # ----------------------------------------------------------------------------
@@ -126,32 +123,33 @@ class CodesPage(Screen):
         r = item[1]
         return Code(spn=r.spn, fmi=r.fmi, sa=r.sa)
 
+    def _more_key(self, can: bool):
+        """More...: the Car tile's checks are on its Tests page, so there it's only there for the
+        note about a machine that answers almost nothing (``obd_thin``)."""
+        if self.obd and getattr(self.parent, "HAS_TESTS", False) and not self.ctx.obd_thin:
+            return None
+        return SoftKey("More...", self.more_obd if self.obd else self.more, enabled=can)
+
+    def _clear_key(self, can: bool):
+        if self.obd:
+            return SoftKey("Clear...", self.clear_obd, enabled=can and self.ctx.can_transmit)
+        return SoftKey("Clear...", self.clear_j1939, enabled=can)       # says why in listen-only
+
     def softkeys(self):
         ctx = self.ctx
         can = ctx.live and not ctx.busy
         live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
-        if self.obd:
-            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
-                    SoftKey("More...", self.more_obd, enabled=can),
-                    SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live]
-        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
-                SoftKey("More...", self.more, enabled=can),
-                SoftKey("Clear...", self.clear_j1939, enabled=can), live]      # says why in listen-only
+        read = SoftKey("Read again", (lambda: ctx.read_codes()) if self.obd else (lambda: ctx.read_codes("full")),
+                       enabled=can)
+        return [read, self._more_key(can), self._clear_key(can), live]
 
     def softkeys5(self):
-        """Five buttons: everything the codes page does without a menu."""
+        """Five buttons: More... on 3 and Clear... on 4 on both tiles, the log on 5 (only the codes
+        on now, or only the history, are in More...)."""
         ctx = self.ctx
         can = ctx.live and not ctx.busy
-        live = SoftKey("Live data", self.show_live, enabled=self._has_live(self.focused()))
-        if self.obd:
-            return [SoftKey("Read again", lambda: ctx.read_codes(), enabled=can),
-                    SoftKey("More...", self.more_obd, enabled=can),
-                    SoftKey("Clear...", self.clear_obd, enabled=can and ctx.can_transmit), live,
-                    _log_key(ctx)]
-        return [SoftKey("Read again", lambda: ctx.read_codes("full"), enabled=can),
-                SoftKey("Active", lambda: ctx.read_codes("active"), enabled=can),
-                SoftKey("More...", self.more, enabled=can),                   # stored, DPF
-                SoftKey("Clear...", self.clear_j1939, enabled=can), live]     # says why in listen-only
+        read, _more, _clear, live = self.softkeys()
+        return [read, live, self._more_key(can), self._clear_key(can), log_key(ctx)]
 
     def more(self):
         def pick(what):
@@ -186,12 +184,8 @@ class CodesPage(Screen):
                 from ...core.obd import THIN_NOTE
                 self.app.push(InfoDialog(self.app, "No codes, but is that right?", [THIN_NOTE]))
         thin = [("Why 'no codes' may be wrong on this machine", "thin")] if self.ctx.obd_thin else []
-        if getattr(self.parent, "HAS_TESTS", False):     # the Car tile: those are on its Tests page
-            if thin:
-                choose(self.app, "Codes", thin, None, pick)
-            else:
-                self.app.push(InfoDialog(self.app, "Codes", [
-                    "Readiness, test results and the deep probes are on the Tests page (left)."]))
+        if getattr(self.parent, "HAS_TESTS", False):     # the Car tile: the rest is on its Tests page
+            choose(self.app, "Codes", thin, None, pick)
             return
         opts = thin + [
             ("Ready for an emissions test?", "ready"),
@@ -221,12 +215,17 @@ class CodesPage(Screen):
             return
 
         def show(by_ecu):
-            lines = []
-            for ecu, s in by_ecu.items():
-                head = [ctx.obd_label(ecu)] if len(by_ecu) > 1 else []
-                lines += ([""] if lines else []) + head + readiness.words(s)
-            self.app.push(InfoDialog(self.app, "Ready for an emissions test?",
-                                     lines or ["No module answered. Is the key on?"]))
+            """The vehicle's answer first (a transmission alone isn't 'ready' with the engine's light
+            on), then each module's light and self-tests, what isn't finished in red."""
+            if not by_ecu:
+                lines = ["No module answered. Is the key on?"]
+            else:
+                words, ready = readiness.verdict(list(by_ecu.values()))
+                lines = [(words, "ok" if ready else "bad")]
+                for ecu, s in by_ecu.items():
+                    lines += [""] + ([ctx.obd_label(ecu)] if len(by_ecu) > 1 else [])
+                    lines += [text if fine else (text, "bad") for text, fine in readiness.module_lines(s)]
+            self.app.push(InfoDialog(self.app, "Ready for an emissions test?", lines))
         ctx.run_job("Reading readiness", ctx.obd_client.read_readiness, show, expect=1.0)
 
     def test_results(self):
@@ -242,8 +241,9 @@ class CodesPage(Screen):
                      "No test results reported (they fill in as the self-tests run while driving)."]
             for ecu, t in fails + [(e, t) for e, t in results if t.passed]:
                 v = f"{t.value:g} {t.unit}".strip()
-                lines.append(f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
-                             f"{v} (limits {t.minimum:g} to {t.maximum:g})")
+                line = (f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
+                        f"{v} (limits {t.minimum:g} to {t.maximum:g})")
+                lines.append(line if t.passed else (line, "bad"))          # failures in red
             self.app.push(InfoDialog(self.app, "Test results", lines))
         ctx.run_job("Reading test results", ctx.obd_client.read_test_results, show, expect=3.0)
 
@@ -414,7 +414,28 @@ class CodesPage(Screen):
             ui.text(r.summary() + " (Bus page)", (rect.x + t.pad, y + t.touch * .3), "body", "bad",
                     max_w=rect.w - 2 * t.pad)
             y += round(t.touch * .6)
+        more = self._scan_only() if self.obd else None
+        if more:
+            ui.text(more, (rect.x + t.pad, y + t.touch * .3), "body", "warn", max_w=rect.w - 2 * t.pad)
+            y += round(t.touch * .6)
         return y - rect.y
+
+    def _scan_only(self) -> str:
+        """The codes a car scan found that this list (the OBD-II modes) doesn't have: ABS, airbags,
+        body ... only answer the scan's own questions, so say where they are."""
+        r = self.ctx.car_report
+        if r is None:
+            return ""
+        here = {code for _, code, _ in fold_codes(self.ctx.obd_codes)}
+        where, n = [], 0
+        for m in r.modules:
+            new = {c.base for c in m.active_codes()} - here
+            if new:
+                n += len(new)
+                where.append(m.title())
+        if not n:
+            return ""
+        return f"The scan also found {n} code{'s' * (n != 1)} in {', '.join(where)}: Scan page"
 
     def _summary(self) -> str:
         ctx = self.ctx
@@ -568,7 +589,7 @@ class BusPage(Screen):
                 "the machine.", "Save", lambda: ctx.toast(ctx.remember_modules()), danger=False)
 
     def key5(self):
-        return _log_key(self.ctx)
+        return log_key(self.ctx)
 
     def _connect(self):
         self.ctx.auto_connect()
@@ -718,7 +739,12 @@ class CanScreen(Screen):
         return self.page.softkeys()
 
     def softkeys5(self):
-        return self.page.softkeys5()
+        """The page's keys; button 5 is the log on every page of the tile that leaves it free, so
+        it's always the same button (the Data log page has its own Start there)."""
+        keys = (list(self.page.softkeys5() or []) + [None] * 5)[:5]
+        if keys[4] is None and type(self.page).__name__ != "LogScreen":
+            keys[4] = log_key(self.ctx)
+        return keys
 
     def back_key(self):
         return self.page.back_key()
