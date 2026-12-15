@@ -3,7 +3,7 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.1 (2026-12-15)
 
 - **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open
   the **CAN**, **Car** and **Meter** tiles (and **Data log**) instead of always going to CAN pages,
