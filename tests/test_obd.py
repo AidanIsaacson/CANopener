@@ -147,9 +147,13 @@ def test_diesel_and_aftertreatment_pids():
     assert PIDS[0x7E].values(b"\x02") == [("PM not-to-exceed area", "outside", "")]
     aecd = vals(0x81, bytes.fromhex("15" + "000802260000ec27" + "00" * 8 + "0000125000000000" + "00" * 8
                                     + "000335b4000069b3"))
-    assert aecd == {"AECD 1 timer 1 ?": 524838.0, "AECD 1 timer 2 ?": 60455.0, "AECD 3 timer 1 ?": 4688.0,
-                    "AECD 3 timer 2 ?": 0.0, "AECD 5 timer 1 ?": 210356.0, "AECD 5 timer 2 ?": 27059.0}
+    assert aecd == {"AECD 1 timer 1 ?": 145.7883, "AECD 1 timer 2 ?": 16.7931, "AECD 3 timer 1 ?": 1.3022,
+                    "AECD 3 timer 2 ?": 0.0, "AECD 5 timer 1 ?": 58.4322, "AECD 5 timer 2 ?": 7.5164}
     assert "AECD 6 timer 2 ?" not in vals(0x82, bytes.fromhex("1f" + "00000000ffffffff" + "00" * 32))
+    o2 = vals(0x8C, bytes.fromhex("3322fd26d40000000068e1690000000000"))     # the F-550 at cruise
+    assert o2 == {"sensor 1 O2 ?": 13.6673, "sensor 2 O2 ?": 15.1672, "sensor 1 lambda ?": 3.2775,
+                  "sensor 2 lambda ?": 3.2812}
+    assert "sensor 1 lambda ?" not in vals(0x8C, bytes.fromhex("334f2c35c100000000ffffffff00000000"))  # fuel cut
     assert vals(0xA1, bytes.fromhex("0300dd000d00000000")) == {"bank 1 sensor 1": 221.0, "bank 1 sensor 2": 13.0}
     from canopener.obd.pids import pid_group
     assert all(pid_group(p) != "Other" for p in PIDS if p not in (0x01, 0x02, 0x41))

@@ -182,15 +182,15 @@ def _nte(pid: int, what: str) -> Pid:
 
 def _u32_or_none(d: bytes, i: int) -> float | None:
     raw = _need(d, i + 4)[i:i + 4]
-    return None if raw == b"\xff\xff\xff\xff" else float(int.from_bytes(raw, "big"))
+    return None if raw == b"\xff\xff\xff\xff" else int.from_bytes(raw, "big") / 3600
 
 
 def _aecd(pid: int, first: int) -> Pid:
     # Support bits for five emission control devices (AECDs), then two 4-byte run-time counters
     # each (41 bytes). The F-550's support bits match exactly the slots holding data, and the
-    # counters only rise, by up to 0.8 a second: seconds, most likely (marked ?).
+    # counters only rise, by up to 0.8 a second: seconds, most likely (marked ?), shown in hours.
     return Pid(pid, f"Emission control device run time (AECD {first}-{first + 4})", 41, fields=tuple(
-        (f"AECD {first + n} timer {t + 1} ?", "s", _bit(0, n, lambda d, i=1 + n * 8 + t * 4: _u32_or_none(d, i)))
+        (f"AECD {first + n} timer {t + 1} ?", "h", _bit(0, n, lambda d, i=1 + n * 8 + t * 4: _u32_or_none(d, i)))
         for n in range(5) for t in range(2)))
 
 
@@ -374,6 +374,15 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("glow plug lamp", "", _bit(0, 3, lambda d: "on" if d[1] & 8 else "off")))),
     _nte(0x7D, "NOx"), _nte(0x7E, "PM"),
     _aecd(0x81, 1), _aecd(0x82, 6), _aecd(0x89, 11), _aecd(0x8A, 16),
+    # Best guess, marked ?: support bits (sensors 1-4 for each value), four O2 concentrations,
+    # then four lambdas, 2 bytes each, FFFF = not available (fuel cut). On a 2019 F-550 (2026-12-14)
+    # the two track each other (r 0.92); lambda / 8192 came out 1.3-2.65 against 1.3-2.6 worked
+    # out from its MAF and fuel rate, O2 5-13 %. Confirm against a wideband gauge.
+    Pid(0x8C, "Wide-range O2 sensors", 17, fields=tuple(
+        (f"sensor {n + 1} O2 ?", "%", _bit(0, n, lambda d, i=1 + 2 * n: None if _u16(d, i) == 0xFFFF
+                                             else _u16(d, i) * 100 / 65536)) for n in range(4)) + tuple(
+        (f"sensor {n + 1} lambda ?", "", _bit(0, 4 + n, lambda d, i=9 + 2 * n: None if _u16(d, i) == 0xFFFF
+                                              else _u16(d, i) / 8192)) for n in range(4))),
     # Same layout as 83 (support bits, then ppm per sensor); the F-550's values track 83's.
     _each(0xA1, "NOx sensor (corrected)", _B1B2, "ppm", lambda d, n: float(_u16(d, 1 + 2 * n)), nbytes=9),
     Pid(0xA9, "ABS disable switch", 4, fields=(
