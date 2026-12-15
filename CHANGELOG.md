@@ -33,6 +33,35 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **OBD-II PID 71 (variable geometry turbo) decoded** from our 2019 F-550's recordings: the
   commanded vane position (82 % at idle, 41-49 % above 1500 rpm), and the position, marked **?**
   because it never moved there.
+- **Diesel trucks, checked on a 2019 Ford F-550 (6.7 diesel) through a Bluetooth adapter:**
+  - Live data that needs more than one CAN frame (exhaust temperatures, DPF pressure, the turbo, the
+    regeneration status) came through cut off after its first frame on some adapters; it's whole now.
+  - **Ready for an emissions test?** and the codes, asked of every module, only heard the
+    transmission once a maker's value had been asked of all modules (*ready, light off* while the
+    engine had a code and its light on). Fixed.
+  - New readings: fuel rail pressure control (PID 6D), the DPF regeneration status, its trigger and
+    the average time and distance between regenerations (8B), PTO / transmission / glow plug states
+    (65), the not-to-exceed areas (7D, 7E), the emission control devices' run-time counters (81, 82,
+    89, 8A, in hours, marked **?**), corrected NOx (A1), wide-range O2 (8C, a best guess marked **?**),
+    the ABS switch (A9), particulate control counters (C6) and distance since a reflash (C7). The
+    other standard PIDs without a public layout are shown by name with their bytes, marked *raw*.
+  - **Tests** on the Car tile's rail: readiness, **Test results** (Mode 06, failures first) and the
+    deep probes (greyed out on a CAN car, with the reason). Test results read with an unlisted signed
+    scaling are no longer shown as failures they aren't.
+  - **About the vehicle** reads each module's calibration IDs, CVNs, name and in-use counters.
+  - The quick scan also asks the modules the car's OBDb signalset reads (the F-550's body module, with
+    its codes, was only found by a full scan), and after connecting the VIN picks the signalset right
+    away, without a scan. A full scan through a Bluetooth adapter takes about 3 minutes instead of 7.5:
+    it moves on as soon as the adapter says nothing answered.
+  - Live with groups folded asks the open groups' values every round and the folded ones in between
+    (an open group's values refreshed about every second instead of every 12 s). The battery voltage
+    at the OBD port is read every 15 s unless it's picked, enlarged or the Meter screen is open.
+- **A log started before the clock was set** (the handheld has no battery-backed clock, so it starts
+  at the last time it knew until the network corrects it) ran *43 hours* with an empty gap. The jump is
+  noticed now, and the times recorded before it are moved onto the corrected clock when it's saved.
+- `scripts/elm_trace.py` reads a Bluetooth adapter's raw trace: timing, raw answers per PID, how often
+  each value was asked, Mode 22 answers decoded by an OBDb signalset (CLAUDE.md: *Checking the app on
+  a real vehicle*).
 - **Extended live data (OBDb) that keeps up** (checked on a 2013 Chevrolet Silverado HD diesel):
   a signalset covers a model's whole run of years and engines, and that truck refused most of it,
   so one pass took over a minute and the standard values slowed to one every 9 s. Now what a module
@@ -90,7 +119,7 @@ on an older one, `git checkout v0.3.2` in its checkout.
   "0.1…" with three tiles side by side.
 - **A module that doesn't answer the code read** is shown as not read in the car scan. It showed
   as "OK, no codes" before.
-- **Ready for an emissions test?** on the handheld (a car's **Codes > More...**): the check-engine
+- **Ready for an emissions test?** on the handheld (now on the Car tile's **Tests** page): the check-engine
   light and each self-test, finished or not, in plain words.
 - **Auto works out which controller is traction and which is hydraulics.** The same AC motor
   controller can do either job, so Auto puts several clues together: what the controller calls itself,

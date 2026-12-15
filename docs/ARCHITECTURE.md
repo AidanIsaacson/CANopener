@@ -612,12 +612,14 @@ in order within each group. Other docs refer to these by name.
   holds what both UIs share and the handheld uses it. The desktop GUI still keeps interface,
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once
   to migrate) is the remaining step.
-* **The rest of SAE J1979.** *Partly done:* `obd/pids.py` decodes most Mode 01 PIDs; about 35 more
-  (`_NAMED`: wastegate, turbo temperatures, NTE status, AECD timers, PM / NOx sensors, WWH-OBD
-  ...) are named from the public PID list but shown raw, because their layouts aren't public in a
-  form we can use. Decode each one when a recording confirms its layout (a car's answer with the
-  dash or a gauge to compare), test it with those bytes, and move it out of `_NAMED`. PIDs B0-BF
-  and C1-C2 aren't in the public list at all yet.
+* **The rest of SAE J1979.** *Partly done:* `obd/pids.py` decodes most Mode 01 PIDs, several
+  worked out from a 2019 F-550's own answers (65, 71, 7D, 7E, the AECD counters, A1; 8C as a marked
+  guess). 25 more (`_NAMED` without a decoder: wastegate, turbo temperatures, PM sensors, SCR
+  inducement, WWH-OBD ...) are named from the public PID list but shown raw, because their layouts
+  aren't public in a form we can use. Decode each one when a recording confirms its layout (a car's
+  answer with the dash or a gauge to compare) and test it with those bytes; a decoder in `PIDS`
+  takes over from the name. PIDs B0-BF and C1-C2 aren't in the public list at all yet; Mode 06's
+  monitor B2 has no name (a 2019 F-550 reports it).
 
 ### Supporting the core
 

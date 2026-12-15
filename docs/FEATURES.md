@@ -239,7 +239,8 @@ talking (a dead tiller head, say). Clears the error
 history and starts / stops / resets nodes (after asking).
 
 **Cars and light trucks (OBD-II):** codes from every module (stored, pending, permanent) and the
-check-engine light; every live value the car offers; freeze frame; inspection readiness with a
+check-engine light; every live value the car offers, diesel ones too (DPF regeneration status
+and trigger, rail pressure, turbo vanes, NOx); freeze frame; inspection readiness with a
 READY / NOT READY verdict; on-board tests such as the EVAP leak test; each monitor's last test
 result against its limits; VIN (decoded to make, year and country) and calibration IDs. Clears
 codes (after asking).
