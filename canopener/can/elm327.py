@@ -497,6 +497,7 @@ class ElmBackend(CanBackend):
         self.last_round_trip = 0.0  # seconds, the last request's
         self.fast_single = True     # append the 'expect one answer' digit to single-PID requests
         self.frames_for = {}        # (header, request) -> frames its answer takes, for the digit
+        self.no_answer = False      # the last request: the adapter said NO DATA and nothing came
         self._header: tuple | None = None   # (can_id, extended) currently set with ATSH
         self._filter: str | None = None     # ATCRA argument currently set ("" = automatic)
         self._answers: dict[tuple, int] = {}    # (request id, extended) -> the ID its answer comes on
@@ -934,6 +935,7 @@ class ElmBackend(CanBackend):
 
     # --- the backend interface ---
     def send(self, frame: CanFrame):
+        self.no_answer = False
         if self.j1939:
             return self._send_j1939(frame)
         data = bytes(frame.data)
@@ -1063,6 +1065,7 @@ class ElmBackend(CanBackend):
         if self.noncan:
             return self._deliver_noncan(lines, request, only)
         msg = classify(lines)
+        self.no_answer = msg == "NO DATA" and not any(parse_frame_line(x, self.extended) for x in lines)
         self.last_message = msg or ""
         now = time.time()
         got = False
@@ -1086,6 +1089,7 @@ class ElmBackend(CanBackend):
         now = time.time()
         messages = [m for m in (noncan.parse_message(line, self.protocol) for line in lines) if m]
         answers = noncan.normalize(request, messages)
+        self.no_answer = msg == "NO DATA" and not answers
         for src, body in answers.items():
             rid = self.ids.response_id(src)
             if only is not None and rid != only:

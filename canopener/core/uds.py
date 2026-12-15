@@ -23,6 +23,9 @@ DEFAULT_REQUEST_ID = 0x7E0
 RESPONSE_OFFSET = 0x08
 
 
+NO_ANSWER_GRACE = 0.05     # after an OBD adapter's NO DATA: frames already on their way still land
+
+
 class UdsClient:
     def __init__(self, session, request_id: int = DEFAULT_REQUEST_ID, response_id: int | None = None,
                  timeout: float = 1.5, target: Target | None = None):
@@ -122,6 +125,10 @@ class UdsClient:
             try:
                 self._send_frames(segment(bytes(payload), pad=0x00, room=self.target.room))
                 deadline = time.time() + self.timeout
+                if getattr(getattr(self.session, "backend", None), "no_answer", False):
+                    # An OBD adapter answers in step and already said nothing came back: a full
+                    # scan's silent addresses took 0.84 s each, 0.6 s of it waiting here for nothing.
+                    deadline = min(deadline, time.time() + NO_ANSWER_GRACE)
                 while time.time() < deadline:
                     try:
                         data = self._rx.get(timeout=max(0.0, deadline - time.time()))

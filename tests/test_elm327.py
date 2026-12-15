@@ -583,3 +583,15 @@ def test_the_battery_voltage_reads_slowly_unless_watched(elm):
     assert src.fast and src.interval() == 1.0 and src._wake.is_set()     # reads now, not in 15 s
     src.want_fast(False)
     assert src.interval() == meters.ObdVoltageSource.SLOW_S
+
+
+def test_a_silent_address_doesnt_wait_out_the_clients_timeout(elm):
+    # 2019 F-550 full scan, 2026-12-14: each silent address took 0.84 s, the adapter's NO DATA after
+    # 0.24 s and then 0.6 s more of the client waiting for nothing. Now it stops at the NO DATA.
+    from canopener.core.uds import probe
+    from canopener.uds.target import Target
+    t0 = time.time()
+    assert probe(elm.session, Target(0x7A0, 0x7A8), timeout=3.0) == b""
+    assert time.time() - t0 < 1.5 and elm.session.backend.no_answer
+    assert probe(elm.session, Target(0x7E0, 0x7E8), timeout=3.0)          # the engine still answers
+    assert not elm.session.backend.no_answer
