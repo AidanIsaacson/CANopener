@@ -157,3 +157,10 @@ def test_diesel_and_aftertreatment_pids():
     assert vals(0xA1, bytes.fromhex("0300dd000d00000000")) == {"bank 1 sensor 1": 221.0, "bank 1 sensor 2": 13.0}
     from canopener.obd.pids import pid_group
     assert all(pid_group(p) != "Other" for p in PIDS if p not in (0x01, 0x02, 0x41))
+
+
+def test_an_unknown_signed_test_scaling_is_read_signed():
+    # 2019 F-550, 2026-12-14: MID 81 TID 9C, UASID FB, value -69 against -32768..2500 showed as a FAIL.
+    from canopener.obd.monitors import scale
+    assert scale(0xFB, 0xFFBB)[0] == -69 and scale(0xFB, 0x8000)[0] == -32768 and scale(0xFB, 2500)[0] == 2500
+    assert scale(0x7E, 0xFFBB)[0] == 0xFFBB                # an unknown unsigned one stays unsigned

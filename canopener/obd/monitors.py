@@ -86,8 +86,10 @@ UAS = {
 
 
 def scale(uas: int, raw: int) -> tuple[float, str]:
-    """A raw 16-bit test value in its unit. Unknown UASIDs come back raw, unitless."""
-    signed, factor, unit, offset = UAS.get(uas, (False, 1, "", 0))
+    """A raw 16-bit test value in its unit. Unknown UASIDs come back raw, unitless (signed from 0x80)."""
+    # An unknown one in the upper half (0x80-0xFE) is still signed: that half of the table is the
+    # signed versions (a 2019 F-550's fuel system tests use 0xFB, read unsigned as false failures).
+    signed, factor, unit, offset = UAS.get(uas, (uas >= 0x80, 1, "", 0))
     if signed and raw & 0x8000:
         raw -= 0x10000
     return round(raw * factor + offset, 6), unit

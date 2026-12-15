@@ -620,6 +620,21 @@ def test_readiness_in_words_on_the_codes_page(app_for):
     assert "emissions test" in app.top.title and any("Check-engine light" in x for x in app.top.lines)
 
 
+def test_test_results_on_the_codes_page(app_for):
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    app.top.show_page_titled("Codes")
+    app.step([])
+    assert ctx.wait_idle()
+    app.top.page.test_results()
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert app.top.title == "Test results" and "test(s)" in app.top.lines[0]
+
+
 @pytest.mark.parametrize("size", [(800, 480), (1280, 720), (1280, 800)])
 def test_every_screen_draws_at_common_panel_sizes(app_for, size):
     from canopener.device import modes
@@ -1515,7 +1530,7 @@ def test_kline_deep_probe_runs_from_the_codes_page_and_lands_in_a_saved_log(app_
     assert ctx.wait_idle(30)
     press(app, pygame.K_F2)                               # More...
     assert isinstance(app.top, ChoiceDialog)
-    app.action(inp.ROTATE, 1)                             # past the readiness check
+    app.action(inp.ROTATE, 2)                             # past the readiness check and the test results
     app.action(inp.SELECT)
     assert isinstance(app.top, ConfirmDialog) and "doesn't clear codes" in app.top.text
     app.action(inp.ROTATE, 1)

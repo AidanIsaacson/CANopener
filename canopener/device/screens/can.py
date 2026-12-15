@@ -176,6 +176,8 @@ class CodesPage(Screen):
         def pick(what):
             if what == "ready":
                 self.readiness()
+            elif what == "tests":
+                self.test_results()
             elif what in ("kline", "kline-full"):
                 self.kline_probe(full=what == "kline-full")
             elif what == "kline-values":
@@ -186,6 +188,7 @@ class CodesPage(Screen):
         thin = [("Why 'no codes' may be wrong on this machine", "thin")] if self.ctx.obd_thin else []
         opts = thin + [
             ("Ready for an emissions test?", "ready"),
+            ("Test results: each self-test against its limits", "tests"),
             ("Deep probe (older K-line vehicles): what else answers? 2 min", "kline"),
             ("Deep probe + full scan (ENGINE OFF only): up to 8 min", "kline-full"),
             ("Read the values the last full scan found: 1 min", "kline-values")]
@@ -218,6 +221,24 @@ class CodesPage(Screen):
             self.app.push(InfoDialog(self.app, "Ready for an emissions test?",
                                      lines or ["No module answered. Is the key on?"]))
         ctx.run_job("Reading readiness", ctx.obd_client.read_readiness, show, expect=1.0)
+
+    def test_results(self):
+        """Mode 06: each monitor's last test value against its limits, failures first. A read."""
+        ctx = self.ctx
+        if ctx.obd_client is None or not ctx.obd_client.available:
+            ctx.toast("Reading test results needs a connection that can transmit (not listen-only)")
+            return
+
+        def show(results):
+            fails = [(e, t) for e, t in results if not t.passed]
+            lines = [f"{len(results)} test(s), {len(fails)} outside their limits" if results else
+                     "No test results reported (they fill in as the self-tests run while driving)."]
+            for ecu, t in fails + [(e, t) for e, t in results if t.passed]:
+                v = f"{t.value:g} {t.unit}".strip()
+                lines.append(f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
+                             f"{v} (limits {t.minimum:g} to {t.maximum:g})")
+            self.app.push(InfoDialog(self.app, "Test results", lines))
+        ctx.run_job("Reading test results", ctx.obd_client.read_test_results, show, expect=3.0)
 
     def kline_probe(self, full: bool = False):
         """The read-only K-line deep probe: says what it does first, since it takes a while."""
