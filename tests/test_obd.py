@@ -139,5 +139,17 @@ def test_diesel_and_aftertreatment_pids():
     assert vals(0xC6, [0, 0, 5, 0, 0, 0, 1]) == {
         "aftertreatment removed or blocked": 5.0, "reagent injection failure": 0.0,
         "monitoring system malfunction": 1.0}
+    # Worked out from the F-550's own answers (2026-12-14, /work captures): see pids.py comments
+    assert vals(0x65, bytes.fromhex("0F02")) == {"PTO": "off", "automatic transmission": "drive",
+                                                 "manual transmission": "neutral", "glow plug lamp": "off"}
+    assert vals(0x65, bytes.fromhex("0F00"))["automatic transmission"] == "neutral / park"
+    assert PIDS[0x7D].values(b"\x01") == [("NOx not-to-exceed area", "inside", "")]
+    assert PIDS[0x7E].values(b"\x02") == [("PM not-to-exceed area", "outside", "")]
+    aecd = vals(0x81, bytes.fromhex("15" + "000802260000ec27" + "00" * 8 + "0000125000000000" + "00" * 8
+                                    + "000335b4000069b3"))
+    assert aecd == {"AECD 1 timer 1 ?": 524838.0, "AECD 1 timer 2 ?": 60455.0, "AECD 3 timer 1 ?": 4688.0,
+                    "AECD 3 timer 2 ?": 0.0, "AECD 5 timer 1 ?": 210356.0, "AECD 5 timer 2 ?": 27059.0}
+    assert "AECD 6 timer 2 ?" not in vals(0x82, bytes.fromhex("1f" + "00000000ffffffff" + "00" * 32))
+    assert vals(0xA1, bytes.fromhex("0300dd000d00000000")) == {"bank 1 sensor 1": 221.0, "bank 1 sensor 2": 13.0}
     from canopener.obd.pids import pid_group
     assert all(pid_group(p) != "Other" for p in PIDS if p not in (0x01, 0x02, 0x41))

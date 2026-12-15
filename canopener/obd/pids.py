@@ -173,6 +173,27 @@ def _egt(pid: int, bank: int) -> Pid:
         (f"sensor {s + 1}", "°C", _bit(0, s, lambda d, s=s: _u16(d, 1 + 2 * s) / 10 - 40)) for s in range(4)))
 
 
+def _nte(pid: int, what: str) -> Pid:
+    # One status byte: bit 0 inside the not-to-exceed control area, bit 1 outside it. On a 2019 F-550
+    # (2026-12-14): 01 at higher load (median 51 %, highway), 02 everywhere else, idle included.
+    return Pid(pid, f"{what} not-to-exceed area", 1, text=lambda d: "inside" if d[0] & 1 else
+               "outside" if d[0] & 2 else f"0x{d[0]:02X}")
+
+
+def _u32_or_none(d: bytes, i: int) -> float | None:
+    raw = _need(d, i + 4)[i:i + 4]
+    return None if raw == b"\xff\xff\xff\xff" else float(int.from_bytes(raw, "big"))
+
+
+def _aecd(pid: int, first: int) -> Pid:
+    # Support bits for five emission control devices (AECDs), then two 4-byte run-time counters
+    # each (41 bytes). The F-550's support bits match exactly the slots holding data, and the
+    # counters only rise, by up to 0.8 a second: seconds, most likely (marked ?).
+    return Pid(pid, f"Emission control device run time (AECD {first}-{first + 4})", 41, fields=tuple(
+        (f"AECD {first + n} timer {t + 1} ?", "s", _bit(0, n, lambda d, i=1 + n * 8 + t * 4: _u32_or_none(d, i)))
+        for n in range(5) for t in range(2)))
+
+
 def _named(pid: int, name: str) -> Pid:
     """A standard PID we can name but not decode yet (the layout isn't public in a form we can use):
     shown with the bytes the car sent, unit "raw" like an unknown PID's. docs/ARCHITECTURE.md "Open work" lists them."""
@@ -344,6 +365,17 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("gear ratio", "", _bit(0, 1, lambda d: _u16(d, 2) / 1000)))),
     Pid(0xA5, "DEF dosing", 4, fields=(("commanded", "%", _bit(0, 0, lambda d: d[1] / 2)),)),
     Pid(0xA6, "Odometer", 4, "km", lambda d: int.from_bytes(d[:4], "big") / 10),
+    # Support bits, then PTO / automatic transmission / manual transmission / glow plug lamp states.
+    # F-550 (2026-12-14): 0F 00 only standing at idle, 0F 02 whenever moving: bit 1 = in drive.
+    Pid(0x65, "Auxiliary inputs / outputs", 2, fields=(
+        ("PTO", "", _bit(0, 0, lambda d: "active" if d[1] & 1 else "off")),
+        ("automatic transmission", "", _bit(0, 1, lambda d: "drive" if d[1] & 2 else "neutral / park")),
+        ("manual transmission", "", _bit(0, 2, lambda d: "in gear" if d[1] & 4 else "neutral")),
+        ("glow plug lamp", "", _bit(0, 3, lambda d: "on" if d[1] & 8 else "off")))),
+    _nte(0x7D, "NOx"), _nte(0x7E, "PM"),
+    _aecd(0x81, 1), _aecd(0x82, 6), _aecd(0x89, 11), _aecd(0x8A, 16),
+    # Same layout as 83 (support bits, then ppm per sensor); the F-550's values track 83's.
+    _each(0xA1, "NOx sensor (corrected)", _B1B2, "ppm", lambda d, n: float(_u16(d, 1 + 2 * n)), nbytes=9),
     Pid(0xA9, "ABS disable switch", 4, fields=(
         ("state", "", _bit(0, 0, lambda d: "on" if d[1] & 1 else "off")),)),
     Pid(0xC6, "Particulate control counters", 7, fields=(
@@ -351,7 +383,8 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("reagent injection failure", "h", lambda d: float(_u16(d, 3))),
         ("monitoring system malfunction", "h", lambda d: float(_u16(d, 5))))),
     Pid(0xC7, "Distance since reflash or module replacement", 2, "km", lambda d: float(_u16(d))),
-]} | {pid: _named(pid, name) for pid, name in _NAMED.items()}
+]}
+PIDS.update({pid: _named(pid, name) for pid, name in _NAMED.items() if pid not in PIDS})    # decoded ones win
 
 
 def supported_pids(base: int, data: bytes) -> list[int]:
