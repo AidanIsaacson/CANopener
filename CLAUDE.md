@@ -214,3 +214,20 @@ renaming a heading means fixing its links.
   only and refuses public repositories. `deploy/upload-server/server.py` stays one standard-library file; keep its README's API
   table, `HttpUploader` and `tests/test_upload.py` in step. A capture's `README.md`
   (`core/capture_readme.py`) is rendered from `capture.json` alone, so it's rewritten on every change.
+
+## Checking the app on a real vehicle
+
+* **Reads only.** Nothing slow on a module (a full scan, a deep probe) while the vehicle moves, and
+  nothing that changes it (clears, tests) unless its owner asks. The vehicle is test data for the
+  app: findings about the vehicle itself get a line, not a chase.
+* **CLI first for PIDs and codes**: text, timed, nothing to mis-navigate. `canopener-cli obd --elm
+  --all` (codes, readiness, freeze frame, Mode 06), `obd --elm --watch 60`, `obd --elm --bench 10`,
+  `car --elm --extended --obdb-unconfirmed --watch 60`, `car --elm --full` (parked, engine off).
+  Only one program can hold a Bluetooth adapter: disconnect the app first. Set
+  `CANOPENER_ELM_TRACE=FILE` to keep the adapter's raw text, and read it with
+  `scripts/elm_trace.py` (`timing`, `pids`, `refresh`, `obdb`): anything raw, unnamed, implausible or
+  slow is a lead. A capture made through an adapter has the same trace (`adapter_trace.txt`).
+* **The handheld UI** for UI behaviour only (a page, a dialog, how Live refreshes); its keys are
+  `device/input.DEFAULT_KEYS`.
+* **The device has no battery-backed clock:** it boots at the last time it knew and the network
+  corrects it later. Logs cope (`Capture.watch_clock`); keep it in mind reading times.
