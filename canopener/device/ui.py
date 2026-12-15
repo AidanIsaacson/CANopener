@@ -735,6 +735,14 @@ def _codes(ui, r, c):
     pygame.draw.circle(ui.surface, c, (r.centerx, r.y + r.h * .76), lw)
 
 
+def _tests(ui, r, c):
+    lw = _lw(r)
+    pygame.draw.rect(ui.surface, c, pygame.Rect(r.x + r.w * .2, r.y + r.h * .12, r.w * .6, r.h * .8), lw,
+                     border_radius=max(1, r.w // 12))
+    pygame.draw.lines(ui.surface, c, False, [(r.x + r.w * .34, r.y + r.h * .53), (r.x + r.w * .46, r.y + r.h * .66),
+                                             (r.x + r.w * .67, r.y + r.h * .38)], lw)
+
+
 def _live(ui, r, c):
     pts = [(r.x, r.y + r.h * .7), (r.x + r.w * .25, r.y + r.h * .7), (r.x + r.w * .4, r.y + r.h * .2),
            (r.x + r.w * .58, r.y + r.h * .85), (r.x + r.w * .72, r.y + r.h * .45), (r.right, r.y + r.h * .45)]
@@ -861,6 +869,13 @@ def _log_line(ui, r, c):
     g.circle(17.5, 18.5, 3.8, fill=True, color=ui.color("rec"))
 
 
+def _tests_line(ui, r, c):
+    g = _Grid(ui, r, c)
+    g.rect(5, 4, 19, 21, 2)
+    g.stroke([(9, 4), (9, 2.5), (15, 2.5), (15, 4)])
+    g.stroke([(8.5, 13), (11, 16), (16, 9.5)])
+
+
 def _codes_line(ui, r, c):
     g = _Grid(ui, r, c)
     g.stroke([(12, 3.5), (21.5, 20), (2.5, 20)], closed=True)
@@ -958,6 +973,7 @@ icon_meter = _icon(_meter, _meter_line)
 icon_settings = _icon(_settings, _settings_line)
 icon_log = _icon(_log, _log_line)
 icon_codes = _icon(_codes, _codes_line)
+icon_tests = _icon(_tests, _tests_line)
 icon_live = _icon(_live, _live_line)
 icon_connect = _icon(_connect, _connect_line)
 icon_bus = _icon(_bus, _bus_line)

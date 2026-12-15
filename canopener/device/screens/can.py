@@ -186,6 +186,13 @@ class CodesPage(Screen):
                 from ...core.obd import THIN_NOTE
                 self.app.push(InfoDialog(self.app, "No codes, but is that right?", [THIN_NOTE]))
         thin = [("Why 'no codes' may be wrong on this machine", "thin")] if self.ctx.obd_thin else []
+        if getattr(self.parent, "HAS_TESTS", False):     # the Car tile: those are on its Tests page
+            if thin:
+                choose(self.app, "Codes", thin, None, pick)
+            else:
+                self.app.push(InfoDialog(self.app, "Codes", [
+                    "Readiness, test results and the deep probes are on the Tests page (left)."]))
+            return
         opts = thin + [
             ("Ready for an emissions test?", "ready"),
             ("Test results: each self-test against its limits", "tests"),

@@ -403,10 +403,74 @@ class ScanPage(Screen):
         self.view.draw(ui, area, len(mods), round(t.row * 1.2), draw_row, self.open)
 
 
+class TestsPage(CodesPage):
+    """The car's special functions in one place: readiness, Mode 06 test results and the K-line deep
+    probes (each says what it does, and the probes confirm first). Reads only."""
+    title = "Tests"
+    ITEMS = [("Ready for an emissions test?", "Whether every self-test has finished and the light is off",
+              "readiness"),
+             ("Test results", "Each self-test's last value against its limits (Mode 06), failures first",
+              "test_results"),
+             ("Deep probe", "Older K-line vehicles: what else answers. About 2 min", "kline_probe"),
+             ("Deep probe + full scan", "ENGINE OFF only: asks every address. Up to 8 min", "kline_full"),
+             ("Read the values the last full scan found", "About 1 min", "kline_values")]
+
+    def kline_full(self):
+        self.kline_probe(full=True)
+
+    def softkeys(self):
+        return [SoftKey("Run", lambda: self.run(self.view.focus), enabled=self._ready())]
+
+    def softkeys5(self):
+        return self.softkeys() + [_log_key(self.ctx)]
+
+    def _ready(self) -> bool:
+        ctx = self.ctx
+        return bool(ctx.live) and ctx.protocol == profiles.OBD2 and not ctx.busy
+
+    def run(self, i):
+        if 0 <= i < len(self.ITEMS) and self._ready():
+            getattr(self, self.ITEMS[i][2])()
+
+    def on_action(self, action, n=1):
+        if not self.ctx.live:
+            return self.targets.on_action(action, n)
+        if action in (inp.UP, inp.DOWN, inp.ROTATE):
+            self.view.move(n if action == inp.ROTATE else (-1 if action == inp.UP else 1), len(self.ITEMS))
+        elif action == inp.SELECT:
+            self.run(self.view.focus)
+        else:
+            return False
+        return True
+
+    def draw(self, ui, rect):
+        t = ui.theme
+        ctx = self.ctx
+        self.targets.begin()
+        if not ctx.live:
+            empty_state(ui, rect, "Not connected", "Connect to the car first (Connect page).",
+                        icon=icons.icon_tests, targets=self.targets)
+            self.targets.end(ui)
+            return
+
+        def draw_row(ui, i, r, focused):
+            name, what, _fn = self.ITEMS[i]
+            inner = r.inflate(-t.pad // 2, -t.pad // 3)
+            ui.panel(inner, "panel", t.radius)
+            if focused:
+                ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
+            ui.text(name, (inner.x + t.pad * 1.5, inner.y + inner.h * .34), "body", "text",
+                    max_w=inner.w - 3 * t.pad)
+            ui.text(what, (inner.x + t.pad * 1.5, inner.y + inner.h * .74), "small", "dim",
+                    max_w=inner.w - 3 * t.pad)
+        self.view.draw(ui, rect, len(self.ITEMS), round(t.row * 1.2), draw_row, self.run)
+
+
 class CarScreen(CanScreen):
+    HAS_TESTS = True            # Codes > More leaves the special functions to the Tests page
     PAGES = [(ConnectPage, "Connect", icons.icon_connect), (ScanPage, "Scan", icons.icon_modules),
              (CodesPage, "Codes", icons.icon_codes), (LivePage, "Live", icons.icon_live),
-             (LogScreen, "Log", icons.icon_log)]
+             (TestsPage, "Tests", icons.icon_tests), (LogScreen, "Log", icons.icon_log)]
 
     def __init__(self, app):
         super().__init__(app)

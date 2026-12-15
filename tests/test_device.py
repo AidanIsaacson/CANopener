@@ -620,6 +620,41 @@ def test_readiness_in_words_on_the_codes_page(app_for):
     assert "emissions test" in app.top.title and any("Check-engine light" in x for x in app.top.lines)
 
 
+def test_car_tests_page_runs_readiness_and_test_results(app_for, tmp_path, monkeypatch):
+    # The owner's ask (2026-12-14): a Tests page on the Car tile's rail instead of more under Codes > More.
+    from canopener.core import config
+    from canopener.device.screens.base import InfoDialog
+    from canopener.device.screens.car import CarScreen, TestsPage
+    monkeypatch.setattr(config, "data_dir", lambda: str(tmp_path))
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("obd-sim")
+    assert ctx.wait_idle()
+    app.open_mode("car")
+    car = app.top
+    assert isinstance(car, CarScreen)
+    car.show_page_titled("Tests")
+    app.step([])
+    assert isinstance(car.page, TestsPage) and car.title == "Car · Tests"
+    app.action(inp.SELECT)                               # the first: readiness
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert isinstance(app.top, InfoDialog) and "emissions test" in app.top.title
+    app.pop()
+    car.page.view.focus = 1
+    app.action(inp.SELECT)                               # test results
+    assert ctx.wait_idle(10)
+    app.step([])
+    assert app.top.title == "Test results"
+    app.pop()
+    car.show_page_titled("Codes")
+    app.step([])
+    assert ctx.wait_idle(15)
+    car.page.more_obd()                                  # the Car tile's Codes > More points there
+    app.step([])
+    assert isinstance(app.top, InfoDialog) and "Tests page" in app.top.lines[0]
+
+
 def test_test_results_on_the_codes_page(app_for):
     app = app_for()
     ctx = app.ctx
