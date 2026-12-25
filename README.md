@@ -17,6 +17,25 @@ Made by a tech, for techs.
 
 ![Fault Codes after a full scan: warning lamps per module, active and stored codes, and the details of the selected code](docs/images/j1939-fault-codes.png)
 
+## A look around
+
+**On a laptop**
+
+| | |
+|---|---|
+| ![Desktop: Auto on a CANopen truck, every node identified, its values in Live Data](docs/images/auto-canopen.png) **Auto** works out what's on the bus | ![Vehicle Scan: the modules on a car, the ABS module's codes, what they mean and their likely causes](docs/images/vehicle-scan.png) **The whole car**, not just the engine |
+| ![Live Data: the fuel trims and air flow for a lean code, charting](docs/images/code-to-live-data.png) **From a code to its sensors**, already charting | ![Recording a job: tagged timestamps drawn on the live chart](docs/images/log-timestamps.png) **Data logs** with your timestamps on the chart |
+| ![DPF and regeneration: soot load, and that it's inhibited because the engine isn't warmed up](docs/images/dpf.png) **Why it won't regenerate**, in words | ![Bus Monitor: one row per ID, the changing bytes highlighted](docs/images/bus-monitor.png) **The raw bus**, changing bytes highlighted |
+
+**On the handheld** ([in progress](#the-handheld-in-progress))
+
+| | | |
+|---|---|---|
+| ![Handheld home screen: CAN, Car, Meter, Data log, System and more](docs/images/device-home.png) Home | ![Handheld after Auto on a CANopen truck: 3 of 3 nodes identified](docs/images/device-auto.png) Auto on a battery truck | ![Handheld fault codes in plain words](docs/images/device-codes.png) Codes in plain words |
+| ![Handheld live data: torque, engine speed and pedal position, big, with traces](docs/images/device-live-grid.png) Live data | ![Handheld car scan: each module and its codes](docs/images/device-car-scan.png) A car, module by module | ![Handheld meter: four probes](docs/images/device-meter.png) 4-channel meter |
+
+*All taken from the app running on its built-in simulators.*
+
 ## What it talks to
 
 | Protocol | Machines | What you get |
