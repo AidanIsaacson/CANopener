@@ -82,8 +82,8 @@ candump vcan0                        # terminal 3: watch the traffic (can-utils)
 
 `python scripts/readme_screenshots.py` retakes `docs/images/*.png` (used by the README,
 FEATURES.md, USAGE.md and DEVICE.md) from the app running offscreen against the simulators (about
-a minute), in the Element Zero colour theme (`... OUT standard` for the system look). It ends by
-running `scripts/device_screenshots.py`, which retakes the handheld's `device-*.png` (pick another
+two minutes), in the Element Zero colour theme (`... OUT standard` for the system look). Alongside, it
+runs `scripts/device_screenshots.py`, which retakes the handheld's `device-*.png` (pick another
 theme or panel size with `--theme` / `--size`). Or replace any of them with your own.
 
 ### Keeping a Pi branch up to date with main

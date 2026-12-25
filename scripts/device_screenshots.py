@@ -23,6 +23,8 @@ import pygame  # noqa: E402
 from canopener.core.settings import Settings  # noqa: E402
 from canopener.device.app import DeviceApp  # noqa: E402
 from canopener.device.context import DeviceContext  # noqa: E402
+from canopener.device.screens.can import DpfPage  # noqa: E402
+from canopener.device.screens.explore import ExploreScreen  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("out", nargs="?", default=os.path.join(os.path.dirname(__file__), "..", "docs", "images"))
@@ -70,13 +72,18 @@ def no_toast():
         run(0.2)
 
 
+def wait_auto():
+    """Until Auto has started and finished (it starts by itself, a moment after connecting)."""
+    end = time.time() + 60
+    while time.time() < end and (ctx.auto_running or ctx.auto_result is None):
+        run(0.1)
+
+
 s.set("can.source", "sim")
 app.open_mode("can")
 page("Connect")
 ctx.auto_connect()                          # the big Auto button: it works out the machine, reads the codes
-end = time.time() + 60
-while time.time() < end and ctx.auto_result is None:
-    run(0.1)
+wait_auto()
 ctx.wait_idle(15)
 run(0.5)
 ctx.suggestion = None                       # (the profile it would offer: the lamps show instead)
@@ -96,6 +103,11 @@ no_toast()
 app.top.page.view.focus = 0
 save("codes.png")
 
+app.push(DpfPage(app))                       # Codes > More... > DPF and regeneration
+run(0.5)
+save("dpf.png")
+app.pop()
+
 page("Live")
 run(4)                                       # let the traces fill
 live = app.top.page
@@ -105,6 +117,17 @@ for i in range(3):                          # engine speed, torque, pedal: picke
 live.big = True
 run(8)
 save("live-grid.png")
+for theme in ("graphite", "daylight"):      # the same page in the other themes
+    s.set("device.theme", theme)
+    run(0.3)
+    save(f"live-{theme}.png")
+s.set("device.theme", a.theme)
+run(0.3)
+
+app.push(ExploreScreen(app))                # Profile builder > Explore the bus: every value, live
+run(12)
+save("explore.png")
+app.pop()
 
 app.open_mode("meter")
 run(4)
@@ -136,10 +159,9 @@ ctx.apply_profile("generic-canopen")
 ctx.settings.set("can.source", CANOPEN_SIM)
 app.open_mode("can")
 page("Connect")
+ctx.auto_result = None                      # (the first machine's)
 ctx.auto_connect()
-end = time.time() + 60
-while time.time() < end and ctx.auto_result is None:
-    run(0.1)
+wait_auto()
 run(1)
 no_toast()
 save("auto.png")
@@ -160,6 +182,21 @@ ctx.wait_idle(30)
 run(0.3)
 no_toast()
 save("car-scan.png")
+
+page("Tests")                               # ready for an emissions test?
+app.top.page.readiness()
+ctx.wait_idle()
+run(0.5)
+no_toast()
+save("car-readiness.png")
+app.pop()
+
+page("Live")                                # the car's live values, by module
+app.top.page.clear_picks()                  # (the machine's picks, and its grid)
+app.top.page.big = False
+run(8)
+no_toast()
+save("car-live.png")
 
 ctx.shutdown()
 pygame.quit()

@@ -93,6 +93,10 @@ the encoder does nothing.
 
 ![Live Data grid: engine speed, torque and pedal position, big, with traces](images/device-live-grid.png)
 
+![The Car tile's Live page: coolant temperature, engine speed, throttle and more, each with the module it came from](images/device-car-live.png)
+
+![Explore the bus: every value on it, the ones moving now first, named or not](images/device-explore.png)
+
 Reads are free: J1939 requests, OBD-II, UDS and KWP2000 reads and CANopen SDO reads. Clearing
 codes (J1939 DM11 / DM3, OBD-II Mode 04, a car module's codes, a CANopen node's error history) is
 the only thing that changes the machine,
@@ -156,7 +160,7 @@ been set by hand in **Connection settings**):
 
 ![What Auto found on a CANopen truck, node by node: how it was found, its state, kind, device type, name and versions](images/device-auto-details.png)
 
-![CAN > Connect after Auto: J1939 machine, 2 modules, Auto 2/2 identified; the Warning lamp lit; tiles for 6 codes, 35 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
+![CAN > Connect after Auto: J1939 machine, 2 modules, Auto 2/2 identified; the Warning lamp lit; tiles for 6 codes, 61 live values and the data log; the three connection lamps top right and in the status strip](images/device-connect.png)
 
 ## Themes
 

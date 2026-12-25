@@ -4,22 +4,29 @@ built-in simulators, in the Element Zero colour theme:
     python scripts/readme_screenshots.py            # writes docs/images/*.png
     python scripts/readme_screenshots.py OUT standard   # another folder, the system look
 
-Then the handheld's (device-*.png), with scripts/device_screenshots.py.
+The handheld's (device-*.png) are taken at the same time, by scripts/device_screenshots.py in its
+own process. The desktop's are drawn at twice the size, so they stay sharp on the web.
 
 Each shot is cropped to the part of the window it shows off. The signal finder's attempts are
 fed in by hand (there's no real adapter to search), everything else is the app as it runs.
 """
 import os
+import subprocess
 import sys
 import tempfile
 import time
 
 # Set up a throwaway, offscreen environment *before* importing Qt / the app (hence the E402s).
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+os.environ["QT_SCALE_FACTOR"] = "2"
 os.environ["HOME"] = tempfile.mkdtemp()           # throwaway captures and settings
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file__), "..", "docs", "images")
 THEME = sys.argv[2] if len(sys.argv) > 2 else "element-zero"
+
+# The handheld's screens (a Pygame app: its own process, with its own throwaway settings).
+handheld = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                          "device_screenshots.py"), OUT])
 
 from canopener.core import capture as cap  # noqa: E402
 from canopener.core import connection, link  # noqa: E402
@@ -89,7 +96,21 @@ pump(0.5)
 w.codes.table.selectRow(0)
 w.conn_panel.hide()
 pump(0.3)
+w.resize(1000, 660)
+pump(0.3)
 save(w, "j1939-fault-codes.png", area(w, w.lamps, w.tabs))
+
+# 1b. The raw bus, one row per ID; and why the DPF won't regenerate.
+w.tabs.setCurrentWidget(w.monitor)
+w.resize(1240, 640)                              # room for every byte column
+pump(2)
+save(w, "bus-monitor.png", area(w, w.tabs))
+w._open_dpf()
+w._dpf_dialog.resize(640, 400)
+pump(1.5)
+save(w._dpf_dialog, "dpf.png")
+w._dpf_dialog.close()
+w.resize(1180, 640)
 
 # 2. Recording a job: three timestamps on the live chart, Log panel open.
 w.conn_panel.hide()
@@ -213,6 +234,16 @@ o.select_code(row)
 w.resize(960, 520)
 pump(0.5)
 save(o.pages.widget(P_CODES), "obd-trouble-codes.png")
+o.pages.setCurrentIndex(next(i for i in range(o.pages.count()) if o.pages.tabText(i) == "Test Results"))
+o._read_results()                                # each self-test's last result against its limits
+wait(lambda: not o._jobs and o.results.rowCount() > 1)
+fit_columns(o.results)
+w.resize(960, 340)
+pump(0.5)
+save(o.pages.currentWidget(), "test-results.png")
+w.resize(960, 520)
+o.pages.setCurrentIndex(P_CODES)
+o.select_code(row)
 o._show_code_live()
 wait(lambda: o._streaming and o.live.plotted)
 o.live.only_checked.setChecked(True)
@@ -246,7 +277,4 @@ pump(0.3)
 save(d, "trim-dialog.png")
 w.close()
 
-# 7. The handheld's screens (a Pygame app: its own process).
-import subprocess  # noqa: E402
-
-subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), "device_screenshots.py"), OUT], check=True)
+sys.exit(handheld.wait())

@@ -31,7 +31,7 @@ Auto only reads. How: [Connecting](USAGE.md#connecting), and on the handheld
 
 ![Desktop: Auto on a CANopen truck, every node identified in the Connection panel's Auto box, and Live Data laid out from the nodes' own PDO maps](images/auto-canopen.png)
 
-<img src="images/device-auto.png" alt="The handheld after Auto on a CANopen truck: 3/3 nodes identified, 15 values mapped, complete, with Details and Again" width="640">
+<img src="images/device-auto.png" alt="The handheld after Auto on a CANopen truck: 3/3 nodes identified, 15 values mapped, with Details and Again" width="640">
 
 ## It tells you when your probes land
 
@@ -92,6 +92,10 @@ CANopener says when another module already sends that message), some only to the
 service tool. **Stop regen...** sends the inhibit switch. Everything sent and the engine's answer
 stays in a history on screen, and in the log if one is recording. Command line:
 `canopener-cli dpf`, `--regen`, `--stop`.
+
+![DPF and regeneration on the desktop: soot and ash load, how badly it needs cleaning, and that it's inhibited because the accelerator isn't at idle and the engine isn't warmed up](images/dpf.png)
+
+<img src="images/device-dpf.png" alt="The same page on the handheld, with Start regen and Stop regen on the soft keys" width="640">
 
 ## Data logs built for the fault that only happens sometimes
 
@@ -224,6 +228,13 @@ session with it: the capture report decodes what the tool asked each module and 
 
 How: [The vehicle scan](USAGE.md#the-vehicle-scan).
 
+Before an inspection, **Ready for an emissions test?** gives one answer for the whole vehicle, with
+what isn't finished, and **Test Results** shows each self-test's last value against its limits.
+
+<img src="images/device-car-readiness.png" alt="Ready for an emissions test? on the handheld: not ready, the check-engine light is on and the evaporative system test isn't finished" width="640">
+
+![Test Results on the desktop: each self-test's last value and its limits, the failed catalyst test in red](images/test-results.png)
+
 ## What it reads
 
 **Equipment and trucks (J1939):** active, stored and pending / emissions codes with descriptions,
@@ -259,6 +270,8 @@ adapter isn't ([how](USAGE.md#bluetooth-obd-adapters)).
 **Any CAN bus:** a bus monitor with every raw frame, or one row per ID with the changing bytes
 highlighted, for figuring out proprietary data.
 
+![Bus Monitor on the desktop: one row per ID with its name, sender, count and period, the changing bytes highlighted](images/bus-monitor.png)
+
 **Serial console ports:** controllers that talk to their service console over a serial line
 (RS-232, logic level or current loop) can be recorded too, both directions on the same clock as the
 CAN bus, and CANopener works out what it can: the message shapes, the checksum, which message
@@ -269,6 +282,8 @@ All of it also works from the [command line](USAGE.md#command-line), over SSH if
 **Colour themes:** Element Zero (amber on black), Graphite and Daylight on both the handheld and
 the desktop app, so a dark cab or a sunny yard each get a screen that suits them; the handheld
 takes your own themes too ([USAGE.md](USAGE.md#colour-themes), [DEVICE.md](DEVICE.md#themes)).
+
+<img src="images/device-live-graphite.png" alt="Live Data on the handheld in the Graphite theme" width="400"> <img src="images/device-live-daylight.png" alt="Live Data on the handheld in the Daylight theme" width="400">
 
 ## Where it's heading: the handheld
 
