@@ -3007,8 +3007,9 @@ def test_after_connecting_the_vin_picks_the_obdb_signalset_without_a_scan(app_fo
     # 2019 F-550, 2026-12-14: after a reconnect the Ford values only came back with a Scan.
     import json
 
+    from test_car import MADE_UP_SIGNALSET
+
     from canopener.core import config
-    from tests.test_car import MADE_UP_SIGNALSET
     monkeypatch.setattr(config, "config_dir", lambda: str(tmp_path))
     (tmp_path / "obdb").mkdir()
     (tmp_path / "obdb" / "Honda-Simcar.json").write_text(json.dumps(MADE_UP_SIGNALSET))
