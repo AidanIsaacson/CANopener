@@ -82,15 +82,15 @@ class LogScreen(Screen):
         return keys
 
     def machine(self):
-        """What the log is about: typed on the keyboard (the job, the concern, a question, each
-        machine detail), or picked from what the bus says and recent machines."""
+        """What the log is about: picked from what the bus says and recent machines (first: the quick
+        way), or typed on the keyboard (the job, the concern, a question, each machine detail)."""
         c = self.c
         short = lambda text: (text[:24] + "...") if len(text) > 27 else text or "none"   # noqa: E731
-        opts = [(f"Job name: {short(c.name)}", ("type", "name")),
+        opts = self.ctx.machine_options()
+        opts += [(f"Job name: {short(c.name)}", ("type", "name")),
                 (f"Customer concern: {short(c.notes)}", ("type", "notes")),
                 (f"Question for whoever reads it: {short(c.question)}", ("type", "question"))]
         opts += [(f"{label}: {short(c.machine.get(key, ''))}", ("type", key)) for key, label in cap.MACHINE_FIELDS]
-        opts += self.ctx.machine_options()
 
         def picked(choice):
             if choice[0] == "type":
