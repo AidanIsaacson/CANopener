@@ -82,6 +82,7 @@ class _Analysis:
         self.rows: list[list] = []
         self.columns: dict[tuple, int] = {}      # (signal key, sa) -> column index in values
         self.col_titles: list[str] = []
+        self.caveats: dict[str, str] = {}        # signal name -> its profile note / where it was checked
         self.next_sample = None
         self.frames = 0
         self.heard = 0                      # frames that aren't this tool's own requests
@@ -191,6 +192,8 @@ class _Analysis:
                 continue
             key = (sig.key, sa)
             if key not in self.columns:
+                if sig.caveat:
+                    self.caveats.setdefault(sig.name, sig.caveat)
                 self.columns[key] = len(self.col_titles)
                 unit = units.display_unit(sig.unit, self.system)
                 who = "" if sa == 0x00 else f" ({canopen.source_name(sa, with_hex=False)})"
@@ -397,6 +400,10 @@ def summary_text(a: _Analysis, serial=None) -> str:
                   "story (docs/BLUETOOTH-OBD.md, \"Thin K-line computers\")."]
     if c.notes.strip():
         L += ["", "Notes / customer concern:"] + [f"  {line}" for line in c.notes.strip().splitlines()]
+
+    if a.caveats:
+        L += ["", "-- Values the profile has a caveat for (read them with it in mind) --"]
+        L += [f"  {name:<34} {text}" for name, text in a.caveats.items()]
 
     L += ["", "-- Timestamps --"]
     if not c.markers:

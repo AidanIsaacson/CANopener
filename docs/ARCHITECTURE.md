@@ -560,13 +560,12 @@ in order within each group. Other docs refer to these by name.
   history the user can scroll back through, on both front-ends.
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
   dialog. Part of it is **Handheld text entry** below.
-* **Caveats on profile signals.** A scaling worked out on one machine can be wrong on the next
-  (another project lost a day to a fuel-trim formula from a different tool that showed +22 % for
-  what was really −4.7 %). Profile signals could carry a `"note"` shown beside the value and in
-  the capture report ("reads double, check against the dash"), and a `"verified"` field (machine
-  and date). A profile could also be limited to the software versions it was checked on, matching
-  identifiers we already read (J1939 DM19 calibration ID, UDS F188, CANopen 0x100A), so it isn't
-  silently applied to other firmware.
+* **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
+  shown beside the value on both front-ends and in the capture summary and scan report, and a
+  `"verified"` (what it was checked against, and when; docs/DEVELOPING.md). Still to do: limiting
+  a profile to the software versions it was checked on, matching identifiers we already read
+  (J1939 DM19 calibration ID, UDS F188, CANopen 0x100A), so it isn't silently applied to other
+  firmware.
 * **Operating-state summaries in the capture report.** Split a capture into states (cars: idle,
   cruise, decel; equipment: idle, working, travel, from engine speed, vehicle speed and throttle
   or a profile's own signals) and report each signal's range and average per state, plus how long

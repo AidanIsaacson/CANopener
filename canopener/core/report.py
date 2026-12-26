@@ -59,6 +59,10 @@ def canopen_survey(session: Session) -> list[str]:
     return lines
 
 
+def _caveat(sig) -> str:
+    return f"  ! {sig.caveat}" if sig.caveat else ""
+
+
 def live_snapshot(session: Session, system: str = units.METRIC, since: float = 0.0) -> list[str]:
     lines = []
     with session.lock:
@@ -71,7 +75,7 @@ def live_snapshot(session: Session, system: str = units.METRIC, since: float = 0
             v = sig.decode(got[1])
             if v is not None:
                 lines.append(f"  {sig.name:<28} {units.fmt(v, sig.unit, sig.decimals, system):<14} "
-                             f"[{canopen.source_name(canopen.id_src(cid))}]")
+                             f"[{canopen.source_name(canopen.id_src(cid))}]" + _caveat(sig))
     for sig in all_signals():
         if sig.can_id is not None:
             continue
@@ -82,7 +86,8 @@ def live_snapshot(session: Session, system: str = units.METRIC, since: float = 0
         sa, t, d = src[0]
         v = sig.decode(d)
         if v is not None:
-            lines.append(f"  {sig.name:<28} {units.fmt(v, sig.unit, sig.decimals, system):<14} [{sa_name(sa)}]")
+            lines.append(f"  {sig.name:<28} {units.fmt(v, sig.unit, sig.decimals, system):<14} [{sa_name(sa)}]"
+                         + _caveat(sig))
     return lines
 
 

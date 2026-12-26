@@ -116,6 +116,11 @@ edit it. The full format is documented at the top of
   Live Data group filter), with a normal range (`"low"`, `"high"`: out-of-range values show red)
 * limited to one source address or a list (`"sa": ["0x00", "0x27"]`)
 * on an 11-bit CAN ID instead of a PGN (`"id": "0x181"`: a CANopen PDO, or any plain CAN message)
+* with a caveat (`"note": "reads double on the older boom sensor"`) and what it was checked against
+  (`"verified": "2019 F-550, dash gauge, 2026-12-14"`): a scaling worked out on one machine can be
+  wrong on the next. The note shows under the value on the handheld (after a **!**), beside the name
+  on the desktop (**(!)**, with both in the tooltip), and in a capture's summary and the scan report.
+  Both travel with the signal when it's suggested from another profile.
 * high byte first for 2- / 4-byte values (`"order": "big"`; the default is low byte first, as in
   J1939 and CANopen)
 * text (`"type": "text"`, `"length"` 1-8): ASCII from the frame, e.g. a display's messages

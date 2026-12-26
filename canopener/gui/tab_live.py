@@ -292,10 +292,18 @@ class LiveTab(QtWidgets.QWidget):
                 chk.setCheckState(Qt.CheckState.Checked if key in self.plotted else Qt.CheckState.Unchecked)
             chk.setData(Qt.ItemDataRole.UserRole, key)
             t.setItem(i, C_PLOT, chk)
-            name = item(r.sig.name)
+            note, checked = getattr(r.sig, "note", ""), getattr(r.sig, "verified", "")
+            name = item(r.sig.name + (" (!)" if note else ""))
+            tips = []
+            if note:
+                tips.append(f"Note: {note}")
+            if checked:
+                tips.append(f"Checked on: {checked}")
             if r.sig.low is not None or r.sig.high is not None:
-                name.setToolTip(f"Normal range: {_num(r.sig.low, r.sig.decimals)} to "
-                                f"{_num(r.sig.high, r.sig.decimals)} {r.sig.unit}")
+                tips.append(f"Normal range: {_num(r.sig.low, r.sig.decimals)} to "
+                            f"{_num(r.sig.high, r.sig.decimals)} {r.sig.unit}")
+            if tips:
+                name.setToolTip("\n".join(tips))
             t.setItem(i, C_NAME, name)
             t.setItem(i, C_GROUP, item(r.sig.group))
             t.setItem(i, C_SRC, item(self.model.source_label(r.sa)))

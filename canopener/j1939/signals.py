@@ -39,6 +39,16 @@ class Signal:
     kind: str = ""              # "" = a number; "text" = ``length`` bytes of ASCII
     read: tuple[int, int, int] | None = None    # asked for instead of broadcast: CANopen (node, index, sub)
     charset: str = ""           # text only: "" = ASCII, "hex-digits" = bytes 0-15 are digits 0-F
+    note: str = ""              # a caveat shown with the value: "reads double, check against the dash"
+    verified: str = ""          # what it was checked against, and when: "2019 F-550, dash gauge, 2026-12-14"
+
+    @property
+    def caveat(self) -> str:
+        """The note and what it was checked on, in one line ("" when the profile says neither)."""
+        bits = [self.note] if self.note else []
+        if self.verified:
+            bits.append(f"checked on {self.verified}")
+        return "; ".join(bits)
 
     @property
     def is_text(self) -> bool:

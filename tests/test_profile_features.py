@@ -1,6 +1,7 @@
 """Bit fields, signed values, enums, ranges, multi-SA signals, detection, units, plugins."""
 
 import json
+import os
 import sys
 import textwrap
 
@@ -186,3 +187,47 @@ def test_plugins_load_from_env(tmp_path, monkeypatch, capsys):
         monkeypatch.delenv("CANOPENER_PLUGINS")
         plugins.discover(refresh=True)
         sys.modules.pop("demo_plugin", None)
+
+
+def test_a_signal_can_carry_a_caveat_and_where_it_was_checked(tmp_path):
+    """A scaling worked out on one machine can be wrong on the next: a profile says so beside the
+    value ("note") and records what it was checked against ("verified"); both travel with the signal."""
+    from canopener.core import capture as cap
+    from canopener.core import report, suggest
+    from canopener.core.capture import Capture
+    p = profiles.parse_profile({"name": "T", "signals": [
+        {"name": "Boom angle", "pgn": "0xFF10", "start": 0, "length": 2, "unit": "deg", "scale": 0.1,
+         "note": " reads double on the older boom sensor ", "verified": "our test truck, protractor, 2026-12-20"},
+        {"name": "Plain", "pgn": "0xFF10", "start": 2, "length": 1}]})
+    boom, plain = p.signals
+    assert boom.note == "reads double on the older boom sensor"
+    assert boom.caveat == "reads double on the older boom sensor; checked on our test truck, protractor, 2026-12-20"
+    assert plain.caveat == "" and plain.note == plain.verified == ""
+    doc = suggest.signal_doc(boom)                                  # borrowed into another profile: kept
+    assert doc["note"] == boom.note and doc["verified"] == boom.verified
+    assert "note" not in suggest.signal_doc(plain)
+    assert profiles.parse_signal(doc).caveat == boom.caveat
+    only_checked = profiles.parse_signal({"name": "V", "pgn": 1, "start": 0, "length": 1, "verified": "bench"})
+    assert only_checked.caveat == "checked on bench"
+
+    set_profile_signals(p.signals)
+    try:
+        folder = str(tmp_path / ".recording_x")
+        os.makedirs(folder)
+        t0 = 1_800_000_000.0
+        with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+            f.write("# CANopener capture\n")
+            for i in range(6):
+                f.write(f"({t0 + i * 0.5:.6f}) can0 18FF1027#2C01050000000000\n")
+        c = Capture("Boom check", plan=["raise"])
+        c.folder, c.root = folder, os.path.dirname(folder)
+        c.started, c.stopped, c.state = t0, t0 + 3, cap.STOPPED
+        c.tag(0, t0 + 1)
+        saved = c.save(str(tmp_path / "saved"))
+        summary = open(os.path.join(saved, cap.SUMMARY_TXT)).read()
+        assert "-- Values the profile has a caveat for" in summary
+        line = next(x for x in summary.splitlines() if x.strip().startswith("Boom angle"))
+        assert boom.caveat in line and "Plain" not in summary.split("caveat for")[1].split("--")[0]
+    finally:
+        set_profile_signals([])
+    assert report._caveat(boom) == f"  ! {boom.caveat}" and report._caveat(plain) == ""

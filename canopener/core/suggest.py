@@ -132,6 +132,10 @@ def signal_doc(s: sigtable.Signal) -> dict:
         d["group"] = s.group
     if not s.na_check:
         d["na_check"] = False
+    if s.note:
+        d["note"] = s.note
+    if s.verified:
+        d["verified"] = s.verified
     return d
 
 

@@ -32,6 +32,10 @@ Signal keys: ``name``, ``pgn`` (or ``id``, below), ``start`` (0-based byte) are 
   standard PGNs, false for proprietary ones and 11-bit IDs)
 * ``id`` instead of ``pgn``: an 11-bit CAN ID, e.g. a CANopen PDO (``"0x181"`` = TPDO1 of node 1)
 * ``"order": "big"``: a 2- or 4-byte value with its high byte first (default little-endian)
+* ``"note"``: a caveat shown beside the value, in Live data and the capture summary ("reads
+  double on the 2015s, check against the dash"); ``"verified"``: what it was checked against and
+  when ("2019 F-550, dash gauge, 2026-12-14"). A scaling worked out on one machine can be wrong on
+  the next: say so where the value is read.
 * ``"type": "text"``: ``length`` (1-8) bytes of ASCII text, e.g. a display message. No scale,
   unit, range, bit field or enum; the Live views show the latest message and the last few seen.
   ``"charset": "hex-digits"`` reads the bytes 0-15 as the digits 0-F (Curtis 3140-style displays)
@@ -215,12 +219,13 @@ def parse_signal(s: dict) -> Signal:
         bit=bit, bits=bits, signed=bool(s.get("signed", False)), enum=enum,
         group=str(s.get("group", "")), low=_opt_float(s.get("low")), high=_opt_float(s.get("high")),
         can_id=can_id, big_endian=order == "big" and length > 1, kind=kind, charset=charset,
+        note=str(s.get("note") or "").strip(), verified=str(s.get("verified") or "").strip(),
     )
 
 
 def parse_read(r: dict) -> Signal:
     """A ``"reads"`` entry: a value a CANopen node gives when asked. ``{"name", "node", "index", "sub",
-    "length", "signed", "scale", "offset", "unit", "decimals", "group"}``."""
+    "length", "signed", "scale", "offset", "unit", "decimals", "group", "note", "verified"}``."""
     node, index, sub = _int(r["node"]), _int(r["index"]), _int(r.get("sub", 0))
     if not 1 <= node <= 127 or not 0 <= index <= 0xFFFF or not 0 <= sub <= 0xFF:
         raise ValueError("node must be 1-127, index 0-0xFFFF and sub 0-255")

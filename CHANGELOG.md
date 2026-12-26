@@ -15,6 +15,12 @@ on an older one, `git checkout v0.3.2` in its checkout.
   20F0 sub 1)*, or what was refused). Device files take it as `"clear_by"`. Not tried on a real
   F4-A yet.
 
+- **A profile can warn about a value.** A signal can carry a `"note"` ("reads double on the older
+  boom sensor") and a `"verified"` (what it was checked against, and when). The note shows under the
+  value in the handheld's Live list, beside its name on the desktop (with both in the tooltip), and
+  in a capture's summary and the scan report, so a scaling worked out on one machine isn't taken on
+  trust on the next. Suggested signals borrowed from another profile keep them.
+
 ## 0.6.1 (2026-12-15)
 
 - **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open

@@ -539,7 +539,8 @@ class LivePage(Screen):
                 title += " (no name yet)"
             ui.text(title, (box.right + t.pad, inner.y + inner.h * .36), "body", "text", max_w=name_w)
             src = "" if self.grouping == GROUP_SOURCE else src      # the heading says it
-            sub = "   ".join(x for x in (src, reading, lohi) if x)
+            note = getattr(row.sig, "note", "")       # a profile's caveat, first: it's what a reader needs
+            sub = "   ".join(x for x in (f"! {note}" if note else "", src, reading, lohi) if x)
             ui.text(sub, (box.right + t.pad, inner.y + inner.h * .76), "small", "faint", max_w=name_w)
 
         self.view.draw(ui, rect, len(self.entries), round(t.row * 1.15), draw_row, self.toggle)
