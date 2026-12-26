@@ -19,7 +19,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   boom sensor") and a `"verified"` (what it was checked against, and when). The note shows under the
   value in the handheld's Live list, beside its name on the desktop (with both in the tooltip), and
   in a capture's summary and the scan report, so a scaling worked out on one machine isn't taken on
-  trust on the next. Suggested signals borrowed from another profile keep them.
+  trust on the next. Suggested signals borrowed from another profile keep them. A whole profile can
+  name the software it was checked on (`"checked_on"`): Auto says when the machine's controllers
+  report other software.
 
 - **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
   how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the

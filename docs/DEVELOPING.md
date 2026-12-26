@@ -120,7 +120,10 @@ edit it. The full format is documented at the top of
   (`"verified": "2019 F-550, dash gauge, 2026-12-14"`): a scaling worked out on one machine can be
   wrong on the next. The note shows under the value on the handheld (after a **!**), beside the name
   on the desktop (**(!)**, with both in the tooltip), and in a capture's summary and the scan report.
-  Both travel with the signal when it's suggested from another profile.
+  Both travel with the signal when it's suggested from another profile. For the whole profile,
+  `"checked_on": {"software": ["0.1.70"]}` names the software versions it was checked on (a
+  CANopen node's 0x100A, a J1939 software ID): Auto says when this machine's modules report other
+  software, and the profile is still used.
 * high byte first for 2- / 4-byte values (`"order": "big"`; the default is low byte first, as in
   J1939 and CANopen)
 * text (`"type": "text"`, `"length"` 1-8): ASCII from the frame, e.g. a display's messages

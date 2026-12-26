@@ -568,10 +568,11 @@ in order within each group. Other docs refer to these by name.
   over SDO (`"reads"`).
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
   shown beside the value on both front-ends and in the capture summary and scan report, and a
-  `"verified"` (what it was checked against, and when; docs/DEVELOPING.md). Still to do: limiting
-  a profile to the software versions it was checked on, matching identifiers we already read
-  (J1939 DM19 calibration ID, UDS F188, CANopen 0x100A), so it isn't silently applied to other
-  firmware.
+  `"verified"` (what it was checked against, and when; docs/DEVELOPING.md), and a profile its
+  `"checked_on": {"software": [...]}`, which Auto compares with the CANopen 0x100A and J1939
+  software IDs it reads (`profiles.software_check`: a warning step, never a refusal). Still to do:
+  the J1939 DM19 calibration ID and UDS F188 too, and saying so on the handheld's Connect card,
+  not only in Auto's steps.
 * **Operating-state summaries in the capture report.** *Mostly done:* `core/capture_states.py`
   splits a capture's rows by engine and vehicle speed (J1939 SPN 190 / 84, OBD-II 0C / 0D) into
   engine off, idle, accelerating, cruise and slowing (equipment without a road speed: idle and

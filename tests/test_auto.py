@@ -380,3 +380,30 @@ def test_a_new_auto_run_may_replace_an_old_one_until_its_values_are_named(tmp_pa
     assert p.by_auto and p.replaceable
     assert "auto" not in observed.in_use_target(p).base             # named on: yours from now on
     assert not profiles.parse_profile({k: v for k, v in doc.items() if k != "auto"}, "t").replaceable
+
+
+def test_a_profile_checked_on_other_software_is_flagged(canopen_bus):
+    """A profile's "checked_on" software against what the nodes report (0x100A): matched, other
+    software (a warning step, the profile still used), or not read."""
+    doc = {"name": "Checked truck", "protocol": "canopen", "checked_on": {"software": ["sim 2.1.0"]}}
+    p = profiles.parse_profile(doc, "checked", "checked.json")
+    assert p.software == ("sim 2.1.0",)
+    assert profiles.software_check(None, ["x"]) is None
+    assert profiles.software_check(profiles.parse_profile({"name": "x"}), ["x"]) is None
+    assert profiles.software_check(p, ["SIM  2.1.0 (build 7)"])[0] == "ok"       # case, spacing, inside a text
+    how, text = profiles.software_check(p, ["SIM 2.0.7", "SIM 2.0.7"])
+    assert how == "other" and "this machine reports SIM 2.0.7:" in text
+    assert profiles.software_check(p, [])[0] == "unknown"
+    base = profiles.parse_profile({"name": "base", "checked_on": {"software": ["1.0"]}}, "base")
+    assert profiles.merged(base, profiles.parse_profile({"name": "own"}, "own")).software == ("1.0",)
+    profiles.apply(p)
+    try:
+        _, steps = _run(canopen_bus.session)
+        hit = [s for s in steps if "was checked on this software" in s.text]
+        assert len(hit) == 1 and hit[0].kind == auto.FOUND        # the traction controller runs SIM 2.1.0
+        profiles.apply(profiles.parse_profile({**doc, "checked_on": {"software": ["9.9"]}}, "checked9"))
+        _, steps = _run(canopen_bus.session)
+        warn = [s for s in steps if "was checked on software 9.9" in s.text]
+        assert len(warn) == 1 and warn[0].kind == auto.WARN and "SIM 2.1.0" in warn[0].text
+    finally:
+        profiles.apply(None)

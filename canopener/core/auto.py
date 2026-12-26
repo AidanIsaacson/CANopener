@@ -389,6 +389,7 @@ class AutoScan:
                 self._ids()
                 self._traffic_kinds()
                 self._signals()
+                self._software()
         except Exception as e:          # never leave the screen hanging: say what broke
             self.step(WARN, "Auto stopped on an error", f"{type(e).__name__}: {e}")
             m.gaps.append(f"stopped early on an error ({e})")
@@ -400,6 +401,14 @@ class AutoScan:
         m.finished = time.time()
         self.step(DONE, m.summary(), "complete" if m.complete else f"{len(m.gaps)} thing(s) not found out")
         return m
+
+    def _software(self):
+        """The profile in use was checked on certain software: does this machine run it?"""
+        said = [text for mod in self.machine.modules for label, text in mod.identity if "software" in label.lower()]
+        got = profiles.software_check(profiles.active(), said)
+        if got is not None:
+            how, text = got
+            self.step(FOUND if how == "ok" else WARN if how == "other" else GUESS, text)
 
     def _listen(self):
         s, m = self.session, self.machine

@@ -60,6 +60,11 @@ for the machines that mix them) or ``"obd2"`` (a car / light truck: the OBD-II r
 Front-ends show only the screens for the active profile's protocol (``speaks_j1939`` /
 ``speaks_canopen``).
 
+``"checked_on": {"software": ["0.1.70", "SIM 2.1.0"]}`` lists the software versions the
+profile's values were checked on (CANopen 0x100A, a J1939 software ID). Auto compares them with
+what the modules report and says when this machine's differ (``software_check``): a value worked
+out on one firmware can move on the next. It never stops the profile being used.
+
 ``detect`` lets the app recognise a machine from the source addresses it sees on the bus and
 offer to switch to the profile. The same list is the machine's modules for the missing-module
 check (``core.roster``): one the profile lists that isn't heard is flagged. When those should
@@ -123,6 +128,7 @@ class Profile:
     expect_nodes: frozenset[int] = frozenset()
     reads: list[Signal] = field(default_factory=list)   # CANopen objects to ask for (Signal.read)
     by_auto: bool = False       # Auto made it (core.auto): a newer run may replace it
+    software: tuple[str, ...] = ()  # the software versions its values were checked on ("checked_on")
 
     @property
     def replaceable(self) -> bool:
@@ -278,7 +284,27 @@ def parse_profile(doc: dict, pid: str = "custom", path: str = "") -> Profile:
         devices=_num_map(doc.get("devices"), "devices"), detect_nodes=det_nodes,
         expect_addresses=exp_addr, expect_nodes=exp_nodes, watch_spns=watch_spns, watch_emcy=watch_emcy,
         by_auto=isinstance(doc.get("auto"), dict), reads=reads,
+        software=tuple(str(v).strip() for v in ((doc.get("checked_on") or {}).get("software") or []) if str(v).strip()),
     )
+
+
+def software_check(profile: "Profile | None", reported) -> tuple[str, str] | None:
+    """A profile checked on certain software against what the machine's modules report
+    (``reported``: their software version texts). None when the profile names none; else ("ok" or
+    "other" or "unknown", the line to show). A match is a listed version inside a reported text,
+    case and spacing aside (a J1939 software ID can carry several, "A / B")."""
+    if profile is None or not profile.software:
+        return None
+    norm = lambda x: " ".join(str(x).split()).lower()   # noqa: E731
+    said = sorted({" ".join(str(r).split()) for r in reported if str(r).strip()})
+    listed = ", ".join(profile.software)
+    if not said:
+        return "unknown", (f"Profile '{profile.name}' was checked on software {listed}; this machine's "
+                           "software wasn't read, so its values can't be matched to it")
+    if any(norm(w) in norm(r) for w in profile.software for r in said):
+        return "ok", f"Profile '{profile.name}' was checked on this software ({listed})"
+    return "other", (f"Profile '{profile.name}' was checked on software {listed}; this machine reports "
+                     f"{', '.join(said)}: check its values against the machine before trusting them")
 
 
 def merged(base: "Profile", own: "Profile") -> "Profile":
@@ -299,6 +325,7 @@ def merged(base: "Profile", own: "Profile") -> "Profile":
            if own.expect_addresses or own.expect_nodes else
            {"expect_addresses": base.expect_addresses, "expect_nodes": base.expect_nodes}),
         by_auto=own.by_auto, reads=[r for r in base.reads if r.read not in asked] + list(own.reads),
+        software=own.software or base.software,
     )
 
 
