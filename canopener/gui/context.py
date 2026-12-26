@@ -2,6 +2,7 @@
 
 import queue
 import threading
+import time
 import traceback
 
 from ..core import scan, units
@@ -30,6 +31,7 @@ class AppContext(QtCore.QObject):
         self.result: ScanResult | None = None
         self.units = units.METRIC
         self.busy = False
+        self._task: tuple[str, float] | None = None     # the running task's label and start, for "done (n s)"
         self.bitrate = 250000
         self.capture = None                   # the Log tool's current capture (core.capture.Capture)
         from ..core.measure import MeasurementHub
@@ -53,6 +55,10 @@ class AppContext(QtCore.QObject):
             except queue.Empty:
                 return
             self.busy = False
+            if kind in ("result", "call") and self._task:     # into Messages: what ran, and how long
+                label, since = self._task
+                self.status_message.emit(f"{label}: done ({time.time() - since:.1f} s)")
+            self._task = None
             if kind == "result":
                 self.result_ready.emit(payload)
             elif kind == "call":
@@ -103,6 +109,7 @@ class AppContext(QtCore.QObject):
         self.busy = True
         self.busy_changed.emit(True)
         self.status_message.emit(f"{scan.PRESETS[preset][0]}: requesting...")
+        self._task = (scan.PRESETS[preset][0], time.time())
 
         def work():
             try:
@@ -120,6 +127,7 @@ class AppContext(QtCore.QObject):
         self.busy = True
         self.busy_changed.emit(True)
         self.status_message.emit(message)
+        self._task = (message.rstrip(".… "), time.time())
 
         def work():
             try:

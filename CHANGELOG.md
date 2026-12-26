@@ -31,7 +31,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
   seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
   each job it ran (*Clearing the error history... done (2.1 s)*), newest first. On the desktop,
-  **Messages** on the status bar does the same for its status messages.
+  **Messages** on the status bar does the same for its status messages, and says when each scan
+  or task finished and how long it took.
 
 ## 0.6.1 (2026-12-15)
 

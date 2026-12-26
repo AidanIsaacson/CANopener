@@ -1979,7 +1979,7 @@ def test_live_tab_asks_the_modules_while_it_shows(app):
         w.close()
 
 
-def test_status_messages_are_kept_to_read_again(app, tmp_path):
+def test_status_messages_are_kept_to_read_again(app, tmp_path, monkeypatch):
     """Status bar messages clear after a few seconds; Messages lists every one, newest first."""
     from canopener.gui.main_window import MainWindow
     qt.QtCore.QSettings.setDefaultFormat(qt.QtCore.QSettings.Format.IniFormat)
@@ -1997,4 +1997,8 @@ def test_status_messages_are_kept_to_read_again(app, tmp_path):
     assert text[0].endswith("  Second thing") and text[1].endswith("  First thing")
     assert w._messages_dialog.windowTitle() == "Messages (2)"
     w._messages_dialog.close()
+    monkeypatch.setattr(type(w.ctx), "live", property(lambda self: True))   # (a task needs a connection)
+    assert w.ctx.run_task("Counting…", lambda: 42, lambda v: None)
+    pump(app, 0.5)
+    assert w.messages[-2][1] == "Counting…" and w.messages[-1][1].startswith("Counting: done (")
     w.close()

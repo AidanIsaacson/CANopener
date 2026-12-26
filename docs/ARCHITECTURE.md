@@ -558,8 +558,8 @@ in order within each group. Other docs refer to these by name.
   asking, waiting), whether it sent anything, and whether a result is complete. *Partly done:*
   the handheld keeps every toast and each job's start and finish (`DeviceContext.messages`,
   **System > Messages**, or a tap on the toast); the desktop keeps every status bar message
-  (**Messages** on the status bar). Still to do: the same for what only shows in a dialog that's
-  closed (a scan's answer lines), and the desktop's own jobs (`AppContext.run_task`).
+  (**Messages** on the status bar), with each task's finish and how long it took. Still to do:
+  the same for what only shows in a dialog that's closed (a scan's answer lines).
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
   dialog. Part of it is **Handheld text entry** below.
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
