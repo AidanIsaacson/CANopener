@@ -437,9 +437,11 @@ class InfoDialog(Dialog):
     small button in the top corner (``corner``: (label or a function returning it, fn)). A line can
     be (text, colour role) to stand out: a failure in "bad", a pass in "ok"."""
 
-    def __init__(self, app, title: str, lines: list[str], keys: list | None = None, corner=None):
+    def __init__(self, app, title: str, lines: list[str], keys: list | None = None, corner=None, keep: bool = False):
         super().__init__(app)
         self.title, self.lines, self.keys, self.corner = title, lines, keys or [], corner
+        if keep:                            # a result (what each module answered): Messages keeps it
+            app.ctx.note(f"{title}: " + "; ".join(text for text, _ in map(_line_color, lines) if text))
         self.view = ListView()
 
     def softkeys(self):

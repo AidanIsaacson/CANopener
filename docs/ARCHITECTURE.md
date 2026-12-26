@@ -558,8 +558,9 @@ in order within each group. Other docs refer to these by name.
   asking, waiting), whether it sent anything, and whether a result is complete. *Partly done:*
   the handheld keeps every toast and each job's start and finish (`DeviceContext.messages`,
   **System > Messages**, or a tap on the toast); the desktop keeps every status bar message
-  (**Messages** on the status bar), with each task's finish and how long it took. Still to do:
-  the same for what only shows in a dialog that's closed (a scan's answer lines).
+  (**Messages** on the status bar), with each task's finish and how long it took. A handheld
+  dialog made with `InfoDialog(..., keep=True)` goes in too (the clear results do). Still to do:
+  the other results that only show in a dialog (the Tests page's, the desktop's message boxes).
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
   dialog. *Partly done:* Live > **Group** > **Name '...'** types a new name on the keyboard
   (`DeviceContext.name_value`, saved with `observed.save_entries`). Still to do on the handheld:

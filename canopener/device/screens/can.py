@@ -262,7 +262,8 @@ class CodesPage(Screen):
                 danger=full)
 
     def _show_cleared(self, lines, ok):
-        self.app.push(InfoDialog(self.app, "Codes cleared" if ok else "Clear codes: check the answers", lines))
+        self.app.push(InfoDialog(self.app, "Codes cleared" if ok else "Clear codes: check the answers", lines,
+                                 keep=True))
 
     def clear_j1939(self):
         """Pick what to clear (and where), confirm (default No), clear, read back."""

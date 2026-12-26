@@ -129,7 +129,7 @@ class ModulePage(Screen):
                      f"{len(left)} code(s) still there: the fault may still be present." if left else
                      "No codes now."]
             self.ctx.car_steps.append(carscan.Step(0, carscan.DONE if ok else carscan.WARN, lines[0]))
-            self.app.push(InfoDialog(self.app, "Codes cleared" if ok else "Clear codes", lines))
+            self.app.push(InfoDialog(self.app, "Codes cleared" if ok else "Clear codes", lines, keep=True))
         confirm(self.app, "Clear trouble codes?", text, "Clear", lambda: self.ctx.car_clear(self.m, done))
 
     def about(self):

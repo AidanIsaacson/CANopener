@@ -980,6 +980,8 @@ def test_canopen_codes_show_on_the_codes_page_and_clearing_asks_first(app_for):
         app.step([])
         assert isinstance(app.top, InfoDialog) and "cleared" in app.top.lines[0]
         assert "Node 01: cleared (Clear_Command (sim), object 2FF0 sub 1)" in app.top.lines
+        assert any(t.startswith("Codes cleared: ") and "Node 01: cleared (Clear_Command" in t
+                   for _, t in ctx.messages)              # kept for Messages once the dialog is closed
     finally:
         devices.assign(TRACTION, None)
     assert not [c for c in ctx.result.canopen if c.status == "Stored"]
