@@ -267,7 +267,8 @@ class LivePage(Screen):
         the value under the cursor (it goes into the profile)."""
         options = list(GROUPINGS)
         got = self.focused_row()
-        self._naming = got[0].rows[got[1]].sig if got else None
+        row = got[0].rows.get(got[1]) if got else None       # (gone if the list changed under the cursor)
+        self._naming = row.sig if row is not None else None
         if self._naming is not None and self.ctx.can_name(self._naming):
             options.append((f"Name '{self._naming.name}'...", NAME_IT))
         heads = self._heads()
