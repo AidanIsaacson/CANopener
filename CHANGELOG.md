@@ -14,7 +14,6 @@ on an older one, `git checkout v0.3.2` in its checkout.
   it will send, and the answer says which worked (*cleared (Fault_History_Clear_Command, object
   20F0 sub 1)*, or what was refused). Device files take it as `"clear_by"`. Not tried on a real
   F4-A yet.
-
 - **A profile can warn about a value.** A signal can carry a `"note"` ("reads double on the older
   boom sensor") and a `"verified"` (what it was checked against, and when). The note shows under the
   value in the handheld's Live list, beside its name on the desktop (with both in the tooltip), and
@@ -22,21 +21,18 @@ on an older one, `git checkout v0.3.2` in its checkout.
   trust on the next. Suggested signals borrowed from another profile keep them. A whole profile can
   name the software it was checked on (`"checked_on"`): Auto says when the machine's controllers
   report other software.
-
 - **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
   how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the
   engine and road speed; equipment with no road speed: idling or working, against its own idle
   speed), and a new `states.csv` gives every reading's lowest, average and highest in each. Checked
   against our 2019 F-550's recordings: 4 min of warm-up idle at about 605 rpm, the drive's 17 s of
-  speeding up at 75 % load on average.
-
+  speeding up at 75 % load on average. Time when nothing said how fast it was going is given as
+  *Not known*, not guessed.
 - **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
   seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
   each job it ran (*Clearing the error history... done (2.1 s)*) and what each module answered to a
-  clear, newest first. On the desktop,
-  **Messages** on the status bar does the same for its status messages, and says when each scan
-  or task finished and how long it took.
-
+  clear, newest first. On the desktop, **Messages** on the status bar does the same for its status
+  messages, and says when each scan or task finished and how long it took.
 - **Name a value on the handheld.** On Live, put the cursor on a value, press **Group** and pick
   **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a
   built-in one gets a profile of your own on top), so Live, logs and reports use it at once. Made
