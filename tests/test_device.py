@@ -3237,6 +3237,7 @@ def test_naming_a_value_on_the_live_page_saves_it_in_a_profile(app_for):
     assert p is not None and profiles.origin(p) == "user"
     named = [s for s in p.signals if s.name == "Hydraulic oil temp (ours)"]
     assert len(named) == 1 and (named[0].pgn, named[0].start, named[0].scale) == (old.pgn, old.start, old.scale)
+    assert named[0].spn == old.spn and named[0].unit == old.unit      # still the value a code points to
     for _ in range(20):
         app.step([])
         time.sleep(0.03)

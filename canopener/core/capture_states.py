@@ -37,6 +37,7 @@ class States:
     seconds: dict = field(default_factory=dict)  # state -> time spent in it
     stretches: dict = field(default_factory=dict)   # state -> how many separate stretches
     idle_rpm: float | None = None               # equipment: the idle speed this was measured against
+    unknown: float = 0.0                        # time with no engine (or vehicle) speed heard
 
     @property
     def total(self) -> float:
@@ -99,8 +100,10 @@ def _rate(times: list, kmh: list, i: int) -> float | None:
 def _tally(s: States, times: list):
     prev = None
     for i, state in enumerate(s.per_row):
-        if state is not None:
-            step = times[i + 1] - times[i] if i + 1 < len(times) else (times[i] - times[i - 1] if i else 0.0)
+        step = times[i + 1] - times[i] if i + 1 < len(times) else (times[i] - times[i - 1] if i else 0.0)
+        if state is None:
+            s.unknown += step
+        else:
             s.seconds[state] = s.seconds.get(state, 0.0) + step
             if state != prev:
                 s.stretches[state] = s.stretches.get(state, 0) + 1

@@ -184,20 +184,25 @@ class _Analysis:
         found = []
         for sig in all_signals():
             if sig.can_id is None:
-                found += [(sig, sa, d) for sa, _, d in self.session.latest_for(sig.pgn) if sig.accepts(sa)]
+                found += [(sig, sa, d, ft) for sa, ft, d in self.session.latest_for(sig.pgn) if sig.accepts(sa)]
         for cid, sigs in id_signals().items():
             got = self.session.latest_std.get(cid)
             if got:
-                found += [(sig, canopen.id_src(cid), got[1]) for sig in sigs]
+                found += [(sig, canopen.id_src(cid), got[1], got[0]) for sig in sigs]
+        # The states take only what was heard since the last row: the latest value stays after a module
+        # (or the app's polling) stops, and would carry the last speed on for the rest of the capture.
+        # capture_states carries a value over the next few rows itself.
+        fresh = t - SAMPLE_PERIOD
         rpm = kmh = None
-        for sig, sa, d in found:
+        for sig, sa, d, ft in found:
             v = sig.decode(d)
             if v is None:
                 continue
-            if sig.spn == ENGINE_SPEED_SPN and isinstance(v, (int, float)):
-                rpm = v if rpm is None else rpm
-            elif sig.spn == VEHICLE_SPEED_SPN and isinstance(v, (int, float)):
-                kmh = units.convert(v, sig.unit, units.METRIC)[0] if kmh is None else kmh
+            if ft >= fresh and isinstance(v, (int, float)) and not isinstance(v, bool):
+                if sig.spn == ENGINE_SPEED_SPN and rpm is None:
+                    rpm = v
+                elif sig.spn == VEHICLE_SPEED_SPN and kmh is None:
+                    kmh = units.convert(v, sig.unit, units.METRIC)[0]
             key = (sig.key, sa)
             if key not in self.columns:
                 if sig.caveat:
@@ -210,9 +215,9 @@ class _Analysis:
         for (ecu, pid, name), r in self.obd.values.items():
             if not isinstance(r.value, (int, float)):
                 continue
-            if pid == 0x0C and rpm is None:
+            if r.t >= fresh and pid == 0x0C and rpm is None:
                 rpm = r.value
-            elif pid == 0x0D and kmh is None:
+            elif r.t >= fresh and pid == 0x0D and kmh is None:
                 kmh = units.convert(r.value, r.unit, units.METRIC)[0]
             key = ("obd", ecu, pid, name)
             if key not in self.columns:
@@ -372,6 +377,10 @@ def states_lines(s) -> list[str]:
             n = s.stretches.get(st, 0)
             L.append(f"  {st:<14} {fmt_elapsed(sec).lstrip('+'):>10}  {100 * sec / s.total:5.1f} %   "
                      f"{n} stretch{'es' if n != 1 else ''}")
+    if s.unknown >= 1.0:                # the rest: nothing said how fast it was going (percentages are of the known)
+        what = "engine or vehicle speed" if s.kind == "road" else "engine speed"
+        L.append(f"  {'Not known':<14} {fmt_elapsed(s.unknown).lstrip('+'):>10}  (no {what} heard then: "
+                 "not in the percentages)")
     return L
 
 

@@ -46,7 +46,7 @@ def test_missing_values_are_carried_a_few_seconds_then_unknown():
     rpm = [700 if i == 0 else None for i in range(40)]        # one engine speed, at the start
     s = cs.classify(times, rpm, None)
     assert s.per_row[:11] == [cs.IDLE] * 11                   # 0-5 s: the last one still holds
-    assert s.per_row[11:] == [None] * 29 and s.seconds == {cs.IDLE: 5.5}
+    assert s.per_row[11:] == [None] * 29 and s.seconds == {cs.IDLE: 5.5} and s.unknown == 14.5
     assert cs.classify(times, [None] * 40, None) is None      # no engine speed: no states
 
 
@@ -91,3 +91,31 @@ def test_the_capture_summary_and_states_csv(tmp_path):
     idle = next(r for r in rows if r["state"] == "Idle" and r["value"].startswith("Engine speed"))
     assert float(idle["min"]) == 650 and float(idle["average"]) < 900   # (the row at 30 s: 1800 rpm, still 0 km/h)
     assert "states.csv" in open(os.path.join(saved, cap.README_MD)).read()
+
+
+def test_a_speed_that_stops_coming_does_not_carry_on_to_the_end(tmp_path):
+    """The latest value stays in the session after its sender goes quiet: the states only use what
+    was heard in the last few seconds, so a capture that goes on without them isn't 'Cruise'."""
+    folder = str(tmp_path / ".recording_y")
+    os.makedirs(folder)
+    t0 = 1_800_000_000.0
+    with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+        f.write("# CANopener capture\n")
+        for i in range(240):
+            t = i / 2
+            if t < 60:                                       # engine and wheel speed for the first minute
+                rpm = int(1500 / 0.125).to_bytes(2, "little").hex().upper()
+                f.write(f"({t0 + t:.6f}) can0 0CF00400#FFFFFF{rpm}FFFFFF\n")
+                f.write(f"({t0 + t + 0.01:.6f}) can0 18FEF100#FF0040FFFFFFFFFF\n")        # 64 km/h
+            f.write(f"({t0 + t + 0.02:.6f}) can0 18FEEE00#7DFFFFFFFFFFFFFF\n")             # coolant: on to the end
+    c = Capture("Quiet later")
+    c.folder, c.root = folder, os.path.dirname(folder)
+    c.started, c.stopped, c.state = t0, t0 + 120, cap.STOPPED
+    saved = c.save(str(tmp_path / "saved"))
+    line = next(x for x in open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
+                if x.strip().startswith("Cruise"))
+    secs = float(line.split()[1].split(":")[0]) * 60 + float(line.split()[1].split(":")[1])
+    assert 58 <= secs <= 66                                  # the minute it was heard (+ the carry), not 2 min
+    unknown = next(x for x in open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
+                   if x.strip().startswith("Not known"))
+    assert "no engine or vehicle speed heard then" in unknown

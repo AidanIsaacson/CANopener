@@ -130,6 +130,8 @@ def signal_doc(s: sigtable.Signal) -> dict:
             d["high"] = s.high
     if s.group:
         d["group"] = s.group
+    if s.spn is not None:
+        d["spn"] = s.spn              # (a fault code finds its live value by it: core.code_live)
     if not s.na_check:
         d["na_check"] = False
     if s.note:
