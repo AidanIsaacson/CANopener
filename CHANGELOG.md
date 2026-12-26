@@ -3,7 +3,7 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.2 (2026-12-26)
 
 - **Clearing a controller's error history its maker's way.** Where the device library knows how a
   controller clears its history (the Curtis AC F4-A: its *Fault_History_Clear_Command*, object
