@@ -173,7 +173,7 @@ class SettingsScreen(Screen):
             group("Simulators", lambda: ", ".join(sims) if sims else "off",
                   "a pretend machine, car and meter, to try things"),
             group("Installed options", "", "what this unit has fitted"),
-            group("Storage", self._free_text, "logs folder, copy logs to USB"),
+            group("Storage", self._free_text, "logs folder, copy logs to USB, upload server"),
             group("Software", __version__, "updates, plugins, desktop app"),
             Row("Wi-Fi", lambda: wifi_summary(ctx), select=lambda: self.app.push(WifiScreen(self.app)), kind="menu",
                 hint="which network it's on, its address, join another"),
@@ -313,7 +313,41 @@ class SettingsScreen(Screen):
             Row("Logs folder", config.data_dir(), kind="info",
                 hint=f"{system.fmt_bytes(free[0])} free of {system.fmt_bytes(free[1])}" if free else ""),
             Row("Copy all logs to a USB stick", select=self._export_all),
+            Row("Uploads", kind="header"),
+            Row("Upload server", lambda: self.ctx.settings.get("upload.url") or "none", select=self._type_server,
+                hint="where Data log > Upload sends a saved log (and remote help calls out to)"),
+            Row("Upload token", self._token_text, select=self._type_token,
+                hint="the server's upload key: kept on this unit only, readable by it alone"),
         ]
+
+    def _token_text(self) -> str:
+        from ...core import upload
+        return "set" if upload.load_token() else "none"
+
+    def _type_server(self):
+        from ...core import upload
+        from .keyboard import KeyboardScreen
+        s = self.ctx.settings
+
+        def done(text):
+            url = upload.normalize_url(text)
+            s.set("upload.url", url)
+            self.ctx.toast(f"Upload server: {url or 'none'}")
+
+        def check(text):
+            return "" if "." in text and " " not in text.strip() else "An address like logs.example.com"
+        self.app.push(KeyboardScreen(self.app, "Upload server address", done, initial=s.get("upload.url") or "",
+                                     check=check, hint="https:// is added if left out"))
+
+    def _type_token(self):
+        from ...core import upload
+        from .keyboard import KeyboardScreen
+
+        def done(text):
+            upload.save_token(text)
+            self.ctx.toast("Upload token saved" if text.strip() else "Upload token removed")
+        self.app.push(KeyboardScreen(self.app, "Upload token", done, secret=True,
+                                     hint="as given by whoever runs the server; shown as dots"))
 
     def _page_software(self):
         s = self.ctx.settings

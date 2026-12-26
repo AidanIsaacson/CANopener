@@ -3282,3 +3282,38 @@ def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):
     kb.text = "shuts down hot"
     kb.finish()
     assert [m.label for m in ctx.capture.markers] == ["key on", "shuts down hot"]
+
+
+def test_the_upload_server_and_token_are_typed_on_the_handheld(app_for, monkeypatch):
+    """System > Storage > Upload server / Upload token: the keyboard (the token hidden); the token
+    goes to upload-token.json (mode 600), never into settings.json."""
+    import os
+    import stat
+
+    from canopener.core import upload
+    from canopener.device.screens.keyboard import KeyboardScreen
+    monkeypatch.delenv("CANOPENER_UPLOAD_TOKEN", raising=False)
+    app = app_for()
+    ctx = app.ctx
+    row = system_row(app, "Upload server")
+    assert row.value_text() == "none"
+    row.select()
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen)
+    kb.text = "not an address"
+    kb.finish()
+    assert app.top is kb and "logs.example.com" in ctx.current_toast()     # refused, says what it wants
+    kb.text = "logs.example.com"
+    kb.finish()
+    assert ctx.settings.get("upload.url") == "https://logs.example.com"
+    tok = system_row(app, "Upload token")
+    assert tok.value_text() == "none"
+    tok.select()
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.secret
+    kb.text = "s3cret-token"
+    kb.finish()
+    assert upload.load_token() == "s3cret-token" and tok.value_text() == "set"
+    assert stat.S_IMODE(os.stat(upload.token_path()).st_mode) == 0o600
+    from canopener.core import settings as settings_mod
+    assert not os.path.exists(settings_mod.path()) or "s3cret" not in open(settings_mod.path()).read()

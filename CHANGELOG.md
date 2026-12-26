@@ -42,7 +42,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Type a log's details on the handheld.** **Data log > Machine** now takes the job name, the
   customer's concern, a question for whoever reads the log and each machine detail (make, model,
   unit number ...) on the on-screen keyboard, as well as picking from the bus or a recent machine;
-  Select on a timestamp, when not recording, renames it.
+  Select on a timestamp, when not recording, renames it. **System > Storage** takes the upload
+  server's address and token the same way (the token shown as dots, kept on the unit only).
 
 ## 0.6.1 (2026-12-15)
 
