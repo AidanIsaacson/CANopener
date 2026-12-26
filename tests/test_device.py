@@ -3246,3 +3246,39 @@ def test_naming_a_value_on_the_live_page_saves_it_in_a_profile(app_for):
     names = [mm.rows[kk].sig.name for mm in live.models() for kk in mm.order]
     assert "Hydraulic oil temp (ours)" in names and old.name not in names
     assert ctx.name_value(old, "   ") is None and "No name" in ctx.current_toast()
+
+
+def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):
+    """Data log > Machine: the job, the concern, a question and each machine detail can be typed;
+    Select on a timestamp renames it (while recording it tags it, as before)."""
+    from canopener.core import capture as cap
+    from canopener.device.screens.base import ChoiceDialog
+    from canopener.device.screens.keyboard import KeyboardScreen
+    from canopener.device.screens.log import LogScreen
+    app = app_for()
+    ctx = app.ctx
+    ctx.set_plan(["key on", "shuts down"])
+    app.push(LogScreen(app))
+    log = app.top
+    log.machine()
+    dlg = app.top
+    assert isinstance(dlg, ChoiceDialog) and dlg.title == "What is this log about?"
+    values = [v for _, v in dlg.options]
+    dlg._pick(values.index(("type", "notes")))
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.text == ""
+    kb.text = "dies  after 10 min "
+    kb.finish()
+    assert ctx.capture.notes == "dies after 10 min" and app.top is log
+    log.machine()
+    app.top._pick([v for _, v in app.top.options].index(("type", "unit")))
+    app.top.text = "Unit 14"
+    app.top.finish()
+    assert ctx.capture.machine == {"unit": "Unit 14"}
+    assert any(m.get("unit") == "Unit 14" for m in cap.recent_machines())    # offered next time
+    log.tap(1)                                             # not recording: rename it
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.text == "shuts down"
+    kb.text = "shuts down hot"
+    kb.finish()
+    assert [m.label for m in ctx.capture.markers] == ["key on", "shuts down hot"]

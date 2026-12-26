@@ -585,9 +585,10 @@ in order within each group. Other docs refer to these by name.
 * **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
   transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`
   has the command and channel names, no UI yet) and Component Test (ELECTRONICS.md 6.7).
-* **Handheld text entry.** The handheld picks machine details from the bus or the recent list but
-  can't type them (or the concern / question): an on-screen keyboard would cover those, the upload
-  server's address and token, and naming timestamps.
+* **Handheld text entry.** *Mostly done:* the on-screen keyboard (`device/screens/keyboard.py`)
+  types Wi-Fi passwords, a value's name (Live), and a log's job name, concern, question, machine
+  details and timestamp names (Data log > **Machine**, Select on a timestamp). Still to do: the
+  upload server's address and token.
 * **Cars.** *Done:* the Car tile on the handheld, the desktop's Vehicle Scan page and
   `canopener-cli car` (the whole-car scan above). Still to do: check the scan on real cars (a
   2016 Duramax, a 2014 Impreza; the 1999 Sienna only has the K-line path), and the ELM width

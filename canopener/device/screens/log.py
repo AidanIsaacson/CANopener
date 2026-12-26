@@ -82,12 +82,43 @@ class LogScreen(Screen):
         return keys
 
     def machine(self):
-        opts = self.ctx.machine_options()
-        if not opts:
-            self.ctx.toast("Nothing on the bus names the machine yet: CAN > Codes > Full scan asks for it. "
-                           "Machines typed on the desktop show here too.")
-            return
-        choose(self.app, "Which machine is this?", opts, None, self.ctx.set_machine)
+        """What the log is about: typed on the keyboard (the job, the concern, a question, each
+        machine detail), or picked from what the bus says and recent machines."""
+        c = self.c
+        short = lambda text: (text[:24] + "...") if len(text) > 27 else text or "none"   # noqa: E731
+        opts = [(f"Job name: {short(c.name)}", ("type", "name")),
+                (f"Customer concern: {short(c.notes)}", ("type", "notes")),
+                (f"Question for whoever reads it: {short(c.question)}", ("type", "question"))]
+        opts += [(f"{label}: {short(c.machine.get(key, ''))}", ("type", key)) for key, label in cap.MACHINE_FIELDS]
+        opts += self.ctx.machine_options()
+
+        def picked(choice):
+            if choice[0] == "type":
+                self.type_detail(choice[1])
+            else:
+                self.ctx.set_machine(choice)
+        choose(self.app, "What is this log about?", opts, None, picked)
+
+    def type_detail(self, key: str):
+        """The on-screen keyboard for one of the log's details."""
+        from .keyboard import KeyboardScreen
+        c = self.c
+        fields = dict(cap.MACHINE_FIELDS)
+        label = {"name": "Job name", "notes": "Customer concern", "question": "Question for whoever reads it"}.get(
+            key) or fields[key]
+        now = getattr(c, key) if key in ("name", "notes", "question") else c.machine.get(key, "")
+
+        def done(text):
+            text = " ".join(text.split())
+            if key in ("name", "notes", "question"):
+                c.set_machine(**{key: text})
+            else:
+                c.set_machine({**c.machine, key: text})
+                if c.machine:
+                    cap.remember_machine(c.machine)
+            self.ctx.toast(f"{label}: {text or 'cleared'}")
+        self.app.push(KeyboardScreen(self.app, label, done, initial=now or "",
+                                     hint="saved with the log (its README and summary)"))
 
     def upload(self):
         if upload.target(self.ctx.settings) is None and self.pick_destination():
@@ -252,11 +283,22 @@ class LogScreen(Screen):
         return False
 
     def tap(self, i):
+        """Recording: tag that timestamp. Otherwise: rename it on the keyboard."""
         c = self.c
-        if c.state == cap.RECORDING and 0 <= i < len(c.markers):
+        if not 0 <= i < len(c.markers):
+            return
+        if c.state == cap.RECORDING:
             j = c.tag(i)
             if j is not None:
                 self.ctx.toast(f"Tagged {c.title(j)} at {fmt_elapsed(c.markers[j].t - c.started)}")
+            return
+        from .keyboard import KeyboardScreen
+
+        def done(text):
+            c.rename(i, text)
+            self.ctx.toast(f"Timestamp {i + 1}: {c.markers[i].label}")
+        self.app.push(KeyboardScreen(self.app, f"Name timestamp {i + 1}", done, initial=c.markers[i].label,
+                                     hint="what happened then: 'shuts down', 'key on'"))
 
     # --- drawing ---
     def draw(self, ui, rect):

@@ -39,6 +39,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
   **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a
   built-in one gets a profile of your own on top), so Live, logs and reports use it at once. Made
   for the values Auto finds but nothing names yet (*2001:01 (no name yet)*).
+- **Type a log's details on the handheld.** **Data log > Machine** now takes the job name, the
+  customer's concern, a question for whoever reads the log and each machine detail (make, model,
+  unit number ...) on the on-screen keyboard, as well as picking from the bus or a recent machine;
+  Select on a timestamp, when not recording, renames it.
 
 ## 0.6.1 (2026-12-15)
 
