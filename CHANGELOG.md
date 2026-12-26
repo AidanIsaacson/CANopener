@@ -44,6 +44,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   unit number ...) on the on-screen keyboard, as well as picking from the bus or a recent machine;
   Select on a timestamp, when not recording, renames it. **System > Storage** takes the upload
   server's address and token the same way (the token shown as dots, kept on the unit only).
+- **"Incomplete vehicle" explained.** A chassis cab's VIN (our F-550) decodes as NHTSA's
+  *Incomplete vehicle*; the VIN notes now say what that means and that the body builder's label
+  names the final vehicle.
 
 ## 0.6.1 (2026-12-15)
 

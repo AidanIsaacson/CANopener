@@ -42,6 +42,11 @@ def test_vin_decode():
     assert any("check digit" in n.lower() for n in bad.notes())
     assert not vin.decode("not a vin").valid
     assert vin.clean(" 1hgcm82633a004352\n") == HONDA_VIN
+    made_up = "1FDXX5GT0KD000001"                          # a made-up Ford chassis-cab VIN (WMI 1FD)
+    made_up = made_up[:8] + vin.check_digit(made_up) + made_up[9:]
+    cab = vin.decode(made_up)
+    assert cab.check_ok and cab.vehicle_type.lower() == "incomplete vehicle"
+    assert any("chassis cab" in n for n in cab.notes()) and not any("chassis cab" in n for n in v.notes())
 
 
 def test_vin_model_year_cycle():

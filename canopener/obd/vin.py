@@ -104,6 +104,10 @@ class Vin:
                        "in North America, check the VIN was read correctly.")
         if self.valid and not self.make and not self.manufacturer:
             out.append("The maker code (first three characters) isn't in NHTSA's list.")
+        if self.vehicle_type.lower() == "incomplete vehicle":
+            out.append("'Incomplete vehicle' is NHTSA's class for a chassis cab or cutaway that another "
+                       "company finishes with a body (a work truck, an ambulance): the model isn't in its "
+                       "maker code. The body builder's label on the door frame names the final vehicle.")
         return out
 
 
