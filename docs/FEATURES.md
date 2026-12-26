@@ -250,8 +250,9 @@ active or stored codes (after asking).
 **Battery trucks and controllers (CANopen):** every node and its state (operational,
 pre-operational, stopped), heartbeats and restarts; errors as they happen and each controller's
 stored error history; the controller's name, versions, product and serial number; which controllers aren't
-talking (a dead tiller head, say). Clears the error
-history and starts / stops / resets nodes (after asking).
+talking (a dead tiller head, say). Clears the error history the way the controller's maker
+documents it where CANopener knows the controller (a Curtis AC F4-A's own clear command), else the
+standard way, and says which worked; starts / stops / resets nodes (after asking).
 
 **Cars and light trucks (OBD-II):** codes from every module (stored, pending, permanent) and the
 check-engine light; every live value the car offers, diesel ones too (DPF regeneration status
