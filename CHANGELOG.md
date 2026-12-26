@@ -24,7 +24,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
   how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the
   engine and road speed; equipment with no road speed: idling or working, against its own idle
-  speed), and a new `states.csv` gives every reading's lowest, average and highest in each. Checked
+  speed; a battery truck with motor speeds: motors stopped or turning), and a new `states.csv` gives
+  every reading's lowest, average and highest in each. Checked
   against our 2019 F-550's recordings: 4 min of warm-up idle at about 605 rpm, the drive's 17 s of
   speeding up at 75 % load on average. Time when nothing said how fast it was going is given as
   *Not known*, not guessed.

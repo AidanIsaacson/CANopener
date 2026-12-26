@@ -85,7 +85,8 @@ class _Analysis:
         self.columns: dict[tuple, int] = {}      # (signal key, sa) -> column index in values
         self.col_titles: list[str] = []
         self.caveats: dict[str, str] = {}        # signal name -> its profile note / where it was checked
-        self.motion: list[tuple] = []            # per row: (engine rpm, vehicle km/h), None where not heard
+        self.motion: list[tuple] = []            # per row: (engine rpm, vehicle km/h, fastest motor rpm)
+        self.motors: set[str] = set()            # the values in rpm the motor states came from
         self.next_sample = None
         self.frames = 0
         self.heard = 0                      # frames that aren't this tool's own requests
@@ -193,7 +194,7 @@ class _Analysis:
         # (or the app's polling) stops, and would carry the last speed on for the rest of the capture.
         # capture_states carries a value over the next few rows itself.
         fresh = t - SAMPLE_PERIOD
-        rpm = kmh = None
+        rpm = kmh = motor = None
         for sig, sa, d, ft in found:
             v = sig.decode(d)
             if v is None:
@@ -203,6 +204,9 @@ class _Analysis:
                     rpm = v
                 elif sig.spn == VEHICLE_SPEED_SPN and kmh is None:
                     kmh = units.convert(v, sig.unit, units.METRIC)[0]
+                elif sig.unit == "rpm" and sig.spn is None:      # a motor (a battery truck's traction, pump)
+                    motor = abs(v) if motor is None else max(motor, abs(v))
+                    self.motors.add(sig.name)
             key = (sig.key, sa)
             if key not in self.columns:
                 if sig.caveat:
@@ -227,7 +231,7 @@ class _Analysis:
                                        else f"{name} ({self.obd.label(ecu)})")
             values[self.columns[key]] = units.convert(r.value, r.unit, self.system)[0]
         self.rows.append([t, values])
-        self.motion.append((rpm, kmh))
+        self.motion.append((rpm, kmh, motor))
 
     def finish(self, t_end: float):
         if self.next_sample is not None:
@@ -360,16 +364,27 @@ def operating_states(a: _Analysis):
     times = [t for t, _ in a.rows]
     rpm = [m[0] for m in a.motion]
     kmh = [m[1] for m in a.motion]
-    return capture_states.classify(times, rpm, kmh if any(v is not None for v in kmh) else None)
+    motor = [m[2] for m in a.motion]
+    return capture_states.classify(times, rpm, kmh if any(v is not None for v in kmh) else None,
+                                   motor if any(v is not None for v in motor) else None)
 
 
-def states_lines(s) -> list[str]:
-    """The summary's section: time in each state, and how many separate stretches."""
+def states_lines(s, motors=()) -> list[str]:
+    """The summary's section: time in each state, and how many separate stretches. ``motors``: the
+    values a battery truck's states came from."""
     if s is None or not s.total:
         return []
-    how = ("from engine and vehicle speed" if s.kind == "road" else
-           f"from engine speed; idle taken as {s.idle_rpm:.0f} rpm, working from "
-           f"{s.idle_rpm * capture_states.WORK_ABOVE_IDLE:.0f}" if s.idle_rpm else "from engine speed")
+    if s.kind == "motor":
+        names = sorted(motors)
+        how = (f"from the motor speeds: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}; turning "
+               f"above {capture_states.TURNING_RPM:.0f} rpm")
+    elif s.kind == "road":
+        how = "from engine and vehicle speed"
+    elif s.idle_rpm:
+        how = (f"from engine speed; idle taken as {s.idle_rpm:.0f} rpm, working from "
+               f"{s.idle_rpm * capture_states.WORK_ABOVE_IDLE:.0f}")
+    else:
+        how = "from engine speed"
     L = ["", f"-- Operating states ({how}; each value per state: {STATES_CSV}) --"]
     for st in s.order:
         sec = s.seconds.get(st, 0.0)
@@ -378,7 +393,7 @@ def states_lines(s) -> list[str]:
             L.append(f"  {st:<14} {fmt_elapsed(sec).lstrip('+'):>10}  {100 * sec / s.total:5.1f} %   "
                      f"{n} stretch{'es' if n != 1 else ''}")
     if s.unknown >= 1.0:                # the rest: nothing said how fast it was going (percentages are of the known)
-        what = "engine or vehicle speed" if s.kind == "road" else "engine speed"
+        what = {"road": "engine or vehicle speed", "work": "engine speed"}.get(s.kind, "motor speed")
         L.append(f"  {'Not known':<14} {fmt_elapsed(s.unknown).lstrip('+'):>10}  (no {what} heard then: "
                  "not in the percentages)")
     return L
@@ -487,7 +502,7 @@ def summary_text(a: _Analysis, serial=None, states=None) -> str:
         during = f"   (during {phase})" if phase else ""
         L.append(f"  {fmt_elapsed(t - a.t0):>11}  {text}{during}")
 
-    L += states_lines(states)
+    L += states_lines(states, a.motors)
 
     hist = sorted(a.session.dtc_hist.values(), key=lambda h: (h.sa, h.spn, h.fmi))
     car = a.obd.modules()

@@ -119,3 +119,42 @@ def test_a_speed_that_stops_coming_does_not_carry_on_to_the_end(tmp_path):
     unknown = next(x for x in open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
                    if x.strip().startswith("Not known"))
     assert "no engine or vehicle speed heard then" in unknown
+
+
+def test_a_battery_truck_without_an_engine_speed_goes_by_its_motors():
+    times = [i / 2 for i in range(40)]
+    motor = [0] * 10 + [-900] * 20 + [30] * 10                 # reversing counts; 30 rpm is creeping, stopped
+    s = cs.classify(times, [None] * 40, None, motor)
+    assert s.kind == "motor" and s.order == cs.MOTOR_STATES
+    assert s.seconds == {cs.STOPPED: 10, cs.TURNING: 10} and s.stretches == {cs.STOPPED: 2, cs.TURNING: 1}
+    assert cs.classify(times, [None] * 40, None, [None] * 40) is None
+    assert cs.classify(times, [800] * 40, None, motor).kind == "work"      # an engine speed comes first
+
+
+def test_the_summary_names_the_motor_speeds_it_went_by(tmp_path):
+    """The CANopen simulator's profile: motor speed (TPDO1 of node 01) and pump speed (node 02)."""
+    from canopener.core import profiles
+    profiles.apply(profiles.find("sim-canopen"))
+    try:
+        folder = str(tmp_path / ".recording_z")
+        os.makedirs(folder)
+        t0 = 1_800_000_000.0
+        with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+            f.write("# CANopener capture\n")
+            for i in range(120):
+                t = i / 2
+                speed = 1200 if 20 <= t < 40 else 0
+                raw = speed.to_bytes(2, "little", signed=True).hex().upper()
+                f.write(f"({t0 + t:.6f}) can0 181#{raw}000000000000\n")
+                f.write(f"({t0 + t + 0.01:.6f}) can0 182#0000000000000000\n")
+        c = Capture("Battery truck")
+        c.folder, c.root = folder, os.path.dirname(folder)
+        c.started, c.stopped, c.state = t0, t0 + 60, cap.STOPPED
+        saved = c.save(str(tmp_path / "saved"))
+        summary = open(os.path.join(saved, cap.SUMMARY_TXT)).read()
+        head = next(x for x in summary.splitlines() if x.startswith("-- Operating states"))
+        assert "from the motor speeds: Motor speed, Pump speed; turning above 50 rpm" in head
+        turning = next(x for x in summary.splitlines() if x.strip().startswith("Motor turning"))
+        assert "00:20.0" in turning and "1 stretch" in turning
+    finally:
+        profiles.apply(None)

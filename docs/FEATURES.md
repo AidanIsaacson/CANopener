@@ -119,8 +119,9 @@ you care about and they're charted with **your timestamps drawn as lines on the 
 can see exactly what oil pressure, voltage or engine speed were doing at the moment it quit. The
 saved capture also has a plain-text timeline of codes coming and going against those same
 timestamps, ready to send to someone, and how long the machine spent idling, cruising, speeding
-up or slowing down (or idling and working), with every reading's range in each: a coolant
-temperature that's fine at cruise but climbs at idle stands out without a chart.
+up or slowing down (or idling and working, or with its motors stopped or turning), with every
+reading's range in each: a coolant temperature that's fine at cruise but climbs at idle stands out
+without a chart.
 
 ![Recording a job: three tagged timestamps drawn as lines on the live chart, with the Log panel listing them](images/log-timestamps.png)
 *Three timestamps tagged with the spacebar, drawn on the chart of the readings you ticked.*

@@ -576,9 +576,11 @@ in order within each group. Other docs refer to these by name.
 * **Operating-state summaries in the capture report.** *Mostly done:* `core/capture_states.py`
   splits a capture's rows by engine and vehicle speed (J1939 SPN 190 / 84, OBD-II 0C / 0D) into
   engine off, idle, accelerating, cruise and slowing (equipment without a road speed: idle and
-  working against its own idle speed); the summary gets the time in each, `states.csv` each value's
-  range and average per state. Still to do: states from a profile's own signals (a lift or a pump
-  working on an electric truck, which has no engine speed), and for OBD-II the upstream O2 sensor's
+  working against its own idle speed; a battery truck: motors stopped or a motor turning, from any
+  value in rpm); the summary gets the time in each, `states.csv` each value's range and average
+  per state. Still to do: states from a profile's own signals (travel and lift requests, as the
+  Curtis stacker's profile has them, with no motor speed), which motor does which job (`core.roles`
+  knows at connect time, a saved log doesn't), and for OBD-II the upstream O2 sensor's
   switching rate across 0.45 V at warm idle as a closed-loop check.
 * **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
   transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`

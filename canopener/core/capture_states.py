@@ -7,7 +7,9 @@ capture's half-second rows gets a state:
 * with a vehicle speed (cars, road trucks): **Engine off**, **Idle**, **Accelerating**,
   **Cruise**, **Slowing** (the speed's change over a few seconds either side);
 * with an engine speed only (equipment): **Engine off**, **Idle**, **Working** (engine speed
-  clearly above the capture's own idle speed).
+  clearly above the capture's own idle speed);
+* with neither, but motor speeds (a battery truck's traction and pump motors, any value in rpm):
+  **Motors stopped**, **Motor turning** (any of them). Which motor does which job isn't guessed.
 
 A value that wasn't in a row is carried forward for a few seconds (a car's values arrive in
 turn, not all in every half-second). A capture with neither speed (a battery truck, a bench)
@@ -18,8 +20,10 @@ range and average per state into ``states.csv``. Standard library only; no I/O h
 from dataclasses import dataclass, field
 
 OFF, IDLE, ACCEL, CRUISE, SLOW, WORK = "Engine off", "Idle", "Accelerating", "Cruise", "Slowing", "Working"
+STOPPED, TURNING = "Motors stopped", "Motor turning"
 ROAD_STATES = (OFF, IDLE, ACCEL, CRUISE, SLOW)
 WORK_STATES = (OFF, IDLE, WORK)
+MOTOR_STATES = (STOPPED, TURNING)
 
 RUNNING_RPM = 200.0     # below this the engine is off (or cranking)
 MOVING_KMH = 2.0        # at or above this the vehicle is moving
@@ -27,11 +31,12 @@ ACCEL_KMH_S = 1.5       # speed change (km/h per second) that counts as speeding
 WINDOW_S = 2.0          # ... measured over this long either side of the row
 WORK_ABOVE_IDLE = 1.25  # equipment: engine speed this many times the idle speed or more is working
 CARRY_S = 5.0           # a missing engine / vehicle speed is taken from the last one this recent
+TURNING_RPM = 50.0      # a motor faster than this (either way) is turning
 
 
 @dataclass
 class States:
-    kind: str                                   # "road" or "work"
+    kind: str                                   # "road", "work" or "motor"
     order: tuple                                # the states, in the order they're listed
     per_row: list                               # one state (or None: not known) per row
     seconds: dict = field(default_factory=dict)  # state -> time spent in it
@@ -54,12 +59,13 @@ def _carried(times: list, values: list) -> list:
     return out
 
 
-def classify(times: list, rpm: list, kmh: list | None) -> States | None:
+def classify(times: list, rpm: list, kmh: list | None, motor: list | None = None) -> States | None:
     """States for rows at ``times`` (seconds), from engine speed (rpm) and vehicle speed (km/h; None
-    for a machine without one). None when there's no engine speed at all."""
+    for a machine without one); without an engine speed, from ``motor`` (per row the fastest motor's
+    speed, either way, in rpm). None when there's neither."""
     rpm = _carried(times, rpm)
     if not any(r is not None for r in rpm):
-        return None
+        return _motor_states(times, motor) if motor else None
     road = kmh is not None and any(v is not None for v in kmh)
     per_row: list = []
     if road:
@@ -83,6 +89,16 @@ def classify(times: list, rpm: list, kmh: list | None) -> States | None:
             per_row.append(None if r is None else OFF if r < RUNNING_RPM else
                            WORK if idle and r >= idle * WORK_ABOVE_IDLE else IDLE)
         out = States("work", WORK_STATES, per_row, idle_rpm=idle)
+    _tally(out, times)
+    return out
+
+
+def _motor_states(times: list, motor: list) -> States | None:
+    motor = _carried(times, motor)
+    if not any(v is not None for v in motor):
+        return None
+    out = States("motor", MOTOR_STATES, [None if v is None else TURNING if abs(v) > TURNING_RPM else STOPPED
+                                         for v in motor])
     _tally(out, times)
     return out
 
