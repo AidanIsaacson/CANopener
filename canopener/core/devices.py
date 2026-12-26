@@ -23,6 +23,7 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
          "sends": {"1": [...]},          # what's in its PDOs by number, as profile signals without an ID
          "emcy": "FFxxh: the code its status LED flashes (xx)",
          "clear": "how its fault history is cleared, in words",
+         "clear_by": {"object": "0x20F0:1", "values": [0, 1]},    # ...and as writes, when it's an object
          "unconfirmed": ["what isn't checked against a capture yet"]}]}
 
 ``"match": {"hardware": ["ACE0"]}`` goes by the hardware version text (0x1009), the whole of it:
@@ -36,6 +37,11 @@ number (the fault entries' ``"zapi"`` field) and a count; ``"machine"``, a displ
 machine's log: where the fault came from and a count, the fault number being the machine maker's.
 ``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
 one isn't on the bus.
+
+``"clear_by"`` is the documented clear as SDO writes: each of ``"values"`` written in turn to
+``"object"`` (``[0, 1]``: a command that acts when it goes from 0 to 1). The clear uses it first and
+falls back to the CiA 301 0x1003 write (``core.canopen.CanopenClient.clear_error_history``). Its
+size is the object's own (read first), else ``"size"`` in bytes.
 
 ``"live": ["0x2114:0", ...]`` picks the objects that are measurements, not settings: what Auto asks the
 module for, and Live data keeps asking while it's open (``core.sdo_stream``).
@@ -75,6 +81,32 @@ def _int(v) -> int | None:
         return None
 
 
+@dataclass(frozen=True)
+class ClearBy:
+    """A device's documented fault-history clear: write each of ``values`` to (index, sub)."""
+    index: int
+    sub: int
+    values: tuple[int, ...] = (1,)
+    size: int = 0                         # bytes; 0 = the object's own size (read it first)
+    name: str = ""                        # the maker's name for the object
+
+    @property
+    def place(self) -> str:
+        return f"{self.index:04X} sub {self.sub}"
+
+
+def _clear_by(raw, objects_: dict) -> ClearBy | None:
+    if not isinstance(raw, dict):
+        return None
+    idx, _, sub = str(raw.get("object") or "").partition(":")
+    index, s = _int(idx), _int(sub) if sub else 0
+    values = tuple(v for v in (_int(x) for x in raw.get("values", [1])) if v is not None)
+    if index is None or s is None or not values:
+        return None
+    named = (objects_.get((index, s)) or {}).get("name", "")
+    return ClearBy(index, s, values, _int(raw.get("size")) or 0, str(raw.get("name") or named))
+
+
 @dataclass
 class Device:
     id: str
@@ -97,6 +129,7 @@ class Device:
     objects: dict = field(default_factory=dict)     # (index, sub) -> {"name", "unit", "scale", ...}
     emcy: str = ""
     clear: str = ""
+    clear_by: ClearBy | None = None       # the documented clear as SDO writes, when there is one
     unconfirmed: tuple[str, ...] = ()
     file: str = ""
     faults: dict = field(default_factory=dict)      # "0xFF12" / "12" -> {"name", "does", "clears", ...}
@@ -258,7 +291,7 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     out, raw = [], {}
     for d in doc.get("devices", []):
         like = raw.get(str(d.get("like") or ""), {})
-        d = {**{k: like[k] for k in ("faults", "emcy", "clear", "history") if k in like}, **d}
+        d = {**{k: like[k] for k in ("faults", "emcy", "clear", "clear_by", "history") if k in like}, **d}
         raw[str(d.get("id") or "")] = d
         m = d.get("match") or {}
         out.append(Device(
@@ -274,7 +307,8 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
                          for b in d.get("beside", []) if b.get("hardware")),
             copied=bool(d.get("copied")), role=str(d.get("role") or ""),
             needs=str(d.get("needs") or "").strip().upper(),
-            objects=_objects(d.get("objects")), emcy=str(d.get("emcy") or ""), clear=str(d.get("clear") or ""),
+            objects=(objs := _objects(d.get("objects"))), emcy=str(d.get("emcy") or ""),
+            clear=str(d.get("clear") or ""), clear_by=_clear_by(d.get("clear_by"), objs),
             unconfirmed=tuple(str(u) for u in d.get("unconfirmed", [])), file=file,
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},
             fallback=bool(m.get("any")),

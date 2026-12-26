@@ -212,9 +212,7 @@ class CodesTab(QtWidgets.QWidget):
             QtWidgets.QMessageBox.information(self, "Clear CANopen errors", "No CANopen error history read yet: "
                                               "press Read Stored first, or pick a node under ECU.")
             return
-        text = "\n\n".join(canopen.warning_clear(n) for n in nodes[:1])
-        if len(nodes) > 1:
-            text += f"\n\n(The same for {len(nodes)} nodes: " + ", ".join(f"{n:02X}" for n in nodes) + ".)"
+        text = canopen.warning_clear_nodes(nodes)
         r = QtWidgets.QMessageBox.warning(self, "Clear CANopen errors", text,
                                           QtWidgets.QMessageBox.StandardButton.Yes
                                           | QtWidgets.QMessageBox.StandardButton.No,
@@ -228,8 +226,7 @@ class CodesTab(QtWidgets.QWidget):
             try:
                 for n in nodes:
                     try:
-                        client.clear_error_history(n)
-                        done.append(f"node {n:02X}: cleared")
+                        done.append(f"node {n:02X}: {client.clear_error_history(n)}")
                     except canopen.SdoError as e:
                         done.append(f"node {n:02X}: {e}")
             finally:

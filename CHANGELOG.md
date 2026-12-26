@@ -3,6 +3,18 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+- **Clearing a controller's error history its maker's way.** Where the device library knows how a
+  controller clears its history (the Curtis AC F4-A: its *Fault_History_Clear_Command*, object
+  20F0 sub 1, set from 0 to 1, as its manual describes), **Clear...** on the handheld, **Clear
+  CANopen error history...** on the desktop and `canopener-cli canopen --clear-errors` use that
+  first, check the history really emptied, and only then fall back to the standard CANopen clear
+  (0 to object 1003 sub 0), which some controllers refuse or ignore. The confirmation says which
+  it will send, and the answer says which worked (*cleared (Fault_History_Clear_Command, object
+  20F0 sub 1)*, or what was refused). Device files take it as `"clear_by"`. Not tried on a real
+  F4-A yet.
+
 ## 0.6.1 (2026-12-15)
 
 - **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open

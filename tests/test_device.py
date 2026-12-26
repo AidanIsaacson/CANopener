@@ -961,15 +961,26 @@ def test_canopen_codes_show_on_the_codes_page_and_clearing_asks_first(app_for):
     codes.details(next(i for i, it in enumerate(items) if it[0] == "canopen"))
     assert isinstance(app.top, InfoDialog) and any(line.startswith("Code: EMCY ") for line in app.top.lines)
     app.pop()
-    codes.clear_j1939()                                   # (the page's Clear...: CANopen here)
-    assert isinstance(app.top, ChoiceDialog) and app.top.options[0][0].startswith("Error history, every node")
-    app.action(inp.SELECT)
-    assert isinstance(app.top, ConfirmDialog) and "object 1003 sub 0" in app.top.text
-    app.action(inp.ROTATE, 1)
-    app.action(inp.SELECT)                                # Clear
-    assert ctx.wait_idle(15)
-    app.step([])
-    assert isinstance(app.top, InfoDialog) and "cleared" in app.top.lines[0]
+    from canopener.core import devices
+    from canopener.sim.canopen import TRACTION
+    [sim_dev], _ = devices.loads({"maker": "Sim", "devices": [     # as if its manual named a clear command
+        {"id": "sim-clear", "name": "Sim controller", "clear_by": {"object": "0x2FF0:1", "values": [0, 1],
+                                                                    "name": "Clear_Command (sim)"}}]})
+    devices.assign(TRACTION, sim_dev)
+    try:
+        codes.clear_j1939()                               # (the page's Clear...: CANopen here)
+        assert isinstance(app.top, ChoiceDialog) and app.top.options[0][0].startswith("Error history, every node")
+        app.action(inp.SELECT)
+        assert isinstance(app.top, ConfirmDialog) and "object 1003 sub 0" in app.top.text
+        assert "(Clear_Command (sim), object 2FF0 sub 1) to 0 then 1" in app.top.text   # node 01's own way first
+        app.action(inp.ROTATE, 1)
+        app.action(inp.SELECT)                            # Clear
+        assert ctx.wait_idle(15)
+        app.step([])
+        assert isinstance(app.top, InfoDialog) and "cleared" in app.top.lines[0]
+        assert "Node 01: cleared (Clear_Command (sim), object 2FF0 sub 1)" in app.top.lines
+    finally:
+        devices.assign(TRACTION, None)
     assert not [c for c in ctx.result.canopen if c.status == "Stored"]
     ctx.disconnect()
 

@@ -286,7 +286,8 @@ class CodesPage(Screen):
         choose(self.app, "Clear which codes?", opts, None, go)
 
     def clear_canopen(self):
-        """CANopen: clear a node's stored error history (0x1003 sub 0 = 0), confirmed first."""
+        """CANopen: clear a node's stored error history (its documented clear, else 0x1003 sub 0 = 0),
+        confirmed first."""
         ctx = self.ctx
         r = ctx.result
         stored = sorted({c.node for c in (r.canopen if r else []) if c.status == "Stored"})
@@ -299,9 +300,7 @@ class CodesPage(Screen):
             opts.append((f"Error history, {canopen.source_name(item[1].src)} only", [item[1].node]))
 
         def go(nodes):
-            text = canopen.warning_clear(nodes[0])
-            if len(nodes) > 1:
-                text += "\n\n(The same for nodes " + ", ".join(f"{n:02X}" for n in nodes) + ".)"
+            text = canopen.warning_clear_nodes(nodes)
             confirm(self.app, "Clear the error history?", text, "Clear",
                     lambda: ctx.clear_canopen(nodes, then=self._show_cleared))
         choose(self.app, "Clear which codes?", opts, None, go)

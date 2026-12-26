@@ -547,10 +547,13 @@ in order within each group. Other docs refer to these by name.
   format and its documented clear method. Written by hand from the maker's freely published
   documents, each cited (CLAUDE.md "Provenance"), never from dealer-tool files. Format and
   location still to decide. First devices: Curtis F4-A, 1220E and 3140.
-* **Codes per device, and a clear wherever they can be read.** Decode EMCY and the 0x1003 history
-  with the library. Wherever the user can read a device's codes, offer to clear them: the device's
-  documented method, falling back to the CiA 301 0x1003 write. Only when the user asks, behind the
-  usual confirmation; nothing clears on its own.
+* **Codes per device, and a clear wherever they can be read.** *Mostly done:* EMCY and the 0x1003
+  history are decoded with the library, and every front-end's CANopen clear uses the device's
+  documented method where its file has one as writes (`"clear_by"`, the Curtis F4-A's 0x20F0 sub 1;
+  `CanopenClient.clear_error_history`), reads 0x1003 back and falls back to the CiA 301 0x1003
+  write. Still to do: try it on a real F4-A; methods for more devices (Zapi's alarm log clears only
+  from its console or display, as far as its manuals say). Only when the user asks, behind the usual confirmation; nothing
+  clears on its own.
 * **Feedback that stays on screen.** The user always sees what the tool is doing (listening,
   asking, waiting), whether it sent anything, and whether a result is complete. Messages that
   now show briefly as pop-ups and clear before they're read should stay on screen or in a

@@ -740,10 +740,10 @@ def cmd_canopen(a) -> int:
                 if not node:
                     print("--clear-errors needs --node.", file=sys.stderr)
                     return 2
-                if not _confirm(co.warning_clear(node).replace("\n\n", "\n"), a.yes):
+                device = co.devices.assigned(node) or client.identify_device(node)    # reads only
+                if not _confirm(co.warning_clear(node, device).replace("\n\n", "\n"), a.yes):
                     return 1
-                client.clear_error_history(node)
-                print(f"Cleared node {node:02X}'s error history.")
+                print(f"Node {node:02X}'s error history: {client.clear_error_history(node, device)}.")
         if a.find and not s.listen_only:
             found = client.find_nodes()
             print("Nodes answering: " + (", ".join(f"{n:02X}" for n in found) or "none"))

@@ -1104,8 +1104,9 @@ class DeviceContext:
                             work, done, expect=dpf.HOLD + 4)
 
     def clear_canopen(self, nodes: list, then=None) -> bool:
-        """Clear each node's CANopen error history (``CanopenClient.clear_error_history``: 0x1003
-        sub 0 = 0), then read the stored codes back. The screen confirms first."""
+        """Clear each node's CANopen error history (``CanopenClient.clear_error_history``: the
+        device's documented clear, else 0x1003 sub 0 = 0), then read the stored codes back. The
+        screen confirms first."""
         from ..core.canopen import CanopenClient, SdoError
         if not self.can_transmit:
             self.toast("Clearing codes has to transmit: connect without listen-only")
@@ -1117,8 +1118,7 @@ class DeviceContext:
             try:
                 for n in nodes:
                     try:
-                        client.clear_error_history(n)
-                        lines.append(f"Node {n:02X}: cleared")
+                        lines.append(f"Node {n:02X}: {client.clear_error_history(n)}")
                     except SdoError as e:
                         ok = False
                         lines.append(f"Node {n:02X}: {e}")

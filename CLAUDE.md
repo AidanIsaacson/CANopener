@@ -81,7 +81,7 @@ renaming a heading means fixing its links.
   documented** commands are welcome in this repo: OBD-II Mode 04 (clear codes) and Mode 08
   (on-board tests) in `core/obd.py`, J1939 DM11 / DM3 code clears in `core/j1939_clear.py` (shared
   warning text: `j1939_clear.warning()`), UDS ClearDiagnosticInformation / ECUReset in `core/uds.py`,
-  CANopen NMT commands and the error-history clear (0x1003 sub 0 = 0) in `core/canopen.py`
+  CANopen NMT commands and the error-history clear (a device's documented `"clear_by"`, else 0x1003 sub 0 = 0) in `core/canopen.py`
   (warning text: `warning_nmt` / `warning_clear`), the J1939 DPF regeneration switches (CM1) in
   `core/dpf.py` (warning text: `dpf.warning()`), and the composable frames in `core/transmit.py`. Every front-end confirms with the user before
   sending one (state what it changes, default No), and nothing transmits in listen-only. The

@@ -10,7 +10,7 @@ from canopener import canopen, cli
 from canopener.can.backends import VirtualBackend, VirtualBus
 from canopener.can.frame import CanFrame
 from canopener.canopen import CanopenSniffer, cob, emcy, nmt, objects, sdo
-from canopener.core import analyze, connection, labeling, profiles, report, scan
+from canopener.core import analyze, connection, devices, labeling, profiles, report, scan
 from canopener.core import canopen as co
 from canopener.core.live import LiveData
 from canopener.core.session import Session
@@ -110,6 +110,60 @@ def canopen_bus():
     time.sleep(1.6)             # the battery module's heartbeat is every second
     yield conn.session, conn.simulator
     conn.close()
+
+
+def _sim_device(**clear_by) -> "devices.Device":
+    doc = {"maker": "Sim", "source": "the simulator (made up)",
+           "devices": [{"id": "sim-clear", "name": "Sim controller", "clear_by": clear_by,
+                        "objects": {"0x2FF0:1": {"name": "Clear_Command (sim)"}}}]}
+    [d], _ = devices.loads(doc)
+    return d
+
+
+def test_device_library_reads_a_documented_clear():
+    f4a = devices.load([devices.BUILTIN_DIR]).get("curtis-f4a")
+    assert f4a.clear_by == devices.ClearBy(0x20F0, 1, (0, 1), 0, "Fault_History_Clear_Command")
+    d = _sim_device(object="0x2FF0:1", values=[0, 1])
+    assert d.clear_by.name == "Clear_Command (sim)" and d.clear_by.place == "2FF0 sub 1"   # named by its object
+    assert _sim_device(object="nonsense").clear_by is None and _sim_device().clear_by is None
+    doc = {"maker": "Sim", "devices": [{"id": "a", "clear_by": {"object": "0x2000:3"}}, {"id": "b", "like": "a"}]}
+    a, b = devices.loads(doc)[0]
+    assert a.clear_by == b.clear_by and a.clear_by.values == (1,)       # "like" takes it too
+
+
+def test_clear_uses_the_devices_documented_method_first(canopen_bus):
+    s, sim = canopen_bus
+    with sim._lock:
+        sim.emcy_plan.clear()               # its EMCYs land in the history: not while we count it
+    c = co.CanopenClient(s)
+    d = _sim_device(object="0x2FF0:1", values=[0, 1])
+    devices.assign(TRACTION, d)
+    try:
+        text = co.warning_clear(TRACTION)
+        assert "Clear_Command (sim), object 2FF0 sub 1) to 0 then 1" in text and "1003" in text
+        assert "clear command" not in co.warning_clear(PUMP)               # no device: the CiA 301 way only
+        both = co.warning_clear_nodes([PUMP, TRACTION])                    # the first one's text, then the others'
+        assert both.startswith(co.warning_clear(PUMP)) and "(The same for nodes 01.)" in both
+        assert "Node 01 (Sim controller): its clear command (Clear_Command (sim), object 2FF0 sub 1) first" in both
+        sim.nodes[TRACTION].clear_command = 1          # set already: 0 first, so it sees 0 -> 1
+        assert c.error_history(TRACTION)
+        assert c.clear_error_history(TRACTION) == "cleared (Clear_Command (sim), object 2FF0 sub 1)"
+        assert c.error_history(TRACTION) == [] and sim.nodes[TRACTION].clear_command == 1
+
+        sim.nodes[TRACTION].history[:] = [0x3220]      # the wrong size: refused, so 0x1003 clears it
+        out = c.clear_error_history(TRACTION, _sim_device(object="0x2FF0:1", values=[0, 1], size=1))
+        assert out.startswith("cleared (object 1003); Clear_Command (sim), object 2FF0 sub 1 refused")
+        assert "Data type does not match" in out and c.error_history(TRACTION) == []
+
+        sim.nodes[PUMP].history[:] = [0x8130]          # the pump hasn't the object: 0x1003 too
+        assert "refused" in c.clear_error_history(PUMP, d) and c.error_history(PUMP) == []
+        with pytest.raises(co.SdoError, match="object 1003 refused too"):
+            c.clear_error_history(BATTERY, d)          # neither: says both
+        assert c.clear_error_history(PUMP) == "cleared (object 1003)"     # no device: as before
+        assert c.identify_device(TRACTION) is None     # the sim's identity is nobody's product
+    finally:
+        devices.assign(TRACTION, None)
+        c.close()
 
 
 def test_client_against_the_simulator(canopen_bus):

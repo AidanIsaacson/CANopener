@@ -3,10 +3,11 @@ glue that lets the J1939 screens show CANopen too (sources, fault codes, node in
 
 Reads (SDO upload) are like J1939 Requests: they only ask, and they're refused in listen-only.
 The commands that change a node are an NMT command (start / stop / reset) and clearing a node's
-error history (writing 0 to object 0x1003 sub 0, the CiA 301 way); front-ends say what each
-changes and ask first. The ``Session`` itself follows all CANopen traffic passively
-(``session.canopen``), including the answers to these reads, so whatever is read here also shows
-up in the node's info without being passed around.
+error history (the device's documented clear where the device library has one, else writing 0 to
+object 0x1003 sub 0, the CiA 301 way); front-ends say what each changes and ask first. The
+``Session`` itself follows all CANopen traffic passively (``session.canopen``), including the
+answers to these reads, so whatever is read here also shows up in the node's info without being
+passed around.
 """
 
 import queue
@@ -60,11 +61,45 @@ def warning_nmt(command: int, node: int) -> str:
             "restarts can drop out of drive or release outputs.")
 
 
-def warning_clear(node: int) -> str:
-    return (f"Clear the stored error history of {canopen.node_name(node)}?\n\nThis writes 0 to its "
-            "pre-defined error field (object 1003 sub 0), the standard CANopen way. The history is "
+def warning_clear(node: int, device=None) -> str:
+    """The confirmation text for ``clear_error_history``: what it writes, for the node's device
+    (``device``, else the one it's assigned)."""
+    d = device if device is not None else devices.assigned(node)
+    how = d.clear_by if d is not None else None
+    if how is not None:
+        steps = " then ".join(str(v) for v in how.values)
+        method = (f"This sets its clear command ({_clear_label(how)}) to {steps}, as its maker's manual "
+                  "describes; if that's refused or leaves entries, it writes 0 to object 1003 sub 0, the "
+                  "standard CANopen way.")
+    else:
+        method = "This writes 0 to its pre-defined error field (object 1003 sub 0), the standard CANopen way."
+    return (f"Clear the stored error history of {canopen.node_name(node)}?\n\n{method} The history is "
             "gone afterwards: note or save the codes first. Active errors come back if their cause "
             "is still there.")
+
+
+def warning_clear_nodes(nodes: list[int]) -> str:
+    """``warning_clear`` for several nodes at once: the first one's text, then the others, each
+    with its own method where its device documents one."""
+    text = warning_clear(nodes[0])
+    rest = nodes[1:]
+    if rest:
+        text += "\n\n(The same for nodes " + ", ".join(f"{n:02X}" for n in rest) + ".)"
+    first = devices.assigned(nodes[0])
+    for n in rest:
+        d = devices.assigned(n)
+        if d is not None and d.clear_by is not None and d is not first:
+            text += (f"\nNode {n:02X} ({d.name}): its clear command ({_clear_label(d.clear_by)}) first, "
+                     "then object 1003 if needed.")
+    return text
+
+
+def _clear_label(how) -> str:
+    return f"{how.name}, object {how.place}" if how.name else f"object {how.place}"
+
+
+# SDO aborts that mean "wrong number of bytes": the clear tries the next size
+_WRONG_SIZE = (0x06070010, 0x06070012, 0x06070013)
 
 
 NO_SUCH_SUB = 0x06090011        # SDO abort: the object is there, that sub-index isn't
@@ -287,9 +322,82 @@ class CanopenClient:
         can_id, data = nmt.command_frame(command, node)
         self._send(can_id, data)
 
-    def clear_error_history(self, node: int):
-        """Write 0 to 0x1003 sub 0. Changes the machine: confirm first (``warning_clear``)."""
-        self._download_expedited(node, objects.ERROR_HISTORY, 0, b"\x00")
+    def clear_error_history(self, node: int, device=None) -> str:
+        """Clear the node's fault history. Changes the machine: confirm first (``warning_clear``).
+
+        The device's documented clear comes first, where the device library has one (``clear_by``:
+        e.g. the Curtis F4-A's 0x20F0 sub 1, 0 then 1); 0x1003 is read back after it. The CiA 301
+        write (0 to 0x1003 sub 0) follows when there's no documented clear, it was refused, or it
+        left entries. Returns what was done, in words ("cleared (object 1003)"); raises
+        ``SdoError`` when nothing worked. ``device`` defaults to the one the node is assigned (by
+        Auto or a profile), the same one ``warning_clear`` describes: pass it to both otherwise."""
+        d = device if device is not None else devices.assigned(node)
+        how = d.clear_by if d is not None else None
+        note = ""
+        if how is not None:
+            label = _clear_label(how)
+            try:
+                self._write_values(node, how)
+            except SdoError as e:
+                note = f"{label} refused ({e})"
+            else:
+                time.sleep(0.2)
+                left = self._history_count(node)
+                if left == 0:
+                    return f"cleared ({label})"
+                if left is None:        # no 0x1003, or no answer: can't tell
+                    return f"{label} written (the history couldn't be read back to check)"
+                note = f"{label} written, but {left} entries were left"
+        try:
+            self._download_expedited(node, objects.ERROR_HISTORY, 0, b"\x00")
+        except SdoError as e:
+            if note:
+                raise SdoError(f"{note}; object 1003 refused too ({e})") from e
+            raise
+        return "cleared (object 1003)" + (f"; {note}" if note else "")
+
+    def identify_device(self, node: int):
+        """The device library's entry for a node, from its identity (0x1018 vendor and product,
+        0x1008 name, 0x1009 hardware version, as Auto reads them), or None. Reads only."""
+        def read(index, sub=0):
+            try:
+                return self.upload(node, index, sub)
+            except SdoError:
+                return b""
+        vendor = objects.as_uint(v) if (v := read(objects.IDENTITY, 1)) else None
+        product = objects.as_uint(p) if (p := read(objects.IDENTITY, 2)) else None
+        name = objects.as_text(read(objects.DEVICE_NAME)).strip()
+        hardware = objects.as_text(read(objects.HARDWARE_VERSION)).strip()
+        return devices.library().match(vendor or None, product, name, hardware)[0]
+
+    def _history_count(self, node: int) -> int | None:
+        """0x1003 sub 0 (how many entries), None if it can't be read."""
+        try:
+            raw = self.upload(node, objects.ERROR_HISTORY, 0)
+        except SdoError:
+            return None
+        return raw[0] if raw else 0
+
+    def _write_values(self, node: int, how):
+        """Write each of ``how.values`` to its object, in its own size: as the file says, else as long as
+        the object reads, else 2, 1 or 4 bytes, whichever the node takes (it says when the size is wrong)."""
+        sizes = [how.size] if how.size else []
+        if not sizes:
+            try:
+                n = len(self.upload(node, how.index, how.sub))
+                sizes = [n] if 1 <= n <= 4 else []
+            except SdoError:
+                pass
+        sizes = sizes or [2, 1, 4]
+        for i, size in enumerate(sizes):
+            try:
+                for v in how.values:
+                    raw = (v & (1 << 8 * size) - 1).to_bytes(size, "little")
+                    self._download_expedited(node, how.index, how.sub, raw)
+                return
+            except SdoAbort as e:
+                if e.code not in _WRONG_SIZE or i == len(sizes) - 1:
+                    raise
 
 
 # --- fault codes, shaped for the Fault Codes screen ------------------------------------------------

@@ -11,8 +11,10 @@ a battery truck's traction controller, pump controller and battery module.
   controller reports a heartbeat error that clears a few seconds later.
 * An SDO server for the standard objects: device type, name and versions (segmented answers),
   identity, error register, heartbeat time, and the error history (0x1003), which can be cleared
-  by writing 0 to sub 0. Any other write is refused, and the battery module has no error history
-  (it answers "object does not exist").
+  by writing 0 to sub 0. The traction controller also has a maker-style clear command (made up:
+  0x2FF0 sub 1, 16 bits, clears when it goes from 0 to 1; a write of the wrong size is refused as
+  real nodes do), so a device library entry's ``clear_by`` can be tried. Any other write is
+  refused, and the battery module has no error history (it answers "object does not exist").
 
 None of it describes a real controller; every name says (sim).
 """
@@ -27,6 +29,7 @@ from ..can.frame import CanFrame
 from ..canopen import cob, emcy, nmt, objects, sdo
 
 TRACTION, PUMP, BATTERY = 0x01, 0x02, 0x20
+SIM_CLEAR_COMMAND = (0x2FF0, 1)     # made up for the simulator: no real controller's object
 VENDOR_SIM = 0x00000000     # no vendor ID: this isn't anybody's product
 
 
@@ -47,6 +50,7 @@ class _Node:
     upload: list[bytes] = field(default_factory=list)     # segments still to send
     toggle: int = 0
     register: int = 0
+    clear_command: int | None = None   # the made-up maker clear command (0x2FF0 sub 1), None: hasn't one
 
     def od(self) -> dict[tuple[int, int], bytes]:
         u32 = lambda v: (v & 0xFFFFFFFF).to_bytes(4, "little")   # noqa: E731
@@ -63,6 +67,8 @@ class _Node:
             (objects.IDENTITY, 3): u32(0x00010002),
             (objects.IDENTITY, 4): u32(self.serial),
         }
+        if self.clear_command is not None:
+            d[SIM_CLEAR_COMMAND] = self.clear_command.to_bytes(2, "little")
         if self.history is not None:
             d[(objects.ERROR_HISTORY, 0)] = bytes([len(self.history)])
             for i, v in enumerate(self.history):
@@ -110,7 +116,7 @@ class CanopenSimulator:
         self.started = time.time()
         self.nodes = {
             TRACTION: _Node(TRACTION, "SIM TRACTION CONTROLLER", 402, "HW-A (sim)", "SIM 2.1.0", 4242, 500,
-                            [0x00003220, 0x00018130]),
+                            [0x00003220, 0x00018130], clear_command=0),
             PUMP: _Node(PUMP, "SIM PUMP CONTROLLER", 402, "HW-A (sim)", "SIM 2.0.7", 4243, 500, []),
             BATTERY: _Node(BATTERY, "SIM BATTERY MODULE", 418, "BMS-1 (sim)", "SIM 1.4", 77, 1000, None),
         }
@@ -228,10 +234,21 @@ class CanopenSimulator:
             reply(n.upload.pop(0))
             n.toggle ^= 1
         elif f.kind == "download":
+            ok = bytes([sdo.SCS_INITIATE_DOWNLOAD << 5]) + data[1:4] + b"\0" * 4
             if (f.index, f.sub) == (objects.ERROR_HISTORY, 0) and n.history is not None and f.data[:1] == b"\0":
                 n.history.clear()
                 n.register = 0
-                reply(bytes([sdo.SCS_INITIATE_DOWNLOAD << 5]) + data[1:4] + b"\0" * 4)
+                reply(ok)
+            elif (f.index, f.sub) == SIM_CLEAR_COMMAND and n.clear_command is not None:
+                if len(f.data) != 2:
+                    reply(sdo.abort_answer(f.index, f.sub, 0x06070010))    # wrong size
+                    return
+                value = int.from_bytes(f.data, "little")
+                if n.clear_command == 0 and value == 1 and n.history is not None:
+                    n.history.clear()
+                    n.register = 0
+                n.clear_command = value
+                reply(ok)
             else:
                 reply(sdo.abort_answer(f.index, f.sub, 0x06010002))        # read only: we take no writes
         elif f.kind == "abort":

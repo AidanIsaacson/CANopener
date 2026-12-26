@@ -1917,8 +1917,14 @@
    },
    "emcy": "Error code 0xFFxx: xx is the fault's hex code, the flash pattern read as hex digits (flash 10-1 is 0xA1). 0x62xx: user faults the truck maker defines. Bytes 3-4: the fault record's object, byte 5: the fault type.",
    "clear": "Fault history: object 0x20F0 sub 1 (Fault_History_Clear_Command) set from 0 to 1 (manual p.126). The CiA 301 0x1003 clear is the fallback.",
+   "clear_by": {
+    "object": "0x20F0:1",
+    "values": [0, 1],
+    "name": "Fault_History_Clear_Command"
+   },
    "unconfirmed": [
-    "that product code 0x0005F4D2 is the F4-A (the 2026-12-07 identity session, not yet checked against the label)"
+    "that product code 0x0005F4D2 is the F4-A (the 2026-12-07 identity session, not yet checked against the label)",
+    "that 0x20F0 sub 1 clears the history when written over SDO (the manual's p.126; not yet tried on a controller)"
    ],
    "faults": {
     "12": {
