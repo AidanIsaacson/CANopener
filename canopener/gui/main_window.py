@@ -4,6 +4,7 @@ import datetime
 import os
 import threading
 import time
+from collections import deque
 
 from .. import __version__
 from ..can import pythoncan
@@ -42,6 +43,8 @@ from .tab_obd import ObdTab
 from .tab_report import ReportTab
 from .transmit_dialog import TransmitDialog
 from .widgets import LampPanel, StatusLamp, app_icon
+
+MESSAGES_KEPT = 200     # status bar messages kept for Messages
 
 CONN_PANEL_WIDTH = 270          # the Connection panel's width the first time (then: as the user leaves it)
 
@@ -495,7 +498,36 @@ class MainWindow(QtWidgets.QMainWindow):
             sb.addPermanentWidget(lamp)
         for w in (self.conn_label, self.traffic_label, self.error_label, self.rec_label):
             sb.addPermanentWidget(w)
+        # Status messages clear after a few seconds: every one is kept, to read again.
+        self.messages: deque = deque(maxlen=MESSAGES_KEPT)
+        self.messages_button = QtWidgets.QToolButton()
+        self.messages_button.setText("Messages")
+        self.messages_button.setAutoRaise(True)
+        self.messages_button.setToolTip("Every status message so far, newest first (they clear after a few seconds)")
+        self.messages_button.clicked.connect(self.show_messages)
+        sb.addPermanentWidget(self.messages_button)
+        sb.messageChanged.connect(self._note_message)
         self.ctx.busy_changed.connect(self._show_busy)
+
+    def _note_message(self, text: str):
+        text = text.strip()
+        if text and not (self.messages and self.messages[-1][1] == text):
+            self.messages.append((time.time(), text))
+
+    def show_messages(self):
+        lines = [f"{time.strftime('%H:%M:%S', time.localtime(t))}  {text}" for t, text in reversed(self.messages)]
+        dlg = QtWidgets.QDialog(self)
+        dlg.setWindowTitle(f"Messages ({len(lines)})")
+        lay = QtWidgets.QVBoxLayout(dlg)
+        view = QtWidgets.QPlainTextEdit("\n".join(lines) or "Nothing yet: status bar messages are kept here.")
+        view.setReadOnly(True)
+        lay.addWidget(view)
+        close = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+        close.rejected.connect(dlg.reject)
+        lay.addWidget(close)
+        dlg.resize(640, 400)
+        self._messages_dialog = dlg         # (kept, so tests can read it)
+        dlg.show()
 
     def _show_busy(self, busy: bool):
         self.busy_label.setVisible(busy)

@@ -14,7 +14,7 @@ from ...core import config, hardware, meters, sound, storage, system, themes, un
 from ...core.connection import SIM_CARS
 from ..input import ACTION_NAMES
 from . import calibrate, diagnostics
-from .base import InfoDialog, Row, RowList, Screen, SoftKey, choose, confirm, cycle, label_of
+from .base import InfoDialog, Row, RowList, Screen, SoftKey, choose, confirm, cycle, label_of, show_messages
 from .wifi import WifiScreen
 from .wifi import summary as wifi_summary
 
@@ -178,6 +178,9 @@ class SettingsScreen(Screen):
             Row("Wi-Fi", lambda: wifi_summary(ctx), select=lambda: self.app.push(WifiScreen(self.app)), kind="menu",
                 hint="which network it's on, its address, join another"),
             group("Remote help", self._remote_summary, "let someone you trust look at this unit from elsewhere"),
+            Row("Messages", lambda: str(len(ctx.messages)) if ctx.messages else "none",
+                select=lambda: show_messages(self.app),
+                hint="what popped up lately, newest first (a tap on a message does the same)"),
             Row("About this device", select=self._about, hint="temperature, network, screen"),
             Row("Power", kind="header"),
             *([Row("Battery", self._battery_text, select=self._battery_off,

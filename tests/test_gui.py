@@ -1977,3 +1977,24 @@ def test_live_tab_asks_the_modules_while_it_shows(app):
         profiles.apply(None)
         conn.close()
         w.close()
+
+
+def test_status_messages_are_kept_to_read_again(app, tmp_path):
+    """Status bar messages clear after a few seconds; Messages lists every one, newest first."""
+    from canopener.gui.main_window import MainWindow
+    qt.QtCore.QSettings.setDefaultFormat(qt.QtCore.QSettings.Format.IniFormat)
+    qt.QtCore.QSettings.setPath(qt.QtCore.QSettings.Format.IniFormat, qt.QtCore.QSettings.Scope.UserScope,
+                                str(tmp_path))
+    w = MainWindow()
+    w.messages.clear()                              # (whatever start-up said)
+    w.statusBar().showMessage("First thing", 50)
+    w.statusBar().showMessage("First thing", 50)    # the same again: one line
+    w.ctx.status_message.emit("Second thing")
+    pump(app, 0.2)
+    assert [text for _, text in w.messages] == ["First thing", "Second thing"]
+    w.messages_button.click()
+    text = w._messages_dialog.findChild(qt.QtWidgets.QPlainTextEdit).toPlainText().splitlines()
+    assert text[0].endswith("  Second thing") and text[1].endswith("  First thing")
+    assert w._messages_dialog.windowTitle() == "Messages (2)"
+    w._messages_dialog.close()
+    w.close()

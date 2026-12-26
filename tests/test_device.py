@@ -3173,3 +3173,29 @@ def test_machine_named_by_its_picked_profile_and_auto_words():
     m.signals = [{"name": "Node 01: 2001:01"}, {"name": "Node 01: Motor speed"}]
     assert "2 values mapped, 1 named" in m.short()
     assert Target(0x18DA28F1, 0x18DAF128, extended=True).pair() == "18DA28F1/18DAF128"
+
+
+def test_messages_keep_what_popped_up_and_a_tap_on_a_toast_opens_them(app_for):
+    """A toast clears in seconds: System > Messages, or a tap on the toast, lists it again with
+    the jobs that ran (started, done, how long), newest first."""
+    from canopener.device.screens.base import InfoDialog
+    app = app_for()
+    ctx = app.ctx
+    ctx.messages.clear()
+    ctx.toast("Hello there")
+    ctx.toast("Hello there")                              # again at once: one line
+    assert ctx.run_job("Counting", lambda: 42)
+    assert ctx.wait_idle()
+    texts = [t for _, t in ctx.messages]
+    assert texts[:2] == ["Hello there", "Counting..."] and texts[2].startswith("Counting: done (")
+    ctx.toast("Tap me")
+    app.step([])
+    rect, fn = next((r, f) for r, f in reversed(app.ui.hits) if r.collidepoint(r.center) and f is not None)
+    fn()                                                  # (the toast is the top-most tap area)
+    assert isinstance(app.top, InfoDialog) and app.top.title == "Messages (4)"
+    assert app.top.lines[0].endswith("  Tap me") and app.top.lines[-1].endswith("  Hello there")
+    app.pop()
+    row = system_row(app, "Messages")
+    assert row.value_text() == "4"
+    row.select()
+    assert isinstance(app.top, InfoDialog) and app.top.title == "Messages (4)"

@@ -478,6 +478,16 @@ class InfoDialog(Dialog):
         self.view.draw(ui, area, len(wrapped), lh, draw_row)
 
 
+def show_messages(app):
+    """What the unit has said lately (toasts, jobs started and done, failures), newest first: a
+    toast clears in a few seconds, so this is where to read one again."""
+    import time as _time
+    msgs = list(app.ctx.messages)[::-1]
+    lines = [f"{_time.strftime('%H:%M:%S', _time.localtime(t))}  {text}" for t, text in msgs]
+    app.push(InfoDialog(app, f"Messages ({len(msgs)})" if msgs else "Messages",
+                        lines or ["Nothing yet: messages that pop up at the bottom of the screen are kept here."]))
+
+
 def choose(app, title: str, options: list, current, on_pick):
     app.push(ChoiceDialog(app, title, options, current, on_pick))
 

@@ -26,7 +26,7 @@ from ..core.settings import Settings
 from . import input as inp
 from . import modes, ui
 from .context import DeviceContext
-from .screens.base import Screen, SoftKey
+from .screens.base import Screen, SoftKey, show_messages
 from .ui import UI, Theme
 
 TAP_SLOP_MM = 2.5           # a finger moving less than this is a tap, more is a drag
@@ -656,6 +656,7 @@ class DeviceApp:
         r.midbottom = (content.centerx, content.bottom - t.pad)
         u.card(r, "panel2", t.radius)
         u.fill(pygame.Rect(r.x, r.y, max(4, t.pad // 2), r.h), "accent", t.radius)   # accent stripe
+        u.hit(r, lambda: show_messages(self))       # a tap: read it (and the ones before) again
         for i, line in enumerate(lines):
             u.text(line, (r.centerx, r.y + t.pad + lh * i + lh // 2), "body", "text", align="center")
 

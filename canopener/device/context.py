@@ -69,6 +69,7 @@ SAMPLE_EVERY = 0.2                          # live models: 5 samples a second, l
 TRAFFIC_CHECK_SECS = 5.0    # how long into a connection the one-off "little traffic" check waits
 LINK_CHECK_SECS = 1.0
 TOAST_SECS = 3.5
+MESSAGES_KEPT = 200     # toasts and job results kept for System > Messages (a toast clears in seconds)
 AUTO_GIVE_UP = 15.0         # Auto-Connect listens this long (and a round of every bitrate) before saying why not
 IDENTIFY_SECS = 2.0         # how long into a connection before saying what kind of machine it is
 IDENTIFY_UNTIL = 8.0        # ... and how long to keep looking when nothing recognisable is heard
@@ -168,6 +169,7 @@ class DeviceContext:
         self.uploads = upload.UploadQueue(self.settings)     # started by the app (start_uploads)
         self.busy: str | None = None        # what a running job is doing, for a spinner
         self.toasts: deque = deque(maxlen=4)
+        self.messages: deque = deque(maxlen=MESSAGES_KEPT)     # (time, text): what it said, to read again
         self.finder = None
         self.finder_log: deque = deque(maxlen=8)
         self.adapter = link.Status(link.OFF, "Adapter")
@@ -419,6 +421,15 @@ class DeviceContext:
 
     def toast(self, text: str):
         self.toasts.append((text, time.time() + TOAST_SECS))
+        self.note(text)
+
+    def note(self, text: str):
+        """Keep a line in the message history (System > Messages, or a tap on a toast) without a toast.
+        The same text again within 2 s is one line."""
+        now = time.time()
+        if self.messages and self.messages[-1][1] == text and now - self.messages[-1][0] < 2.0:
+            return
+        self.messages.append((now, text))
 
     def current_toast(self) -> str | None:
         now = time.time()
@@ -438,6 +449,7 @@ class DeviceContext:
             return False
         self.busy = label
         self.busy_since, self.busy_expect, self.progress = time.time(), expect, ""
+        self.note(f"{label}...")
 
         def work():
             try:
@@ -509,6 +521,8 @@ class DeviceContext:
                 kind, done, payload = self._jobs.get_nowait()
             except queue.Empty:
                 return
+            if kind == "ok" and self.busy:
+                self.note(f"{self.busy}: done ({time.time() - self.busy_since:.1f} s)")
             if kind in ("ok", "error"):
                 self.busy = None
                 self.progress = ""

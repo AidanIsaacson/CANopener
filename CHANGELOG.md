@@ -28,6 +28,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   against our 2019 F-550's recordings: 4 min of warm-up idle at about 605 rpm, the drive's 17 s of
   speeding up at 75 % load on average.
 
+- **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
+  seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
+  each job it ran (*Clearing the error history... done (2.1 s)*), newest first. On the desktop,
+  **Messages** on the status bar does the same for its status messages.
+
 ## 0.6.1 (2026-12-15)
 
 - **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open
