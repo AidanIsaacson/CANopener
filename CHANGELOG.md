@@ -34,6 +34,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   **Messages** on the status bar does the same for its status messages, and says when each scan
   or task finished and how long it took.
 
+- **Name a value on the handheld.** On Live, put the cursor on a value, press **Group** and pick
+  **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a
+  built-in one gets a profile of your own on top), so Live, logs and reports use it at once. Made
+  for the values Auto finds but nothing names yet (*2001:01 (no name yet)*).
+
 ## 0.6.1 (2026-12-15)
 
 - **Handheld buttons that stay put** (from a walk through every screen): Home's soft keys now open

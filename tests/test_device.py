@@ -338,7 +338,8 @@ def test_live_list_groups_by_controller_and_folds(app_for):
     assert not any(isinstance(e, (GroupRow, Head)) for e in live.entries)    # no row spent on it
     press(app, pygame.K_F5)
     dlg = app.top
-    assert isinstance(dlg, ChoiceDialog) and [v for _, v in dlg.options] == [GROUP_NONE, GROUP_SOURCE, GROUP_KIND]
+    assert isinstance(dlg, ChoiceDialog) and [v for _, v in dlg.options][:3] == [GROUP_NONE, GROUP_SOURCE, GROUP_KIND]
+    assert [v for _, v in dlg.options][3:] in ([], ["name"])   # (and naming the value under the cursor)
     assert labels()[4] == "Back"                          # a dialog keeps Back
     dlg._pick(1)                                          # By controller
     assert ctx.settings.get("device.live_group") == GROUP_SOURCE and app.top is can
@@ -3199,3 +3200,46 @@ def test_messages_keep_what_popped_up_and_a_tap_on_a_toast_opens_them(app_for):
     assert row.value_text() == "4"
     row.select()
     assert isinstance(app.top, InfoDialog) and app.top.title == "Messages (4)"
+
+
+def test_naming_a_value_on_the_live_page_saves_it_in_a_profile(app_for):
+    """Group (button 5) > Name '...' opens the keyboard with the value's name; Done saves the new
+    name into a profile on top of the one in use (same place replaces), and Live shows it."""
+    from canopener.core import profiles
+    from canopener.device.screens.base import ChoiceDialog
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    can = app.top
+    press(app, pygame.K_RIGHT)
+    press(app, pygame.K_RIGHT)
+    live = can.page
+    assert live.title == "Live"
+    for _ in range(20):
+        app.step([])
+        time.sleep(0.03)
+    m, k = live.focused_row()
+    old = m.rows[k].sig
+    assert ctx.can_name(old)
+    press(app, pygame.K_F5)                                # Group
+    dlg = app.top
+    assert isinstance(dlg, ChoiceDialog) and dlg.title == "Group, or name a value"
+    dlg._pick([v for _, v in dlg.options].index("name"))
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.text == old.name
+    kb.text = "Hydraulic oil temp (ours)"
+    kb.finish()
+    assert app.top is can and "is now 'Hydraulic oil temp (ours)'" in ctx.current_toast()
+    p = profiles.active()
+    assert p is not None and profiles.origin(p) == "user"
+    named = [s for s in p.signals if s.name == "Hydraulic oil temp (ours)"]
+    assert len(named) == 1 and (named[0].pgn, named[0].start, named[0].scale) == (old.pgn, old.start, old.scale)
+    for _ in range(20):
+        app.step([])
+        time.sleep(0.03)
+    names = [mm.rows[kk].sig.name for mm in live.models() for kk in mm.order]
+    assert "Hydraulic oil temp (ours)" in names and old.name not in names
+    assert ctx.name_value(old, "   ") is None and "No name" in ctx.current_toast()

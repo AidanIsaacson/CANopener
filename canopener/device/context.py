@@ -2239,6 +2239,37 @@ class DeviceContext:
         self.settings.set("can.source", source)        # cable / Bluetooth / simulator stays as picked
         self.toast("Back to Auto-Connect: it listens first, then finds the bitrate and the bus")
 
+    @staticmethod
+    def can_name(sig) -> bool:
+        """A value from the bus a profile can hold (a J1939 or 11-bit signal): not a car's OBD-II
+        value (those have the standard's names) or a value asked for over SDO."""
+        from ..j1939.signals import Signal
+        return isinstance(sig, Signal) and sig.read is None
+
+    def name_value(self, sig, name: str) -> str | None:
+        """Give a value on the bus a name (Live > More... > Name): saved into the profile in use, or a
+        profile on top of it (``observed.save_entries``: the same place replaces what was there), so
+        Live, logs and reports use it from now on. The path written, or None (said why)."""
+        from ..core import suggest
+        name = " ".join(name.split())
+        if not name:
+            self.toast("No name given: nothing saved")
+            return None
+        if not self.can_name(sig):
+            self.toast("Only values heard on the bus can be named here")
+            return None
+        entry = {**suggest.signal_doc(sig), "name": name}
+        entry.pop("observed", None)
+        proto = self.protocol if self.protocol in profiles.GENERIC else profiles.J1939
+        try:
+            path = observed.save_entries([entry], profiles.active(), protocol=proto, source="named on the handheld")
+        except (OSError, profiles.ProfileError) as e:
+            self.toast(f"Couldn't save the name: {e}")
+            return None
+        self.apply_profile(os.path.splitext(os.path.basename(path))[0])
+        self.toast(f"'{sig.name}' is now '{name}', in profile '{self.profile_name()}'")
+        return path
+
     def add_borrowed(self, entries: list, froms: list) -> str | None:
         """Add values other profiles know to the profile in use (or a profile on top of it). The
         path written, or None (said why)."""

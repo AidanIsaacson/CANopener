@@ -1,4 +1,4 @@
-"""An on-screen keyboard, for the few things that have to be typed (a Wi-Fi password). Tap the keys,
+"""An on-screen keyboard, for the few things that have to be typed (a Wi-Fi password, a value's name). Tap the keys,
 or move with the d-pad / encoder and press Select. ``done(text)`` gets what was typed."""
 
 import pygame
@@ -11,12 +11,12 @@ SIGNS = ["1234567890", "!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?`~"]
 
 
 class KeyboardScreen(Screen):
-    def __init__(self, app, title: str, done, secret: bool = False, hint: str = "", check=None):
+    def __init__(self, app, title: str, done, secret: bool = False, hint: str = "", check=None, initial: str = ""):
         super().__init__(app)
         self.title, self.done, self.hint = title, done, hint
         self.check = check or (lambda text: "")     # text -> '' or why it can't be right yet
         self.secret, self.shown = secret, not secret
-        self.text = ""
+        self.text = initial                         # (a name to change: Erase takes it back a letter at a time)
         self.upper = self.signs = False
         self.row, self.col = 1, 0
 

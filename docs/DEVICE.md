@@ -66,6 +66,11 @@ read, the CAN tile shows how many in its corner (a tick for none), and says what
   **Press and hold a tile, then drag it** to move it: the others make room as it goes, and the
   order is kept, through restarts too. A tile that appears later (Games, a plugin's) goes after
   the ones you've arranged.
+* **Naming a value** (one nothing names yet, or one whose name you'd put differently): on Live, put
+  the cursor on it, press **Group** (button 5) and pick **Name '...'**, then type it on the
+  keyboard. It's saved in the profile in use (a built-in one gets a profile of your own on top, so it
+  still gets updates), and Live, logs and reports use it from then on. A car's values have the
+  standard's names and aren't renamed here.
 * Soft keys that do the same thing sit on the same button: **Reset min/max** is button 3 on Live
   and Meter; **Start log** is button 4 on Home, Meter and a connected Connect page (button 5 on
   every CAN and Car page, Home and the Meter, with five soft keys); on Codes, **More...** and

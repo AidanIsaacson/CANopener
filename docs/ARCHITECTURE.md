@@ -561,7 +561,10 @@ in order within each group. Other docs refer to these by name.
   (**Messages** on the status bar), with each task's finish and how long it took. Still to do:
   the same for what only shows in a dialog that's closed (a scan's answer lines).
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
-  dialog. Part of it is **Handheld text entry** below.
+  dialog. *Partly done:* Live > **Group** > **Name '...'** types a new name on the keyboard
+  (`DeviceContext.name_value`, saved with `observed.save_entries`). Still to do on the handheld:
+  units and scale (the desktop's Label dialog has them), naming a module, and the values asked for
+  over SDO (`"reads"`).
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
   shown beside the value on both front-ends and in the capture summary and scan report, and a
   `"verified"` (what it was checked against, and when; docs/DEVELOPING.md). Still to do: limiting

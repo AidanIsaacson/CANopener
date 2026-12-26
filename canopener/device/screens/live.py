@@ -27,7 +27,7 @@ from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, named_
 from ...obd import pid_name
 from .. import input as inp
 from ..ui import GridView, ListView, draw_scroll_bar, scroll_bar_w
-from .base import Screen, SoftKey, empty_state, log_key
+from .base import Screen, SoftKey, choose, empty_state, log_key
 
 TRACE_SECONDS = 60
 VIEW = "device.live_view"           # {"grid": bool, "picks": [[model, signal key, source], ...], "zoom": pick,
@@ -35,6 +35,7 @@ VIEW = "device.live_view"           # {"grid": bool, "picks": [[model, signal ke
 GROUPING = "device.live_group"      # none / source / group (the Group key, or the list's Group row)
 GROUPINGS = [("One list", GROUP_NONE), ("By controller", GROUP_SOURCE), ("By group", GROUP_KIND)]
 FOLD_ALL, OPEN_ALL = "fold-all", "open-all"
+NAME_IT = "name"                    # (Group dialog) name the value under the cursor
 
 
 class GroupRow:
@@ -196,6 +197,7 @@ class LivePage(Screen):
         self.big = self.saved.grid
         self.only_picked = False
         self.entries: list = []
+        self._naming = None                 # the value the Group dialog offered to name
 
     # --- data ---
     def models(self):
@@ -261,16 +263,25 @@ class LivePage(Screen):
                 if sec.keys]
 
     def choose_grouping(self):
-        """The Group row: one list, by controller or by group; fold or open every heading."""
-        from .base import choose
+        """The Group row: one list, by controller or by group; fold or open every heading; and name
+        the value under the cursor (it goes into the profile)."""
         options = list(GROUPINGS)
+        got = self.focused_row()
+        self._naming = got[0].rows[got[1]].sig if got else None
+        if self._naming is not None and self.ctx.can_name(self._naming):
+            options.append((f"Name '{self._naming.name}'...", NAME_IT))
         heads = self._heads()
         if heads:
             folded = all(self.saved.collapsed.is_folded(self.grouping, h.id) for h in heads)
             options.append(("Open every heading", OPEN_ALL) if folded else ("Fold every heading", FOLD_ALL))
-        choose(self.app, "Group the values", options, self.grouping, self._grouping_picked)
+        named = any(v == NAME_IT for _, v in options)
+        choose(self.app, "Group, or name a value" if named else "Group the values",
+               options, self.grouping, self._grouping_picked)
 
     def _grouping_picked(self, value):
+        if value == NAME_IT:
+            self.ask_name(self._naming)
+            return
         if value in (FOLD_ALL, OPEN_ALL):
             self.saved.collapsed.fold_all(self.grouping, [h.id for h in self._heads()], value == FOLD_ALL)
         else:
@@ -371,6 +382,20 @@ class LivePage(Screen):
     def reset(self):
         for m in self.models():
             m.reset_minmax()
+
+    def focused_row(self):
+        """(model, key) of the value under the cursor in the list, or None."""
+        i = self.view.focus
+        if self.big or not 0 <= i < len(self.entries):
+            return None
+        e = self.entries[i]
+        return e if isinstance(e, tuple) else None
+
+    def ask_name(self, sig):
+        from .keyboard import KeyboardScreen
+        hint = f"{sig.ref}: saved in the profile, so Live, logs and reports use it"
+        self.app.push(KeyboardScreen(self.app, f"Name for {sig.name}", lambda text: self.ctx.name_value(sig, text),
+                                     hint=hint, initial="" if UNNAMED.match(sig.name) else sig.name))
 
     def clear_picks(self):
         for m in self.models():
