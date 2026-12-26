@@ -20,7 +20,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   in a capture's summary and the scan report, so a scaling worked out on one machine isn't taken on
   trust on the next. Suggested signals borrowed from another profile keep them. A whole profile can
   name the software it was checked on (`"checked_on"`): Auto says when the machine's controllers
-  report other software.
+  report other software, and the handheld's Auto card turns amber with *profile checked on other
+  software*.
 - **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
   how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the
   engine and road speed; equipment with no road speed: idling or working, against its own idle

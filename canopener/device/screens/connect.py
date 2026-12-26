@@ -459,7 +459,7 @@ class ConnectPage(Screen):
         t, ctx = ui.theme, self.ctx
         m, st = ctx.auto_result, ctx.auto_step
         ui.card(card, "panel_hi")
-        level = "accent" if ctx.auto_running else ("ok" if m is not None and m.complete else
+        level = "accent" if ctx.auto_running else ("ok" if m is not None and m.complete and not m.cautions else
                                                     "warn" if m is not None else "faint")
         pygame.draw.rect(ui.surface, ui.color(level), (card.x, card.y, max(4, t.pad // 2), card.h))
         bw = t.touch * 2.2

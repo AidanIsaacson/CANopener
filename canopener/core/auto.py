@@ -166,6 +166,7 @@ class Machine:
     finished: float = 0.0
     stopped: bool = False
     gaps: list = field(default_factory=list)         # what it couldn't find out, in words
+    cautions: list = field(default_factory=list)     # found, but to keep in mind (profile checked on other software)
     vin: str = ""
 
     def module(self, kind: str, address: int) -> Module | None:
@@ -195,6 +196,8 @@ class Machine:
             bits.append(f"{guessed} guessed")
         if self.reads:
             bits.append(f"{len(self.reads)} on request")
+        if self.cautions:
+            bits.append("profile checked on other software (Details)")
         if self.complete:
             bits.append("complete")
         elif self.gaps == [NOT_ASKED]:          # held back on purpose: say so, Ask anyway is beside it
@@ -246,6 +249,7 @@ class Machine:
         """Everything, in plain text: what's on the bus, then every step taken."""
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time()))
         out = [f"CANopener Auto, {when}", "", self.summary()]
+        out += [f"!! {c}" for c in self.cautions]
         if self.bitrate:
             out.append(f"Bitrate: {self.bitrate // 1000}k" + (" (listen-only)" if self.listen_only else ""))
         if self.vin:
@@ -409,6 +413,8 @@ class AutoScan:
         if got is not None:
             how, text = got
             self.step(FOUND if how == "ok" else WARN if how == "other" else GUESS, text)
+            if how == "other":
+                self.machine.cautions.append(text)
 
     def _listen(self):
         s, m = self.session, self.machine

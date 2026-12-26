@@ -405,5 +405,8 @@ def test_a_profile_checked_on_other_software_is_flagged(canopen_bus):
         _, steps = _run(canopen_bus.session)
         warn = [s for s in steps if "was checked on software 9.9" in s.text]
         assert len(warn) == 1 and warn[0].kind == auto.WARN and "SIM 2.1.0" in warn[0].text
+        m, _ = _run(canopen_bus.session)
+        assert m.cautions == [warn[0].text] and "profile checked on other software" in m.short()
+        assert f"!! {warn[0].text}" in m.report_lines()[:5]
     finally:
         profiles.apply(None)
