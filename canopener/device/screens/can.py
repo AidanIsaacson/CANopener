@@ -225,7 +225,7 @@ class CodesPage(Screen):
                 for ecu, s in by_ecu.items():
                     lines += [""] + ([ctx.obd_label(ecu)] if len(by_ecu) > 1 else [])
                     lines += [text if fine else (text, "bad") for text, fine in readiness.module_lines(s)]
-            self.app.push(InfoDialog(self.app, "Ready for an emissions test?", lines))
+            self.app.push(InfoDialog(self.app, "Ready for an emissions test?", lines, keep=True))
         ctx.run_job("Reading readiness", ctx.obd_client.read_readiness, show, expect=1.0)
 
     def test_results(self):
@@ -244,7 +244,7 @@ class CodesPage(Screen):
                 line = (f"{'FAIL' if not t.passed else 'ok'}  {ctx.obd_label(ecu)} {t.monitor}: {t.test}: "
                         f"{v} (limits {t.minimum:g} to {t.maximum:g})")
                 lines.append(line if t.passed else (line, "bad"))          # failures in red
-            self.app.push(InfoDialog(self.app, "Test results", lines))
+            self.app.push(InfoDialog(self.app, "Test results", lines, keep=True))
         ctx.run_job("Reading test results", ctx.obd_client.read_test_results, show, expect=3.0)
 
     def kline_probe(self, full: bool = False):

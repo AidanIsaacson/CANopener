@@ -432,6 +432,9 @@ def _line_color(line) -> tuple[str, str]:
     return (line[0], line[1]) if isinstance(line, tuple) else (line, "text")
 
 
+KEEP_LINES = 6      # an InfoDialog(keep=True) result in Messages: this many of its lines, then a count
+
+
 class InfoDialog(Dialog):
     """Text to read (a fault code's details, about, an error), with optional extra soft keys and a
     small button in the top corner (``corner``: (label or a function returning it, fn)). A line can
@@ -441,7 +444,9 @@ class InfoDialog(Dialog):
         super().__init__(app)
         self.title, self.lines, self.keys, self.corner = title, lines, keys or [], corner
         if keep:                            # a result (what each module answered): Messages keeps it
-            app.ctx.note(f"{title}: " + "; ".join(text for text, _ in map(_line_color, lines) if text))
+            texts = [text for text, _ in map(_line_color, lines) if text]
+            more = f" ... ({len(texts) - KEEP_LINES} more lines)" if len(texts) > KEEP_LINES else ""
+            app.ctx.note(f"{title}: " + "; ".join(texts[:KEEP_LINES]) + more)
         self.view = ListView()
 
     def softkeys(self):

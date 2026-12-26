@@ -3198,6 +3198,9 @@ def test_messages_keep_what_popped_up_and_a_tap_on_a_toast_opens_them(app_for):
     assert isinstance(app.top, InfoDialog) and app.top.title == "Messages (4)"
     assert app.top.lines[0].endswith("  Tap me") and app.top.lines[-1].endswith("  Hello there")
     app.pop()
+    InfoDialog(app, "Test results", [f"line {i}" for i in range(10)], keep=True)    # a long result: its start
+    assert ctx.messages[-1][1] == "Test results: line 0; line 1; line 2; line 3; line 4; line 5 ... (4 more lines)"
+    ctx.messages.pop()
     row = system_row(app, "Messages")
     assert row.value_text() == "4"
     row.select()

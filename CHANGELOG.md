@@ -32,8 +32,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   *Not known*, not guessed.
 - **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
   seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
-  each job it ran (*Clearing the error history... done (2.1 s)*) and what each module answered to a
-  clear, newest first. On the desktop, **Messages** on the status bar does the same for its status
+  each job it ran (*Clearing the error history... done (2.1 s)*) and the start of each result
+  (what each module answered to a clear, readiness, test results, what a scan did), newest first. On the desktop, **Messages** on the status bar does the same for its status
   messages, and says when each scan or task finished and how long it took.
 - **Name a value on the handheld.** On Live, put the cursor on a value, press **Group** and pick
   **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a

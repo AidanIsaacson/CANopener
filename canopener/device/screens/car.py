@@ -275,7 +275,7 @@ class ScanPage(Screen):
         st = self.ctx.obd_streamer
         if st is not None:                  # extended values the car refused or doesn't answer, in Live
             lines += [f"   {line}" for line in st.not_asked_lines()]
-        self.app.push(InfoDialog(self.app, "What the scan did", lines))
+        self.app.push(InfoDialog(self.app, "What the scan did", lines, keep=True))
 
     def vehicle(self):
         r = self.ctx.car_report
