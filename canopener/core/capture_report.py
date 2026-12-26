@@ -31,12 +31,14 @@ from ..j1939.ids import parse_id
 from ..j1939.signals import all_signals, id_signals
 from ..j1939.spn import spn_name
 from ..uds.watch import ToolWatch
-from . import canopen, identity, profiles, units
+from . import canopen, capture_states, identity, profiles, units
 from .capture import LIVE_CSV, SUMMARY_TXT, TRAFFIC_CSV, Capture, fmt_elapsed
 from .measure import ChannelSeries, read_measurements, value_at
 from .session import Session
 
 SAMPLE_PERIOD = 0.5     # seconds between live_data.csv rows
+ENGINE_SPEED_SPN, VEHICLE_SPEED_SPN = 190, 84       # J1939; OBD-II PIDs 0C / 0D on a car
+STATES_CSV = "states.csv"
 SILENT_AFTER = 2.0      # an ECU that sends nothing for this long counts as "went silent"
 MEASURE_MAX_AGE = 2.0   # a meter reading older than this is left blank in live_data.csv
 MAX_CHANNEL_EVENTS = 100    # timeline events per channel before the rest are only counted
@@ -83,6 +85,7 @@ class _Analysis:
         self.columns: dict[tuple, int] = {}      # (signal key, sa) -> column index in values
         self.col_titles: list[str] = []
         self.caveats: dict[str, str] = {}        # signal name -> its profile note / where it was checked
+        self.motion: list[tuple] = []            # per row: (engine rpm, vehicle km/h), None where not heard
         self.next_sample = None
         self.frames = 0
         self.heard = 0                      # frames that aren't this tool's own requests
@@ -186,10 +189,15 @@ class _Analysis:
             got = self.session.latest_std.get(cid)
             if got:
                 found += [(sig, canopen.id_src(cid), got[1]) for sig in sigs]
+        rpm = kmh = None
         for sig, sa, d in found:
             v = sig.decode(d)
             if v is None:
                 continue
+            if sig.spn == ENGINE_SPEED_SPN and isinstance(v, (int, float)):
+                rpm = v if rpm is None else rpm
+            elif sig.spn == VEHICLE_SPEED_SPN and isinstance(v, (int, float)):
+                kmh = units.convert(v, sig.unit, units.METRIC)[0] if kmh is None else kmh
             key = (sig.key, sa)
             if key not in self.columns:
                 if sig.caveat:
@@ -202,6 +210,10 @@ class _Analysis:
         for (ecu, pid, name), r in self.obd.values.items():
             if not isinstance(r.value, (int, float)):
                 continue
+            if pid == 0x0C and rpm is None:
+                rpm = r.value
+            elif pid == 0x0D and kmh is None:
+                kmh = units.convert(r.value, r.unit, units.METRIC)[0]
             key = ("obd", ecu, pid, name)
             if key not in self.columns:
                 self.columns[key] = len(self.col_titles)
@@ -210,6 +222,7 @@ class _Analysis:
                                        else f"{name} ({self.obd.label(ecu)})")
             values[self.columns[key]] = units.convert(r.value, r.unit, self.system)[0]
         self.rows.append([t, values])
+        self.motion.append((rpm, kmh))
 
     def finish(self, t_end: float):
         if self.next_sample is not None:
@@ -335,6 +348,48 @@ def _cell(v) -> str:
     return v if isinstance(v, str) else f"{v:.6g}"
 
 
+def operating_states(a: _Analysis):
+    """The capture's operating states (``core.capture_states``), or None without an engine speed."""
+    if not a.rows:
+        return None
+    times = [t for t, _ in a.rows]
+    rpm = [m[0] for m in a.motion]
+    kmh = [m[1] for m in a.motion]
+    return capture_states.classify(times, rpm, kmh if any(v is not None for v in kmh) else None)
+
+
+def states_lines(s) -> list[str]:
+    """The summary's section: time in each state, and how many separate stretches."""
+    if s is None or not s.total:
+        return []
+    how = ("from engine and vehicle speed" if s.kind == "road" else
+           f"from engine speed; idle taken as {s.idle_rpm:.0f} rpm, working from "
+           f"{s.idle_rpm * capture_states.WORK_ABOVE_IDLE:.0f}" if s.idle_rpm else "from engine speed")
+    L = ["", f"-- Operating states ({how}; each value per state: {STATES_CSV}) --"]
+    for st in s.order:
+        sec = s.seconds.get(st, 0.0)
+        if sec:
+            n = s.stretches.get(st, 0)
+            L.append(f"  {st:<14} {fmt_elapsed(sec).lstrip('+'):>10}  {100 * sec / s.total:5.1f} %   "
+                     f"{n} stretch{'es' if n != 1 else ''}")
+    return L
+
+
+def write_states_csv(a: _Analysis, s, path: str):
+    """Each value's range and average in each state: state, value, rows, min, average, max."""
+    stats = capture_states.per_state(s, a.rows, len(a.col_titles))
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["state", "seconds", "value", "rows", "min", "average", "max"])
+        for st in s.order:
+            sec = s.seconds.get(st, 0.0)
+            for col in sorted(stats):
+                got = stats[col].get(st)
+                if got:
+                    n, lo, mean, hi = got
+                    w.writerow([st, f"{sec:.1f}", a.col_titles[col], n, _cell(lo), _cell(mean), _cell(hi)])
+
+
 def write_live_csv(a: _Analysis, path: str):
     c = a.c
     tagged = [(m.t, c.title(i)) for i, m in c.tagged()]
@@ -369,7 +424,7 @@ def serial_summary(report) -> list[str]:
     return L
 
 
-def summary_text(a: _Analysis, serial=None) -> str:
+def summary_text(a: _Analysis, serial=None, states=None) -> str:
     """``serial``: the capture's ``serial_analysis.Report``, when it recorded serial lines."""
     c = a.c
     L = [f"=== Capture: {c.name.strip() or '(unnamed)'} ==="]
@@ -422,6 +477,8 @@ def summary_text(a: _Analysis, serial=None) -> str:
         phase = "" if text.startswith("[") else c.phase_at(t)
         during = f"   (during {phase})" if phase else ""
         L.append(f"  {fmt_elapsed(t - a.t0):>11}  {text}{during}")
+
+    L += states_lines(states)
 
     hist = sorted(a.session.dtc_hist.values(), key=lambda h: (h.sa, h.spn, h.fmi))
     car = a.obd.modules()
@@ -538,8 +595,14 @@ def write_outputs(capture: Capture, system: str = units.METRIC, progress=None) -
         serial = analyze_capture(capture.folder)
         with open(os.path.join(capture.folder, SERIAL_ANALYSIS_TXT), "w") as f:
             f.write("\n".join(serial.lines()) + "\n")
+    states = operating_states(a)
+    path = os.path.join(capture.folder, STATES_CSV)
+    if states is not None and states.total:
+        write_states_csv(a, states, path)
+    elif os.path.exists(path):
+        os.remove(path)                 # (an earlier save's, before a trim took its engine speed away)
     with open(os.path.join(capture.folder, SUMMARY_TXT), "w") as f:
-        f.write(summary_text(a, serial))
+        f.write(summary_text(a, serial, states))
     rows = identity.traffic(a.session)
     write_traffic_csv(rows, os.path.join(capture.folder, TRAFFIC_CSV))
     capture.meta["bus"] = bus_summary(a, rows, serial)

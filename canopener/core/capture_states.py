@@ -1,0 +1,125 @@
+"""Operating states in a capture: what the machine was doing, and each value's range per state.
+
+A fault that only shows "sometimes" often only shows in one state (hot idle, a long cruise,
+hard braking). From the engine speed and, where there is one, the vehicle speed, each of the
+capture's half-second rows gets a state:
+
+* with a vehicle speed (cars, road trucks): **Engine off**, **Idle**, **Accelerating**,
+  **Cruise**, **Slowing** (the speed's change over a few seconds either side);
+* with an engine speed only (equipment): **Engine off**, **Idle**, **Working** (engine speed
+  clearly above the capture's own idle speed).
+
+A value that wasn't in a row is carried forward for a few seconds (a car's values arrive in
+turn, not all in every half-second). A capture with neither speed (a battery truck, a bench)
+gets no states. ``capture_report`` writes the time per state into the summary and each value's
+range and average per state into ``states.csv``. Standard library only; no I/O here.
+"""
+
+from dataclasses import dataclass, field
+
+OFF, IDLE, ACCEL, CRUISE, SLOW, WORK = "Engine off", "Idle", "Accelerating", "Cruise", "Slowing", "Working"
+ROAD_STATES = (OFF, IDLE, ACCEL, CRUISE, SLOW)
+WORK_STATES = (OFF, IDLE, WORK)
+
+RUNNING_RPM = 200.0     # below this the engine is off (or cranking)
+MOVING_KMH = 2.0        # at or above this the vehicle is moving
+ACCEL_KMH_S = 1.5       # speed change (km/h per second) that counts as speeding up / slowing down
+WINDOW_S = 2.0          # ... measured over this long either side of the row
+WORK_ABOVE_IDLE = 1.25  # equipment: engine speed this many times the idle speed or more is working
+CARRY_S = 5.0           # a missing engine / vehicle speed is taken from the last one this recent
+
+
+@dataclass
+class States:
+    kind: str                                   # "road" or "work"
+    order: tuple                                # the states, in the order they're listed
+    per_row: list                               # one state (or None: not known) per row
+    seconds: dict = field(default_factory=dict)  # state -> time spent in it
+    stretches: dict = field(default_factory=dict)   # state -> how many separate stretches
+    idle_rpm: float | None = None               # equipment: the idle speed this was measured against
+
+    @property
+    def total(self) -> float:
+        return sum(self.seconds.values())
+
+
+def _carried(times: list, values: list) -> list:
+    """``values`` with each gap filled from the last value at most ``CARRY_S`` older."""
+    out, last, last_t = [], None, None
+    for t, v in zip(times, values):
+        if v is not None:
+            last, last_t = v, t
+        out.append(last if last_t is not None and t - last_t <= CARRY_S else None)
+    return out
+
+
+def classify(times: list, rpm: list, kmh: list | None) -> States | None:
+    """States for rows at ``times`` (seconds), from engine speed (rpm) and vehicle speed (km/h; None
+    for a machine without one). None when there's no engine speed at all."""
+    rpm = _carried(times, rpm)
+    if not any(r is not None for r in rpm):
+        return None
+    road = kmh is not None and any(v is not None for v in kmh)
+    per_row: list = []
+    if road:
+        kmh = _carried(times, kmh)
+        for i, (r, v) in enumerate(zip(rpm, kmh)):
+            if r is None or v is None:
+                per_row.append(None)
+            elif r < RUNNING_RPM and v < MOVING_KMH:
+                per_row.append(OFF)
+            elif v < MOVING_KMH:
+                per_row.append(IDLE)
+            else:
+                rate = _rate(times, kmh, i)
+                per_row.append(ACCEL if rate is not None and rate >= ACCEL_KMH_S else
+                               SLOW if rate is not None and rate <= -ACCEL_KMH_S else CRUISE)
+        out = States("road", ROAD_STATES, per_row)
+    else:
+        running = sorted(r for r in rpm if r is not None and r >= RUNNING_RPM)
+        idle = running[len(running) // 10] if running else None      # its own idle: the low end of running
+        for r in rpm:
+            per_row.append(None if r is None else OFF if r < RUNNING_RPM else
+                           WORK if idle and r >= idle * WORK_ABOVE_IDLE else IDLE)
+        out = States("work", WORK_STATES, per_row, idle_rpm=idle)
+    _tally(out, times)
+    return out
+
+
+def _rate(times: list, kmh: list, i: int) -> float | None:
+    """The speed's change (km/h per second) from ``WINDOW_S`` before row i to ``WINDOW_S`` after it."""
+    t = times[i]
+    lo = next((j for j in range(i, -1, -1) if t - times[j] >= WINDOW_S), 0)
+    hi = next((j for j in range(i, len(times)) if times[j] - t >= WINDOW_S), len(times) - 1)
+    if hi == lo or kmh[lo] is None or kmh[hi] is None or times[hi] == times[lo]:
+        return None
+    return (kmh[hi] - kmh[lo]) / (times[hi] - times[lo])
+
+
+def _tally(s: States, times: list):
+    prev = None
+    for i, state in enumerate(s.per_row):
+        if state is not None:
+            step = times[i + 1] - times[i] if i + 1 < len(times) else (times[i] - times[i - 1] if i else 0.0)
+            s.seconds[state] = s.seconds.get(state, 0.0) + step
+            if state != prev:
+                s.stretches[state] = s.stretches.get(state, 0) + 1
+        prev = state
+
+
+def per_state(s: States, rows: list, columns: int) -> dict:
+    """{column: {state: (n, min, mean, max)}} over the rows (``[t, {column: value}]``) in each state:
+    numbers only."""
+    acc: dict = {}
+    for (_, values), state in zip(rows, s.per_row):
+        if state is None:
+            continue
+        for col, v in values.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or col >= columns:
+                continue
+            a = acc.setdefault(col, {}).setdefault(state, [0, v, 0.0, v])
+            a[0] += 1
+            a[1] = min(a[1], v)
+            a[2] += v
+            a[3] = max(a[3], v)
+    return {col: {st: (n, lo, total / n, hi) for st, (n, lo, total, hi) in by.items()} for col, by in acc.items()}

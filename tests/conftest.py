@@ -11,8 +11,9 @@ BATCHES = {
                  "auto canopen classify code_live dpf j1939 j1939_clear live roles roster sdo_stream session_sim "
                  "transport"),
     "profiles": ("profiles, signals, the Profile Builder, captures and what changed in them",
-                 "capture capture_triggers changes fieldwatch guide importers labeling profile_features profile_sim "
-                 "profile_zapi profile_zapi_ac signals_standard suggest text_signals units_profiles"),
+                 "capture capture_states capture_triggers changes fieldwatch guide importers labeling "
+                 "profile_features profile_sim profile_zapi profile_zapi_ac signals_standard suggest text_signals "
+                 "units_profiles"),
     "car": ("OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters",
             "bluetooth car elm327 kline_probe kwp obd obd_client obd_protocol obd_sniffer system_stream uds"),
     "connection": ("CAN interfaces, the bitrate finder, adapters, transmit, log files",

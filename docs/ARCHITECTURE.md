@@ -566,11 +566,13 @@ in order within each group. Other docs refer to these by name.
   a profile to the software versions it was checked on, matching identifiers we already read
   (J1939 DM19 calibration ID, UDS F188, CANopen 0x100A), so it isn't silently applied to other
   firmware.
-* **Operating-state summaries in the capture report.** Split a capture into states (cars: idle,
-  cruise, decel; equipment: idle, working, travel, from engine speed, vehicle speed and throttle
-  or a profile's own signals) and report each signal's range and average per state, plus how long
-  was spent in each. For OBD-II, add the upstream O2 sensor's switching rate across 0.45 V at warm
-  idle as a closed-loop check.
+* **Operating-state summaries in the capture report.** *Mostly done:* `core/capture_states.py`
+  splits a capture's rows by engine and vehicle speed (J1939 SPN 190 / 84, OBD-II 0C / 0D) into
+  engine off, idle, accelerating, cruise and slowing (equipment without a road speed: idle and
+  working against its own idle speed); the summary gets the time in each, `states.csv` each value's
+  range and average per state. Still to do: states from a profile's own signals (a lift or a pump
+  working on an electric truck, which has no engine speed), and for OBD-II the upstream O2 sensor's
+  switching rate across 0.45 V at warm idle as a closed-loop check.
 * **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
   transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`
   has the command and channel names, no UI yet) and Component Test (ELECTRONICS.md 6.7).

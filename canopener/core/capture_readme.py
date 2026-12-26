@@ -44,6 +44,8 @@ FILES = {
     LIVE_CSV: "every decoded live value twice a second, with the marker phase it fell in",
     MARKERS_CSV: "the timestamps (wall clock and seconds since the start)",
     TRAFFIC_CSV: "every PGN / source and 11-bit ID: frame count, rate, length, and whether it decoded",
+    "states.csv": "each live value's range and average per operating state (engine off, idle, cruise, "
+                  "accelerating, slowing; or idle / working on equipment), from engine and vehicle speed",
     MEASUREMENTS_CSV: "meter readings (wall-clock times, same clock as capture.log)",
     SERIAL_LOG: "bytes heard on serial lines, one chunk per row: `(epoch seconds) line HEX BYTES`, same clock "
                 "as capture.log (each line's port and framing: the `# line` comments, and `serial` in capture.json)",

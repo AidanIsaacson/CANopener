@@ -542,6 +542,7 @@ a box). Remap them under **Log → Keyboard shortcuts…**.
 | `summary.txt` | Your notes and timestamps, and one timeline of codes appearing and clearing, warning lamps, and modules dropping off the bus, each with the phase it happened in. On a car, also every diagnostic question a scan tool asked (CANopener or one you recorded at work) and each answer, in words, with anything that changes the car marked **!**. **The file to send someone.** |
 | `README.md` | What the folder is: the machine, the concern, what to look at, how it was connected, the timestamps, what the machine said about itself, and the traffic nothing decoded. Kept up to date as you edit. |
 | `live_data.csv` | Every live value twice a second, with your timestamps in a column. Opens in a spreadsheet. |
+| `states.csv` | When the log has an engine speed: each live value's lowest, average and highest in each operating state (**Engine off**, **Idle**, **Accelerating**, **Cruise**, **Slowing**; on equipment with no road speed, **Idle** and **Working** against its own idle speed). The summary says how long was spent in each. |
 | `traffic.csv` | Every message seen (PGN and sender, or 11-bit ID): how many, how often, and whether CANopener decoded it. |
 | `adapter_trace.txt` | Recorded through a Bluetooth OBD adapter: everything sent to it and every line it answered, as it printed them. |
 | `kline_probe.txt` | Only after a deep probe: every question it tried on the machine and each answer. |
