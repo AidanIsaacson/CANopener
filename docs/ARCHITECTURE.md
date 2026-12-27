@@ -568,8 +568,10 @@ in order within each group. Other docs refer to these by name.
   (`DeviceContext.name_value`, saved with `observed.save_entries`), **Unit and scale** its unit,
   scale and offset (`scale_value`, `labeling.parse_scale`), and **Name module** a J1939 address or
   CANopen node (`name_module`, `observed.save_module_name`); values asked for over SDO go back as
-  `"reads"` entries (`suggest.read_doc`, `save_entries(reads=...)`). Still to do on the handheld:
-  picking the bytes of a value nothing decodes yet (the desktop's Label dialog).
+  `"reads"` entries (`suggest.read_doc`, `save_entries(reads=...)`); bytes nothing decodes are
+  named from Bus > CAN IDs (`label_bytes`: start, length and byte order picked from what they read
+  now). Still to do on the handheld: bit fields and a live preview while working the control (the
+  desktop's Label dialog has both).
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
   shown beside the value on both front-ends and in the capture summary and scan report, and a
   `"verified"` (what it was checked against, and when; docs/DEVELOPING.md), and a profile its

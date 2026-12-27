@@ -620,9 +620,47 @@ class BusPage(Screen):
             if not self.ctx.live:
                 self._connect()
                 return True
+            if self.monitor:                    # a CAN ID: name some of its bytes
+                self.label(self.view.focus)
+                return True
             self.monitor = not self.monitor
             return True
         return False
+
+    def _monitor_ids(self) -> list:
+        return sorted(self.ids.items())
+
+    def label(self, i: int):
+        """Name bytes of the CAN ID in row ``i``: which byte it starts at, how long, then a name."""
+        from .keyboard import KeyboardScreen
+        rows = self._monitor_ids()
+        if not 0 <= i < len(rows):
+            return
+        (cid, ext), (_count, data, _prev, _last) = rows[i]
+        ident = f"{cid:08X}" if ext else f"{cid:03X}"
+        if not data:
+            self.ctx.toast(f"{ident} carries no data bytes to name")
+            return
+
+        def size(start):
+            opts = [(f"1 byte (now {data[start]})", (1, False))]
+            if start + 2 <= len(data):
+                lo, hi = int.from_bytes(data[start:start + 2], "little"), int.from_bytes(data[start:start + 2], "big")
+                opts += [(f"2 bytes, low byte first (now {lo})", (2, False)),
+                         (f"2 bytes, high byte first (now {hi})", (2, True))]
+            if start + 4 <= len(data):
+                opts.append((f"4 bytes, low byte first (now {int.from_bytes(data[start:start + 4], 'little')})",
+                             (4, False)))
+
+            def named(choice):
+                n, big = choice
+                self.app.push(KeyboardScreen(
+                    self.app, f"Name for {ident} byte {start}" + (f"-{start + n - 1}" if n > 1 else ""),
+                    lambda text: self.ctx.label_bytes(cid, ext, start, n, big, text),
+                    hint="Saved in the profile: Live shows it, and Group > Unit and scale sets its unit"))
+            choose(self.app, "How long is it?", opts, None, named)
+        choose(self.app, f"{ident}: which byte does it start at?",
+               [(f"Byte {b} (now {data[b]:02X})", b) for b in range(len(data))], None, size)
 
     def _feed(self, s):
         if s is not self._session:
@@ -648,7 +686,7 @@ class BusPage(Screen):
         now = time.time()
         if self.monitor:
             out = []
-            for (cid, ext), (count, data, prev, last) in sorted(self.ids.items()):
+            for (cid, ext), (count, data, prev, last) in self._monitor_ids():
                 ident = f"{cid:08X}" if ext else f"{cid:03X}"
                 changed = "".join("^ " if i < len(prev) and prev[i] != b else "  " for i, b in enumerate(data))
                 out.append((f"{ident}  {data.hex(' ').upper()}", f"x{count}   {now - last:.1f} s ago   {changed}"))
@@ -731,7 +769,8 @@ class BusPage(Screen):
             ui.text(sub, (inner.x + t.pad, inner.y + inner.h * .74), "small", mark[0] if mark and mark[0] else "dim",
                     max_w=inner.w - 2 * t.pad)
 
-        self.view.draw(ui, rect, len(self.lines), round(t.row * 1.15), draw_row)
+        self.view.draw(ui, rect, len(self.lines), round(t.row * 1.15), draw_row,
+                       self.label if self.monitor else None)
 
 
 # ----------------------------------------------------------------------------

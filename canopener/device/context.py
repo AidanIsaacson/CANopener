@@ -2373,6 +2373,30 @@ class DeviceContext:
         self.apply_profile(os.path.splitext(os.path.basename(path))[0])
         return path
 
+    def label_bytes(self, can_id: int, extended: bool, start: int, length: int, big_endian: bool,
+                    name: str) -> str | None:
+        """Name bytes nothing decodes yet (Bus > CAN IDs > Select): a new value in the profile in
+        use, or one on top, so Live shows it; its unit and scale are set there (Group > Unit and
+        scale). The path written, or None (said why)."""
+        from ..j1939.ids import parse_id
+        name = " ".join(name.split())
+        if not name:
+            self.toast("No name given: nothing saved")
+            return None
+        entry: dict = {"name": name, "start": start, "length": length, "group": "My labels", "decimals": 0}
+        if extended:
+            jid = parse_id(can_id)
+            entry.update(pgn=f"0x{jid.pgn:04X}", sa=f"0x{jid.sa:02X}")
+        else:
+            entry.update(id=f"0x{can_id:03X}", na_check=False)
+        if length > 1 and big_endian:
+            entry["order"] = "big"
+        path = self._save_signal(entry, "the value")
+        if path:
+            self.toast(f"'{name}' is in Live now (Group > Unit and scale sets its unit), in profile "
+                       f"'{self.profile_name()}'")
+        return path
+
     @staticmethod
     def can_name_module(src) -> bool:
         """A module a profile can name: a J1939 address or a CANopen node (not a plain 11-bit ID)."""

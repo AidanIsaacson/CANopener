@@ -3543,6 +3543,51 @@ def test_the_bus_page_gives_a_canopen_nodes_state_and_marks_a_restart(app_for):
     assert canopen.node_concern(info2) == ""
 
 
+def test_bytes_nothing_decodes_are_named_from_the_bus_pages_can_ids(app_for):
+    """Bus > CAN IDs > Select on an ID: which byte it starts at, how long (with what it reads now),
+    then a name; saved in the profile, and Live shows it."""
+    from canopener.core import profiles
+    from canopener.device.screens.base import ChoiceDialog
+    from canopener.device.screens.can import BusPage
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    can = app.top
+    can.show_page(BusPage)
+    page = can.page
+    page.monitor = True
+    for _ in range(10):
+        app.step([])
+        time.sleep(0.03)
+    rows = page._monitor_ids()
+    i = next(n for n, ((cid, ext), e) in enumerate(rows) if ext and len(e[1]) == 8)
+    (cid, _ext), _e = rows[i]
+    page.view.focus = i
+    press(app, pygame.K_RETURN)                             # Select
+    dlg = app.top
+    assert isinstance(dlg, ChoiceDialog) and dlg.title.endswith("which byte does it start at?")
+    dlg._pick(2)
+    dlg = app.top
+    assert dlg.title == "How long is it?" and [v for _, v in dlg.options][:3] == [(1, False), (2, False), (2, True)]
+    dlg._pick(2)                                            # 2 bytes, high byte first
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.title.endswith("byte 2-3")
+    kb.text = "Mystery pressure"
+    kb.finish()
+    assert app.top is can and "is in Live now" in ctx.current_toast()
+    got = [s for s in profiles.active().signals if s.name == "Mystery pressure"]
+    assert len(got) == 1 and (got[0].start, got[0].length, got[0].big_endian) == (2, 2, True)
+    from canopener.j1939.ids import parse_id
+    assert got[0].pgn == parse_id(cid).pgn and got[0].accepts(parse_id(cid).sa)
+    for _ in range(10):
+        app.step([])
+        time.sleep(0.03)
+    assert any(r.sig.name == "Mystery pressure" for r in ctx.j1939_live.rows.values())
+
+
 def test_the_bus_page_lists_the_watched_ports_modules_after_the_main_ones(app_for):
     from canopener.core import hardware
     from canopener.device.screens.can import BusPage
