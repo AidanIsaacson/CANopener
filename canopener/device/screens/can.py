@@ -675,7 +675,10 @@ class BusPage(Screen):
             info = nodes.get(m.node) if m.node is not None else None
             concern = canopen.node_concern(info) if info is not None else ""
             if info is not None and m.frames:   # its state, heartbeat, restarts, errors (after what's wrong)
-                sub = f"{sub} - {canopen.node_summary(info)}" if m.problem else f"{canopen.node_summary(info)} - {sub}"
+                if m.problem:
+                    sub = f"{sub} - {canopen.node_summary(info)}"
+                else:                           # ("On the bus" goes without saying once its state is there)
+                    sub = canopen.node_summary(info) + " - " + sub.removeprefix("On the bus - ")
             out.append((m.name, sub, "bad" if m.problem else "warn" if concern else None))
         return out + self._second_lines(now)
 
