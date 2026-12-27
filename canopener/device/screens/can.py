@@ -666,6 +666,25 @@ class BusPage(Screen):
             if m.src in claims:
                 sub += f"   NAME: {claims[m.src].summary()}"
             out.append((m.name, sub, "bad" if m.problem else None))
+        return out + self._second_lines(now)
+
+    def _second_lines(self, now: float) -> list:
+        """The watched port's modules, after the main bus's: what's heard there, by port (the
+        profile's list of modules is the main bus's, so nothing there counts as missing)."""
+        ctx = self.ctx
+        sec = ctx.second
+        if sec is None:
+            return []
+        port = ctx.second_port.label if ctx.second_port is not None else "CAN 2"
+        out = []
+        for m in roster.check(sec.session).modules:
+            if not m.frames:
+                continue
+            rate = f", {1 / m.period:.0f}/s" if m.period else ""
+            quiet = m.status == roster.QUIET
+            sub = (f"heard on {port} (watched, listen-only) - {m.frames:,} frames{rate}, "
+                   f"last {m.age:.1f} s ago" + (": gone quiet" if quiet else ""))
+            out.append((f"{port} · {m.name}", sub, "bad" if quiet else None))
         return out
 
     def draw(self, ui, rect):

@@ -3413,6 +3413,32 @@ def test_codes_heard_on_the_watched_bus_are_listed_with_their_port(app_for):
     assert not any(len(it) == 3 for it in page._items())
 
 
+def test_the_bus_page_lists_the_watched_ports_modules_after_the_main_ones(app_for):
+    from canopener.core import hardware
+    from canopener.device.screens.can import BusPage
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    can = app.top
+    can.show_page(BusPage)
+    page = can.page
+    for _ in range(10):
+        app.step([])
+        time.sleep(0.03)
+    main = list(page.lines)
+    ctx.second = ctx.connection                            # (a stand-in: the same simulated bus, watched)
+    ctx.second_port = hardware.CanPort("can2", "CAN 2", "can1", "can_hat")
+    try:
+        app.step([])
+        extra = page.lines[len(main):]
+        assert extra and all(head.startswith("CAN 2 · ") and "heard on CAN 2 (watched, listen-only)" in sub
+                             for head, sub, *_ in extra)
+    finally:
+        ctx.second, ctx.second_port = None, None
+
+
 def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):
     """Data log > Machine: the job, the concern, a question and each machine detail can be typed;
     Select on a timestamp renames it (while recording it tags it, as before)."""

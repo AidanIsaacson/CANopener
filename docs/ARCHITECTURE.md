@@ -650,12 +650,13 @@ in order within each group. Other docs refer to these by name.
   (`bus2`) and its own file in a capture (`capture-can2.log`, `meta["second"]`). A watched bus
   that won't open never costs the main connection. `swap_ports()` makes the other port main and
   swaps the bitrates. Handheld only so far. What's left:
-  * **Show too:** *live values done:* the handheld's Live lists the watched bus's values as a
+  * **Show too:** *done on the handheld:* Live lists the watched bus's values as a
     model of their own (`DeviceContext.second_live`, sampled from the second session), each source
     after its port (`LiveData.port`: *CAN 2 · 00 Engine #1*, and the main bus's *CAN 1 · ...*
     while both show); Codes lists the codes it broadcasts by itself, J1939 DM1 and CANopen EMCY
-    (`DeviceContext.second_codes`, marked with the port, never asked for or cleared there). Still
-    to do: its modules (Bus > Modules).
+    (`DeviceContext.second_codes`, marked with the port, never asked for or cleared there), and
+    Bus > Modules the modules heard on it (`roster.check` on the second session, none counted
+    missing: the profile's list is the main bus's).
   * **A profile per port**, for a machine with J1939 on one bus and CANopen on the other. Today
     the profile applies to the main bus; the watched bus only says which protocols it has heard.
   * **The capture's outputs** (`traffic.csv`, the summary, the report) read the main bus only; the
