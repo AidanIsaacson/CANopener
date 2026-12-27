@@ -62,7 +62,8 @@ class LiveData:
     source_header = "Source"
     id_headers = ("PGN / ID", "SPN")
 
-    def __init__(self):
+    def __init__(self, port: str = ""):
+        self.port = port                      # the CAN port it's from ("CAN 2"), said with each source when set
         self.rows: dict[tuple, LiveRow] = {}
         self.order: list[tuple] = []          # first-seen order
         self.selected: list[tuple] = []       # picked by the user, in the order picked
@@ -190,8 +191,9 @@ class LiveData:
         return True
 
     def source_label(self, sa: int) -> str:
-        """A J1939 address, or a CANopen node / 11-bit ID (``core.canopen.source_name``)."""
-        return source_name(sa)
+        """A J1939 address, or a CANopen node / 11-bit ID (``core.canopen.source_name``), after
+        its port when two buses are shown ("CAN 2 · 00 Engine #1")."""
+        return f"{self.port} · {source_name(sa)}" if self.port else source_name(sa)
 
     def ids(self, row: "LiveRow") -> tuple[str, str]:
         """The two reference columns for a row (PGN, or 'ID 181' for 11-bit; and the SPN)."""

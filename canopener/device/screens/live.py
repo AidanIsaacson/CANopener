@@ -204,10 +204,16 @@ class LivePage(Screen):
 
     # --- data ---
     def models(self):
-        return [self.ctx.can_model, self.ctx.meter_live]
+        return list(self._by_id().values())
 
     def _by_id(self) -> dict:
-        return {"can": self.ctx.can_model, "meter": self.ctx.meter_live}
+        """The main bus, the watched second bus while there is one, the meters."""
+        ctx = self.ctx
+        out = {"can": ctx.can_model}
+        if ctx.second is not None:
+            out["can2"] = ctx.second_live
+        out["meter"] = ctx.meter_live
+        return out
 
     def _keep(self):
         """Pick again what was saved, and save what's picked now (only writes on a change)."""
@@ -216,7 +222,8 @@ class LivePage(Screen):
         self.saved.save(models, self.big)
 
     def _ident_of(self, m, k) -> tuple:
-        return _ident("meter" if m is self.ctx.meter_live else "can", k)
+        mid = next((i for i, mm in self._by_id().items() if mm is m), "can")
+        return _ident(mid, k)
 
     def _tap_tile(self, i, items):
         if self.grid.tap(i):                    # a double tap: enlarged, or back in the grid

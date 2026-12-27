@@ -15,6 +15,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
   for equipment where what was asked of it says more than a motor speed. Tried on our stacker's
   recording: 62 s at rest, 3.5 s travelling in three goes.
+- **The watched CAN port's values in Live.** With **Watch CAN 2 too** on, the handheld's Live lists
+  that bus's values beside the main bus's, every controller named after its port
+  (*CAN 2 · 00 Engine #1*), grouped, picked and shown big like any other.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other
   recordings to within the driver's own timing.

@@ -126,6 +126,7 @@ class DeviceContext:
         self.connection = None
         self.session = None
         self.j1939_live = LiveData()
+        self.second_live = LiveData()       # the watched second bus's values (listen-only), shown beside
         self.fieldwatch = FieldWatch()      # every field on the bus, live (the builder and the bus explorer)
         self.share_failed: set = set()      # profiles (ids) whose last share failed: offered again
         self.profile_matches: list = []     # known profiles this bus looks like (core.profile_match)
@@ -257,6 +258,7 @@ class DeviceContext:
         profiles.apply(p)
         self.settings.set("profile", p.id if p else "")
         self.j1939_live.clear()
+        self.second_live.clear()
 
     def profile_name(self) -> str:
         p = profiles.active()
@@ -713,6 +715,8 @@ class DeviceContext:
         if self.second is not None:
             self.second.close()
         self.second, self.second_port = None, None
+        self.second_live.clear()
+        self.j1939_live.port = ""
         self.bus2 = link.Status(link.OFF, "Bus: not connected")
         self.traffic_hint = ""
         self._stop_asking()
@@ -1864,6 +1868,7 @@ class DeviceContext:
                             self.car_remember()
                 else:
                     self.j1939_live.sample(s)
+            self._sample_second()
             self.meter_live.sample(self.hub)
         self._update_link(now)
         self._keep_asking()
@@ -1871,6 +1876,17 @@ class DeviceContext:
         if self._stream_wanted and st is not None and not st.running and not self.busy and self.live \
                 and self.obd_client is not None and self.obd_client.available:
             self.toggle_obd_stream()
+
+    def _sample_second(self):
+        """The watched bus's values, decoded with the same profile, each source tagged with its port
+        (and the main bus's with its own, so the two can't be confused)."""
+        sec = self.second
+        if sec is None:
+            self.j1939_live.port = ""
+            return
+        self.second_live.port = self.second_port.label if self.second_port is not None else "CAN 2"
+        self.j1939_live.port = self.port_label()
+        self.second_live.sample(sec.session)
 
     def _update_link(self, now: float):
         kind = self.connection.kind if self.connection is not None else self.settings.get("can.source")

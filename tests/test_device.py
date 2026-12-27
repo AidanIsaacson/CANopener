@@ -2050,6 +2050,8 @@ def test_two_can_ports_a_quiet_main_bus_and_a_watched_second_bus(ctx, tmp_path, 
         ctx.tick()
     assert ctx.bus.level == link.WAIT and ctx.bus2.level == link.OK and ctx.second_rate() > 10
     assert "CAN 2 has the traffic" in ctx.traffic_hint and "J1939" in ctx.second_speaks()
+    m2 = ctx.second_live                                    # its values, beside the main bus's, by port
+    assert m2.order and m2.source_label(0x00) == "CAN 2 · 00 Engine #1" and ctx.j1939_live.port == "CAN 1"
     ctx.stop_log()
     assert ctx.capture.meta["second"]["frames"] > 20
     ctx.swap_ports()                                        # CAN 2 becomes the main bus; bitrates swap
@@ -2058,6 +2060,7 @@ def test_two_can_ports_a_quiet_main_bus_and_a_watched_second_bus(ctx, tmp_path, 
     assert opened[-2:] == [("can1", False, 250000), ("can0", True, 500000)] and ctx.second_port.label == "CAN 1"
     ctx.disconnect()
     assert ctx.second is None and ctx.bus2.level == link.OFF
+    assert not ctx.second_live.order and ctx.j1939_live.port == ""
 
 
 def test_a_second_bus_that_wont_open_doesnt_cost_the_main_one(ctx, tmp_path, monkeypatch):
@@ -3342,6 +3345,33 @@ def test_a_module_is_named_from_the_live_page(app_for):
     ctx.name_module(sa, "")
     assert source_name(sa) == before
     assert ctx.name_module(0x20000 + 0x123, "x") is None   # a plain 11-bit ID: refused
+
+
+def test_live_shows_the_watched_buss_values_beside_the_main_one(app_for):
+    """With a second bus watched, Live lists its values too, each source after its port, grouped by
+    controller under headings of their own; what's picked there is kept apart from the main bus's."""
+    from canopener.core import hardware
+    from canopener.core.live import GROUP_SOURCE
+    from canopener.device.screens.live import GROUPING, Head
+    app = app_for()
+    ctx = app.ctx
+    can, live = _live_page(app)
+    assert "can2" not in live._by_id()
+    ctx.second = ctx.connection                            # (a stand-in: the same simulated bus, watched)
+    ctx.second_port = hardware.CanPort("can2", "CAN 2", "can1", "can_hat")
+    try:
+        ctx.settings.set(GROUPING, GROUP_SOURCE)
+        for _ in range(20):
+            app.step([])
+            time.sleep(0.03)
+        assert list(live._by_id()) == ["can", "can2", "meter"]
+        titles = [e.section.title for e in live.entries if isinstance(e, Head)]
+        assert any(t.startswith("CAN 2 · ") for t in titles) and any(t.startswith("CAN · ") for t in titles)
+        key = ctx.second_live.order[0]
+        ctx.second_live.select(key)
+        assert live._ident_of(ctx.second_live, key)[0] == "can2"
+    finally:
+        ctx.second, ctx.second_port = None, None
 
 
 def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):
