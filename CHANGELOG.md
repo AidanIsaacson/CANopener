@@ -10,6 +10,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   offset), with what the value would read shown as you type, and it's saved in the profile like a
   name. **Name module '...'** names the controller a value comes from (or the one under a heading,
   grouped by controller), so every screen, log and report calls it that.
+- **Calibration IDs.** Auto now lists each J1939 module's DM19 calibration IDs with its other
+  IDs, and a profile's `"checked_on"` software can name one (an engine's calibration says more
+  than its software ID).
 - **The desktop's pop-ups in Messages.** Every message box (an error, a result, a question) goes
   into **Messages** on the status bar as it opens, with its first lines, and the button pressed
   when it asked something (*Clear codes: answered No*).

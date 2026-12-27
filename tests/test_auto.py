@@ -82,7 +82,25 @@ def test_j1939_sim_lists_modules_and_asks_the_standard_ids(sim_session):
     assert engine is not None and not any(x.kind == "canopen" for x in m.modules)
     ids = dict(engine.identity)
     assert ids["Make"] == "DEUTZ" and ids["Model"] and "Software" in ids     # component ID + software ID
+    assert ids["Calibration ID"] == "SIMCAL EMR4 0100"                       # DM19
     assert engine.name.endswith("(DEUTZ)") and engine.identified and engine.notes
+
+
+def test_a_j1939_profile_checked_on_a_calibration_id(sim_session):
+    """A J1939 profile's "checked_on" can name a DM19 calibration ID, not only a software ID."""
+    session, _sim = sim_session
+    time.sleep(1.0)
+    doc = {"name": "Checked engine", "protocol": "j1939", "checked_on": {"software": ["SIMCAL EMR4 0100"]}}
+    profiles.apply(profiles.parse_profile(doc, "checked-cal", "checked-cal.json"))
+    try:
+        _, steps = _run(session)
+        assert any(s.kind == auto.FOUND and "was checked on this software" in s.text for s in steps)
+        profiles.apply(profiles.parse_profile({**doc, "checked_on": {"software": ["SIMCAL EMR4 0200"]}}, "c2"))
+        m, steps = _run(session)
+        warn = [s for s in steps if s.kind == auto.WARN and "checked on software SIMCAL EMR4 0200" in s.text]
+        assert len(warn) == 1 and "SIMCAL EMR4 0100" in warn[0].text and m.cautions == [warn[0].text]
+    finally:
+        profiles.apply(None)
 
 
 def _frames(t0=1000.0, secs=3.0):

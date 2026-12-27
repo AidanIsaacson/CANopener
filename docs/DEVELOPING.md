@@ -122,7 +122,7 @@ edit it. The full format is documented at the top of
   on the desktop (**(!)**, with both in the tooltip), and in a capture's summary and the scan report.
   Both travel with the signal when it's suggested from another profile. For the whole profile,
   `"checked_on": {"software": ["0.1.70"]}` names the software versions it was checked on (a
-  CANopen node's 0x100A, a J1939 software ID): Auto says when this machine's modules report other
+  CANopen node's 0x100A, a J1939 software ID or DM19 calibration ID): Auto says when this machine's modules report other
   software, and the profile is still used.
 * high byte first for 2- / 4-byte values (`"order": "big"`; the default is low byte first, as in
   J1939 and CANopen)

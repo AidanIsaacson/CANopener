@@ -40,6 +40,7 @@ from .. import canopen as co
 from ..canopen import cob, emcy, objects, pdo
 from ..j1939.addresses import sa_name
 from ..j1939.constants import (
+    DM19,
     INFO_PGNS,
     PGN_ADDRESS_CLAIM,
     PGN_COMPONENT_ID,
@@ -49,6 +50,7 @@ from ..j1939.constants import (
     PGN_SOFTWARE_ID,
     PGN_VIN,
 )
+from ..j1939.dtc import decode_dm19
 from ..j1939.info import decode_ascii_fields
 from ..j1939.info import describe as info_describe
 from . import autoconnect, classify, devices, profiles, roles
@@ -407,8 +409,10 @@ class AutoScan:
         return m
 
     def _software(self):
-        """The profile in use was checked on certain software: does this machine run it?"""
-        said = [text for mod in self.machine.modules for label, text in mod.identity if "software" in label.lower()]
+        """The profile in use was checked on certain software: does this machine run it? (CANopen
+        0x100A, J1939 software IDs and DM19 calibration IDs all count.)"""
+        said = [text for mod in self.machine.modules for label, text in mod.identity
+                if "software" in label.lower() or label == "Calibration ID"]
         got = profiles.software_check(profiles.active(), said)
         if got is not None:
             how, text = got
@@ -745,7 +749,7 @@ class AutoScan:
         if not s.listen_only:
             want = [PGN_ADDRESS_CLAIM] + list(INFO_PGNS)
             self.step(ASK, "Asking every J1939 module who it is",
-                      "standard Requests: address claim, component ID, software ID, ECU ID, VIN, engine hours")
+                      "standard Requests: address claim, component ID, software ID, ECU ID, VIN, calibration IDs (DM19), engine hours")
             for pgn in want:
                 s.request(pgn)
                 self._wait(0.15)
@@ -824,7 +828,7 @@ class AutoScan:
     @staticmethod
     def _ids_of(sa: int, latest: dict) -> list[tuple[str, str]]:
         """A module's own IDs in words: component ID (make, model, serial, unit), software versions,
-        ECU ID (part number, serial, location, type, maker), engine hours."""
+        ECU ID (part number, serial, location, type, maker), DM19 calibration IDs, engine hours."""
         out = []
         comp = latest.get((PGN_COMPONENT_ID, sa))
         if comp:
@@ -843,6 +847,11 @@ class AutoScan:
             for label, v in zip(("Part number", "ECU serial", "Location", "ECU type", "ECU maker"), parts):
                 if v:
                     out.append((label, v))
+        cals = latest.get((DM19, sa))
+        if cals:
+            for c in decode_dm19(cals[1]):
+                if c.cal_id:                    # (a CVN alone names no software)
+                    out.append(("Calibration ID", c.cal_id))
         hours = latest.get((PGN_ENGINE_HOURS, sa))
         if hours:
             text = info_describe(PGN_ENGINE_HOURS, hours[1])

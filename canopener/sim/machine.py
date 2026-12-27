@@ -24,6 +24,7 @@ from ..j1939.constants import (
     DM6,
     DM11,
     DM12,
+    DM19,
     GLOBAL_SA,
     PGN_COMPONENT_ID,
     PGN_ECU_ID,
@@ -269,6 +270,7 @@ class MachineSimulator:
         e.respond(PGN_COMPONENT_ID, lambda: b"DEUTZ*TCD3.6 L4*SIM00012345*GTH-SIM*")
         e.respond(PGN_SOFTWARE_ID, lambda: b"\x02EMR4 SIM 1.0.0*BOOT 2.1*")
         e.respond(PGN_ECU_ID, lambda: b"04512345*SIM-ECU-0001*ENGINE*EMR4*DEUTZ*")
+        e.respond(DM19, lambda: (0x1A2B3C4D).to_bytes(4, "little") + b"SIMCAL EMR4 0100")    # (made up)
         e.respond(PGN_ENGINE_HOURS, lambda: fields.encode(m.hours(), 4, 0.05)
                   + fields.encode(m.hours() * 60 * 1650, 4, 1000))
         e.respond(PGN_FUEL_CONSUMPTION, lambda: fields.encode(41.5, 4, 0.5)
