@@ -1877,6 +1877,23 @@ class DeviceContext:
                 and self.obd_client is not None and self.obd_client.available:
             self.toggle_obd_stream()
 
+    def second_codes(self) -> tuple[list, list]:
+        """The codes the watched bus is sending by itself right now (J1939 DM1 broadcasts, CANopen
+        EMCY), heard, never asked for: (J1939 rows, CANopen codes). Worked out at most once a second."""
+        sec = self.second
+        if sec is None:
+            return [], []
+        now = time.time()
+        got = getattr(self, "_second_codes", None)
+        if got is not None and now - got[0] < 1.0 and got[1] is sec:
+            return got[2]
+        from ..core import scan
+        from ..j1939.constants import DM1
+        r = scan.collect(sec.session, [DM1], now - 5.0, title="Heard on the second bus")
+        out = (r.rows, r.canopen)
+        self._second_codes = (now, sec, out)
+        return out
+
     def _sample_second(self):
         """The watched bus's values, decoded with the same profile, each source tagged with its port
         (and the main bus's with its own, so the two can't be confused)."""

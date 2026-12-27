@@ -2052,6 +2052,8 @@ def test_two_can_ports_a_quiet_main_bus_and_a_watched_second_bus(ctx, tmp_path, 
     assert "CAN 2 has the traffic" in ctx.traffic_hint and "J1939" in ctx.second_speaks()
     m2 = ctx.second_live                                    # its values, beside the main bus's, by port
     assert m2.order and m2.source_label(0x00) == "CAN 2 · 00 Engine #1" and ctx.j1939_live.port == "CAN 1"
+    heard, _ = ctx.second_codes()                           # its DM1 broadcasts: heard, nothing asked
+    assert heard and {r.status for r in heard} == {"Active"} and ctx.second_codes()[0] is heard
     ctx.stop_log()
     assert ctx.capture.meta["second"]["frames"] > 20
     ctx.swap_ports()                                        # CAN 2 becomes the main bus; bitrates swap
@@ -3372,6 +3374,43 @@ def test_live_shows_the_watched_buss_values_beside_the_main_one(app_for):
         assert live._ident_of(ctx.second_live, key)[0] == "can2"
     finally:
         ctx.second, ctx.second_port = None, None
+
+
+def test_codes_heard_on_the_watched_bus_are_listed_with_their_port(app_for):
+    """The Codes page lists the watched port's DM1 codes after the main bus's, marked with the port
+    and as heard; their details say so, and Clear never offers their module (that's the main bus)."""
+    from canopener.core import hardware
+    from canopener.device.screens.base import ChoiceDialog, InfoDialog
+    from canopener.device.screens.can import CodesPage
+    app = app_for()
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    can = app.top
+    can.show_page(CodesPage)
+    page = can.page
+    ctx.second = ctx.connection                            # (a stand-in: the same simulated bus, watched)
+    ctx.second_port = hardware.CanPort("can2", "CAN 2", "can1", "can_hat")
+    try:
+        for _ in range(40):
+            app.step([])
+            time.sleep(0.03)
+        heard = [i for i, it in enumerate(page.items) if len(it) == 3]
+        assert heard and all(page.items[i][2] == "CAN 2" for i in heard)
+        page.view.focus = heard[0]
+        assert not page._has_live(page.focused())
+        page.details(heard[0])
+        assert isinstance(app.top, InfoDialog)
+        assert any(line.startswith("Module: CAN 2, the watched port (heard, not asked): ") for line in app.top.lines)
+        app.pop()
+        page.clear_j1939()
+        dlg = app.top
+        assert isinstance(dlg, ChoiceDialog) and all("only" not in label for label, _ in dlg.options)
+        app.pop()
+    finally:
+        ctx.second, ctx.second_port = None, None
+    assert not any(len(it) == 3 for it in page._items())
 
 
 def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):

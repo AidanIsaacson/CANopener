@@ -99,15 +99,18 @@ class CodesPage(Screen):
         if self.obd:
             return [("obd", ecu, kinds, code) for ecu, code, kinds in fold_codes(ctx.obd_codes)]
         r = ctx.result
-        if r is None:
-            return []
-        return [("j1939", row) for row in r.rows] + [("canopen", c) for c in r.canopen]
+        out = [] if r is None else [("j1939", row) for row in r.rows] + [("canopen", c) for c in r.canopen]
+        if ctx.second is not None:          # heard on the watched port (its own DM1 / EMCY): marked with it
+            port = ctx.second_port.label if ctx.second_port is not None else "CAN 2"
+            rows, cos = ctx.second_codes()
+            out += [("j1939", row, port) for row in rows] + [("canopen", c, port) for c in cos]
+        return out
 
     def focused(self):
         return self.items[self.view.focus] if 0 <= self.view.focus < len(self.items) else None
 
     def _has_live(self, item) -> bool:
-        if item is None:
+        if item is None or _heard(item):     # (a code heard on the watched port: its values aren't linked)
             return False
         if item[0] == "obd":
             return bool(pids_for_dtc(item[3]))
@@ -276,7 +279,7 @@ class CodesPage(Screen):
             return
         opts = [(f"{label}, every module", (which, j1939_clear.GLOBAL_SA)) for which, label in CLEAR_KINDS]
         item = self.focused()
-        if item is not None and item[0] == "j1939":
+        if item is not None and item[0] == "j1939" and not _heard(item):     # (not one heard on the watched port)
             sa = item[1].sa
             opts += [(f"{label}, {sa_name(sa)} only", (which, sa)) for which, label in CLEAR_KINDS]
 
@@ -297,7 +300,7 @@ class CodesPage(Screen):
             return
         item = self.focused()
         opts = [(f"Error history, every node with codes ({len(stored)})", stored)]
-        if item is not None and item[0] == "canopen" and item[1].node in stored:
+        if item is not None and item[0] == "canopen" and not _heard(item) and item[1].node in stored:
             opts.append((f"Error history, {canopen.source_name(item[1].src)} only", [item[1].node]))
 
         def go(nodes):
@@ -325,6 +328,7 @@ class CodesPage(Screen):
     def details(self, i):
         """One code, plain words first: what, how, where, how often, then the code itself."""
         item = self.items[i]
+        where = f"{item[2]}, the watched port (heard, not asked): " if _heard(item) else ""
         if item[0] == "obd":
             _, ecu, kinds, code = item
             title = describe_dtc(code) or code
@@ -333,7 +337,7 @@ class CodesPage(Screen):
         elif item[0] == "canopen":
             c = item[1]
             title = c.text
-            lines = [f"Status: {c.status}", f"Node: {canopen.source_name(c.src)}"]
+            lines = [f"Status: {c.status}", f"Node: {where}{canopen.source_name(c.src)}"]
             if c.register_text:
                 lines.append(f"Error register: {c.register_text}")
             if c.machine_log:
@@ -352,8 +356,8 @@ class CodesPage(Screen):
         else:
             r = item[1]
             title = r.spn_text
-            lines = [f"What's wrong: {r.fmi_text}", f"Status: {r.status}", f"Module: {sa_name(r.sa, with_hex=False)}",
-                     f"Happened: {_times(r.oc_text)}"]
+            lines = [f"What's wrong: {r.fmi_text}", f"Status: {r.status}",
+                     f"Module: {where}{sa_name(r.sa, with_hex=False)}", f"Happened: {_times(r.oc_text)}"]
             lit = [label for key, label, _ in LAMPS if getattr(r.lamps, key).on]
             lines.append("Lamps on: " + (", ".join(lit) if lit else "none"))
             lines += [f"Last seen {time.strftime('%H:%M:%S', time.localtime(r.last))}", "",
@@ -493,6 +497,7 @@ class CodesPage(Screen):
             ui.panel(inner, "panel", t.radius)
             if focused:
                 ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
+            where = f"{item[2]} (heard) · " if _heard(item) else ""
             if item[0] == "obd":
                 _, ecu, kinds, code = item
                 head, sub, tag = describe_dtc(code) or code, f"{kinds_text(kinds)} · {ctx.obd_label(ecu)}", code
@@ -502,12 +507,13 @@ class CodesPage(Screen):
                 extra = f" · extra {c.extra_text}" if c.maker_bytes else ""
                 extra += f" · {c.how_often}" if c.how_often else ""
                 extra += f" · own log: {c.own_log}" if c.own_log else ""
-                head, sub, tag = c.text, f"{c.status} · {canopen.source_name(c.src)}{extra}", c.label
+                head, sub, tag = c.text, f"{c.status} · {where}{canopen.source_name(c.src)}{extra}", c.label
                 color = "bad" if c.status == "Active" else "warn"
             else:
                 row = item[1]
                 head = row.spn_text
-                sub = f"{row.fmi_text} · {row.status} · {sa_name(row.sa, with_hex=False)} · {_times(row.oc_text)}"
+                sub = (f"{row.fmi_text} · {row.status} · {where}{sa_name(row.sa, with_hex=False)} · "
+                       f"{_times(row.oc_text)}")
                 tag = f"SPN {row.spn} FMI {row.fmi}"
                 color = "bad" if row.status.lower().startswith("active") else "warn"
             pygame.draw.rect(ui.surface, ui.color(color), (inner.x, inner.y, t.pad // 2, inner.h))
@@ -529,6 +535,11 @@ class CodesPage(Screen):
 
 KINDS = {"stored": "Stored", "pending": "Pending (not confirmed yet)",
          "permanent": "Permanent (clears itself once fixed)"}
+
+
+def _heard(item) -> bool:
+    """A Codes item heard on the watched second port: ("j1939" | "canopen", code, port)."""
+    return item[0] in ("j1939", "canopen") and len(item) == 3
 
 
 def _times(oc_text: str) -> str:

@@ -653,8 +653,9 @@ in order within each group. Other docs refer to these by name.
   * **Show too:** *live values done:* the handheld's Live lists the watched bus's values as a
     model of their own (`DeviceContext.second_live`, sampled from the second session), each source
     after its port (`LiveData.port`: *CAN 2 · 00 Engine #1*, and the main bus's *CAN 1 · ...*
-    while both show). Still to do: its modules (Bus > Modules) and codes heard there (DM1
-    broadcasts need no asking).
+    while both show); Codes lists the codes it broadcasts by itself, J1939 DM1 and CANopen EMCY
+    (`DeviceContext.second_codes`, marked with the port, never asked for or cleared there). Still
+    to do: its modules (Bus > Modules).
   * **A profile per port**, for a machine with J1939 on one bus and CANopen on the other. Today
     the profile applies to the main bus; the watched bus only says which protocols it has heard.
   * **The capture's outputs** (`traffic.csv`, the summary, the report) read the main bus only; the
