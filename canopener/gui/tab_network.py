@@ -355,18 +355,22 @@ class NetworkTab(QtWidgets.QWidget):
                 top.setText(2, str(m.frames) if m.frames else "")
                 top.setText(6, f"{m.age:.1f}s ago" if m.age is not None else "never")
         bg, fg = themes.tint("bad")
+        wbg, wfg = themes.tint("warn")
+        concern = {canopen.node_src(n.node): canopen.node_concern(n)        # not operational, or restarted
+                   for n in (s.canopen_nodes() if profiles.speaks_canopen() else [])}
         for top in self.items.values():
             if top.parent() is not None:
                 continue
             src = top.data(0, Qt.ItemDataRole.UserRole)
             m = mods.get(src) if isinstance(src, int) else None
             problem = m is not None and src in bad
+            why = "" if problem else concern.get(src, "") if isinstance(src, int) else ""
             if problem:
                 top.setText(5, m.text)
             for c in range(len(COLS)):
-                top.setData(c, Qt.ItemDataRole.BackgroundRole, bg if problem else None)
-                top.setData(c, Qt.ItemDataRole.ForegroundRole, fg if problem else None)
-            top.setToolTip(1, m.text if m is not None else "")
+                top.setData(c, Qt.ItemDataRole.BackgroundRole, bg if problem else wbg if why else None)
+                top.setData(c, Qt.ItemDataRole.ForegroundRole, fg if problem else wfg if why else None)
+            top.setToolTip(1, "; ".join(x for x in (m.text if m is not None else "", why) if x))
 
     def _row_for(self, src: int, own: bool = True):
         """The tree's row for a module: its J1939 / node row (``own=False``: not a check row)."""

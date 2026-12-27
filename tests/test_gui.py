@@ -1543,6 +1543,9 @@ def test_canopen_in_the_same_screens(app, monkeypatch):
     w.network.send_nmt(nmt.STOP)
     pump(app, 0.8)
     assert w.ctx.connection.simulator.nmt_log[-1] == (nmt.STOP, 0x02)
+    pump(app, 1.2)                                              # its next heartbeat says Stopped
+    w.network.refresh(force=True)
+    assert "stopped: it sends no process data" in w.network.items[("node", 0x02)].toolTip(1)   # (tinted)
     w.network.send_nmt(nmt.START, every=True)
     w.network.read_node_info()
     pump(app, 1.5)
