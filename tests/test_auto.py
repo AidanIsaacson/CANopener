@@ -428,3 +428,17 @@ def test_a_profile_checked_on_other_software_is_flagged(canopen_bus):
         assert f"!! {warn[0].text}" in m.report_lines()[:5]
     finally:
         profiles.apply(None)
+
+
+def test_a_node_that_is_not_operational_or_restarted_is_a_caution(canopen_bus):
+    """From heartbeats alone: a pre-operational node, or one whose boot-up came twice, is a WARN step
+    and a caution (the Auto card turns amber), and nothing is sent to it for that."""
+    s = canopen_bus.session
+    with s.lock:
+        info = s.canopen.nodes[simco.PUMP]
+        info.boots = 2
+    m, steps = _run(s)
+    warn = [x for x in steps if x.kind == auto.WARN and "restarted 1x while listening" in x.text]
+    assert len(warn) == 1 and warn[0].text.startswith("Node ")
+    assert m.cautions == [warn[0].text] and "1 node to look at (Details)" in m.short()
+    assert "profile checked on other software" not in m.short()

@@ -54,7 +54,7 @@ from ..j1939.dtc import decode_dm19
 from ..j1939.info import decode_ascii_fields
 from ..j1939.info import describe as info_describe
 from . import autoconnect, classify, devices, profiles, roles
-from .canopen import CanopenClient, SdoAbort, SdoError
+from .canopen import CanopenClient, SdoAbort, SdoError, node_concern, node_src, source_name
 from .identity import traffic as identity_traffic
 from .live import UNNAMED
 
@@ -168,7 +168,8 @@ class Machine:
     finished: float = 0.0
     stopped: bool = False
     gaps: list = field(default_factory=list)         # what it couldn't find out, in words
-    cautions: list = field(default_factory=list)     # found, but to keep in mind (profile checked on other software)
+    cautions: list = field(default_factory=list)     # found, but to keep in mind (profile checked on other
+    #                                                  software, a node not operational or restarting)
     vin: str = ""
 
     def module(self, kind: str, address: int) -> Module | None:
@@ -198,8 +199,12 @@ class Machine:
             bits.append(f"{guessed} guessed")
         if self.reads:
             bits.append(f"{len(self.reads)} on request")
-        if self.cautions:
+        sw = [c for c in self.cautions if "was checked on software" in c]
+        if sw:
             bits.append("profile checked on other software (Details)")
+        if len(self.cautions) > len(sw):        # a node not operational, or restarting
+            n = len(self.cautions) - len(sw)
+            bits.append(f"{n} node{'s' * (n != 1)} to look at (Details)")
         if self.complete:
             bits.append("complete")
         elif self.gaps == [NOT_ASKED]:          # held back on purpose: say so, Ask anyway is beside it
@@ -478,6 +483,12 @@ class AutoScan:
         beating = [n.node for n in heard.values() if n.heartbeat.count or n.state is not None]
         if beating:
             self.step(FOUND, f"CANopen node(s) {_nodes(beating)} confirmed by their heartbeat")
+        for n in heard.values():            # a node that won't run the machine, or keeps restarting
+            why = node_concern(n)
+            if why:
+                text = f"{source_name(node_src(n.node))}: {why}"
+                self.step(WARN, text, "from its heartbeat and boot-up messages; nothing was sent to it")
+                m.cautions.append(text)
         if len(beating) < len(heard):
             self.step(FOUND, f"CANopen node(s) {_nodes(set(heard) - set(beating))} heard answering a read",
                       "something on the machine asks them; they sent no heartbeat")
