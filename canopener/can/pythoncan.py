@@ -133,7 +133,9 @@ class PythonCanBackend(CanBackend):
     def send(self, frame: CanFrame):
         if self.bus is None:
             raise OSError("adapter not open")
-        msg = self._can.Message(arbitration_id=frame.can_id, data=bytes(frame.data), is_extended_id=frame.extended)
+        fd = frame.fd or len(frame.data) > 8
+        msg = self._can.Message(arbitration_id=frame.can_id, data=bytes(frame.data), is_extended_id=frame.extended,
+                                is_fd=fd, bitrate_switch=fd and frame.brs)
         try:
             self.bus.send(msg, timeout=0.2)
         except self._can.CanError as e:
@@ -155,7 +157,8 @@ class PythonCanBackend(CanBackend):
             return CanFrame(msg.arbitration_id & CAN_ERR_MASK, data, True, t, error=text or "error frame")
         if msg.is_remote_frame:
             return None
-        return CanFrame(msg.arbitration_id, data, bool(msg.is_extended_id), t)
+        return CanFrame(msg.arbitration_id, data, bool(msg.is_extended_id), t, fd=bool(getattr(msg, "is_fd", False)),
+                        brs=bool(getattr(msg, "bitrate_switch", False)))
 
     def describe(self) -> str:
         rate = f" at {self.bitrate // 1000}k" if self.bitrate else ""

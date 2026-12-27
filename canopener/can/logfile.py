@@ -16,6 +16,8 @@ from .frame import CanFrame
 
 # candump -l:          (1700000000.123456) can0 18FECA00#0000FFFF00000000
 LOG_RE = re.compile(r"\((\d+(?:\.\d+)?)\)\s+\S+\s+([0-9A-Fa-f]{3,8})#(R|[0-9A-Fa-f]*)")
+# ... a CAN FD frame: two #, then a flags digit (1 = bit-rate switch, 2 = error state), then up to 64 bytes
+LOG_FD_RE = re.compile(r"\((\d+(?:\.\d+)?)\)\s+\S+\s+([0-9A-Fa-f]{3,8})##([0-9A-Fa-f])([0-9A-Fa-f]*)")
 # candump (screen):    can0  18FECA00   [8]  00 00 FF FF 00 00 00 00
 # candump -ta:         (1700000000.123456)  can0  18FECA00   [8]  00 00 ...
 SCREEN_RE = re.compile(
@@ -51,6 +53,11 @@ def _iso_seconds(iso: str) -> float:
 
 
 def parse_line(line: str, line_no: int = 0) -> CanFrame | None:
+    m = LOG_FD_RE.search(line)
+    if m:
+        ts, ids, flags, hx = m.groups()
+        return CanFrame(int(ids, 16), bytes.fromhex(hx)[:64], len(ids) > 3, float(ts), fd=True,
+                        brs=bool(int(flags, 16) & 1))
     m = LOG_RE.search(line)
     if m:
         ts, ids, hx = m.groups()
@@ -130,6 +137,9 @@ def read_log_with_markers(path: str) -> tuple[list[CanFrame], list[tuple[float, 
 
 
 def format_line(frame: CanFrame, channel: str = "can0") -> str:
+    """candump -l's line: ``ID#DATA``, or for CAN FD ``ID##FDATA`` (F: 1 with the bit-rate switch)."""
+    if frame.fd:
+        return f"({frame.timestamp:.6f}) {channel} {frame.id_str()}##{1 if frame.brs else 0}{frame.data.hex().upper()}"
     return f"({frame.timestamp:.6f}) {channel} {frame.id_str()}#{frame.data.hex().upper()}"
 
 

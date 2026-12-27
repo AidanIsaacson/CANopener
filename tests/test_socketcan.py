@@ -8,6 +8,7 @@ import pytest
 
 from canopener.can import backends
 from canopener.can.backends import FRAME_FMT, SocketCanBackend, kernel_time
+from canopener.can.frame import CanFrame
 
 
 def test_kernel_time_reads_a_real_sockets_receive_stamp():
@@ -67,3 +68,41 @@ def test_a_frame_takes_the_kernels_time_unless_it_is_far_off(offset, kernel):
         assert abs(f.timestamp - time.time()) < 1.0
     b.kernel_stamps = False
     assert abs(b.recv().timestamp - time.time()) < 1.0
+
+
+def test_can_fd_frames_pack_and_unpack_as_the_kernel_lays_them_out():
+    fr = CanFrame(0x18FF0001, bytes(range(20)), True, fd=True, brs=True)
+    raw = backends.pack_frame(fr)
+    assert len(raw) == backends.FD_FRAME_SIZE == 72
+    can_id, n, flags, _a, _b, data = struct.unpack(backends.FD_FRAME_FMT, raw)
+    assert can_id == 0x18FF0001 | backends.CAN_EFF_FLAG and n == 20 and flags == backends.CANFD_BRS
+    back = backends.unpack_frame(raw, 1.0)
+    assert (back.can_id, back.data, back.fd, back.brs) == (0x18FF0001, bytes(range(20)), True, True)
+    odd = backends.pack_frame(CanFrame(0x123, bytes(10), False, fd=True))     # FD has no 10: padded to 12
+    assert struct.unpack(backends.FD_FRAME_FMT, odd)[1] == 12
+    classic = backends.pack_frame(CanFrame(0x123, b"\x01\x02", False))
+    assert len(classic) == 16 and backends.unpack_frame(classic, 1.0).fd is False
+    assert [backends.fd_length(n) for n in (0, 8, 9, 13, 33, 64, 99)] == [0, 8, 12, 16, 48, 64, 64]
+
+
+def test_an_interface_without_fd_refuses_a_long_frame():
+    b = SocketCanBackend("can0")
+    b.sock, b.fd = _FakeCanSocket(time.time()), False
+    with pytest.raises(OSError, match="CAN FD"):
+        b.send(CanFrame(0x123, bytes(12), False, fd=True))
+
+
+def test_can_fd_frames_in_a_candump_log(tmp_path):
+    from canopener.can import logfile
+    fr = CanFrame(0x18FF0001, bytes(range(16)), True, 1_800_000_000.5, fd=True, brs=True)
+    line = logfile.format_line(fr, "can0")
+    assert line == "(1800000000.500000) can0 18FF0001##1000102030405060708090A0B0C0D0E0F"
+    back = logfile.parse_line(line)
+    assert (back.can_id, back.data, back.fd, back.brs) == (0x18FF0001, bytes(range(16)), True, True)
+    assert back.extended
+    assert logfile.parse_line("(1.0) can0 123##0AABB").data == b"\xaa\xbb"
+    assert not logfile.parse_line("(1.0) can0 123#AABB").fd          # classic as before
+    path = str(tmp_path / "fd.log")
+    logfile.write_log(path, [fr, CanFrame(0x7E8, b"\x02\x41", False, 1_800_000_001.0)])
+    got = logfile.read_log(path)
+    assert [f.fd for f in got] == [True, False] and got[0].data == fr.data

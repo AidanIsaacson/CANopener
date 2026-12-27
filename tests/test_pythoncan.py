@@ -91,6 +91,22 @@ def test_frames_both_ways_error_frames_and_remote_frames(can):
         peer.shutdown()
 
 
+def test_can_fd_frames_both_ways(can):
+    peer = can.Bus(interface="virtual", channel="bench-fd")
+    b = pythoncan.PythonCanBackend("virtual:bench-fd", 250000)
+    b.open()
+    try:
+        b.send(CanFrame(0x18FF0001, bytes(range(20)), True, fd=True, brs=True))
+        msg = peer.recv(1.0)
+        assert msg.is_fd and msg.bitrate_switch and bytes(msg.data)[:20] == bytes(range(20))
+        peer.send(can.Message(arbitration_id=0x123, data=bytes(64), is_extended_id=False, is_fd=True))
+        fr = b.recv()
+        assert fr.fd and not fr.brs and len(fr.data) == 64
+    finally:
+        b.close()
+        peer.shutdown()
+
+
 def test_bad_specs_and_auto_bitrate_are_explained(can):
     with pytest.raises(BackendError, match="Pick a bitrate"):
         pythoncan.PythonCanBackend("virtual:x", bitrate=0).open()

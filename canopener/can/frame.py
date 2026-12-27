@@ -9,6 +9,8 @@ class CanFrame:
     timestamp: float = 0.0
     tx: bool = False            # sent by this app
     error: str | None = None    # set for controller error frames (data is the raw error payload)
+    fd: bool = False            # a CAN FD frame (up to 64 bytes)
+    brs: bool = False           # ... sent with the bit-rate switch (its data phase faster)
 
     @property
     def dlc(self) -> int:
