@@ -20,7 +20,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   means (`"state": "Lifting"`, above an optional `"state_above"`): a log's summary and `states.csv`
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
   for equipment where what was asked of it says more than a motor speed. Tried on our stacker's
-  recording: 62 s at rest, 3.5 s travelling in three goes.
+  recording: 62 s at rest, 3.5 s travelling in three goes. Without a profile's states, a battery
+  truck's log goes by the job Auto found for each motor controller: *Travelling*, *Pump running*,
+  both, or *At rest* (a job Auto only guessed marked *?*), instead of only *Motor turning*.
 - **The watched CAN port's values in Live.** With **Watch CAN 2 too** on, the handheld's Live lists
   that bus's values beside the main bus's, every controller named after its port
   (*CAN 2 · 00 Engine #1*), grouped, picked and shown big like any other, and Codes lists the codes

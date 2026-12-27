@@ -10,6 +10,10 @@ capture's half-second rows gets a state:
   clearly above the capture's own idle speed);
 * with neither, but motor speeds (a battery truck's traction and pump motors, any value in rpm):
   **Motors stopped**, **Motor turning** (any of them). Which motor does which job isn't guessed.
+* without an engine speed, when Auto found which controller does which job (saved with the log as
+  ``meta["roles"]``): **Travelling** while a traction motor turns, **Pump running** while a
+  hydraulic one does (both together when both do), else **At rest**; a job Auto only guessed is
+  marked *?*.
 * first of all, when the profile says so: its own states, from signals marked with a ``"state"``
   (a stacker's travel request "Travelling", its lift command "Lifting"): a row is in each state
   whose signal reads above its ``"state_above"``, together (**Travelling + Lifting**) when
@@ -66,18 +70,25 @@ def _carried(times: list, values: list) -> list:
 
 
 def classify(times: list, rpm: list, kmh: list | None, motor: list | None = None,
-             activity: list | None = None, names: tuple = ()) -> States | None:
+             activity: list | None = None, names: tuple = (), jobs: list | None = None,
+             job_names: tuple = ()) -> States | None:
     """States for rows at ``times`` (seconds), from engine speed (rpm) and vehicle speed (km/h; None
     for a machine without one); without an engine speed, from ``motor`` (per row the fastest motor's
     speed, either way, in rpm). None when there's neither. A profile's own states come first:
     ``activity`` is per row {state name: active?} for the state signals heard in it, ``names``
-    those states in the profile's order."""
+    those states in the profile's order. ``jobs`` / ``job_names``: the same from motor speeds whose
+    controller's job is known (``job_state``): a battery truck's Travelling and Pump running, which
+    say more than 'a motor turning'."""
     if activity and names:
         got = _activity_states(times, activity, names)
         if got is not None:
             return got
     rpm = _carried(times, rpm)
     if not any(r is not None for r in rpm):
+        if jobs and job_names:
+            got = _activity_states(times, jobs, job_names, kind="jobs")
+            if got is not None:
+                return got
         return _motor_states(times, motor) if motor else None
     road = kmh is not None and any(v is not None for v in kmh)
     per_row: list = []
@@ -106,7 +117,17 @@ def classify(times: list, rpm: list, kmh: list | None, motor: list | None = None
     return out
 
 
-def _activity_states(times: list, activity: list, names: tuple) -> States | None:
+TRAVEL, PUMP = "Travelling", "Pump running"     # a battery truck's motors, by the job Auto found for each
+JOB_STATES = {"traction": TRAVEL, "hydraulic": PUMP}
+
+
+def job_state(role: str, sure: bool) -> str:
+    """The state a motor controller's turning means, from its job (``core.roles``): a guess marked."""
+    st = JOB_STATES.get(role, "")
+    return st and st + ("" if sure else " ?")
+
+
+def _activity_states(times: list, activity: list, names: tuple, kind: str = "profile") -> States | None:
     """Each row's states from the profile's state signals: those active, joined, else ``REST``;
     None (not known) when none of them was heard lately."""
     carried = {n: _carried(times, [row.get(n) if row else None for row in activity]) for n in names}
@@ -124,7 +145,7 @@ def _activity_states(times: list, activity: list, names: tuple) -> States | None
     rank = {n: i for i, n in enumerate(names)}
     order = tuple(sorted(seen, key=lambda s: (s != REST, s.count(" + "),
                                               [rank.get(p, 99) for p in s.split(" + ")])))
-    out = States("profile", order, per_row)
+    out = States(kind, order, per_row)
     _tally(out, times)
     return out
 

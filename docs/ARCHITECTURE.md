@@ -577,16 +577,17 @@ in order within each group. Other docs refer to these by name.
   software IDs and DM19 calibration IDs it reads (`profiles.software_check`: a warning step and `Machine.cautions`, which
   the handheld's Auto card shows in amber; never a refusal). Still to do: UDS F188 (a car's software
   number), once a car profile names its software.
-* **Operating-state summaries in the capture report.** *Mostly done:* `core/capture_states.py`
-  splits a capture's rows by engine and vehicle speed (J1939 SPN 190 / 84, OBD-II 0C / 0D) into
-  engine off, idle, accelerating, cruise and slowing (equipment without a road speed: idle and
-  working against its own idle speed; a battery truck: motors stopped or a motor turning, from any
-  value in rpm); the summary gets the time in each, `states.csv` each value's range and average
-  per state; a profile's own state signals (`"state"`, `"state_above"`: a stacker's travel request
-  and lift command) come first, combined when several are active. Still to do: which motor does which job (`core.roles`
-  knows at connect time, a saved log doesn't). *Done:* for OBD-II, the upstream O2 sensors'
-  switching across 0.45 V at warm idle as a closed-loop check (`capture_states.o2_checks`: a rate
-  only when the readings came often enough, else how seldom they came; stuck rich or lean).
+* **Operating-state summaries in the capture report.** *Done:* `core/capture_states.py` splits a
+  capture's rows by engine and vehicle speed (J1939 SPN 190 / 84, OBD-II 0C / 0D) into engine off,
+  idle, accelerating, cruise and slowing (equipment without a road speed: idle and working against
+  its own idle speed; a battery truck: motors stopped or a motor turning, from any value in rpm, or
+  Travelling / Pump running when Auto's roles went with the log, `Machine.roles_meta` ->
+  `meta["roles"]`, a guessed job marked *?*); a profile's own state signals (`"state"`,
+  `"state_above"`: a stacker's travel request and lift command) come first, combined when several
+  are active. The summary gets the time in each, `states.csv` each value's range and average per
+  state. For OBD-II, the upstream O2 sensors' switching across 0.45 V at warm idle is a
+  closed-loop check (`capture_states.o2_checks`: a rate only when the readings came often enough,
+  else how seldom they came; stuck rich or lean).
 * **Handheld screens still to come:** transmit and CANopen NMT commands (confirm-first, default
   No, never in listen-only), the logic analyzer (`core/logic.py` has the command and channel
   names, no UI yet) and Component Test (ELECTRONICS.md 6.7). *Done:* CANopen EMCY and each node's

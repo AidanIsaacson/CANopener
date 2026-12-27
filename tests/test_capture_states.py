@@ -269,3 +269,37 @@ def test_the_summary_has_the_o2_check_for_a_car_at_warm_idle(tmp_path):
     lines = open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
     i = lines.index("-- O2 sensors at warm idle (closed-loop check: switching across 0.45 V) --")
     assert lines[i + 1].strip().startswith("O2 B1S1  crossed 0.45 V") and "a second" in lines[i + 1]
+
+
+def test_a_battery_trucks_motors_by_the_job_auto_found_for_each(tmp_path):
+    """With meta["roles"] (Auto: node 01 traction, sure; node 02 hydraulics, a guess), the motor
+    speeds give Travelling / Pump running ? / both / At rest instead of 'a motor turning'."""
+    from canopener.core import canopen, profiles
+    profiles.apply(profiles.find("sim-canopen"))
+    try:
+        folder = str(tmp_path / ".recording_j")
+        os.makedirs(folder)
+        t0 = 1_800_000_000.0
+        with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+            f.write("# CANopener capture\n")
+            for i in range(120):
+                t = i / 2
+                drive = 1200 if 10 <= t < 30 else 0
+                pump = 2000 if 20 <= t < 40 else 0
+                le = lambda v: v.to_bytes(2, "little", signed=True).hex().upper()    # noqa: E731
+                f.write(f"({t0 + t:.6f}) can0 181#{le(drive)}000000000000\n")
+                f.write(f"({t0 + t + 0.01:.6f}) can0 182#{le(pump)}000000000000\n")
+        c = Capture("Battery truck jobs")
+        c.folder, c.root = folder, os.path.dirname(folder)
+        c.started, c.stopped, c.state = t0, t0 + 60, cap.STOPPED
+        c.meta["roles"] = [{"src": canopen.node_src(1), "role": "traction", "sure": True, "why": "its name"},
+                           {"src": canopen.node_src(2), "role": "hydraulic", "sure": False, "why": "what's left"}]
+        saved = c.save(str(tmp_path / "saved"))
+        lines = open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
+        head = next(x for x in lines if x.startswith("-- Operating states"))
+        assert "by the job Auto found" in head and "Travelling (Motor speed" in head
+        got = {x.split("  ")[1].strip(): x for x in lines if x.startswith("  ") and " stretch" in x}
+        assert set(got) >= {cs.REST, cs.TRAVEL, "Pump running ?", "Travelling + Pump running ?"}
+        assert "00:10.0" in got[cs.TRAVEL] and "00:10.0" in got["Travelling + Pump running ?"]
+    finally:
+        profiles.apply(None)

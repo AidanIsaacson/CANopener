@@ -89,6 +89,10 @@ class _Analysis:
         self.motion: list[tuple] = []            # per row: (engine rpm, vehicle km/h, fastest motor rpm, states)
         self.state_names: list[str] = []         # the profile's own states (signals' "state"), in its order
         self.state_from: dict = {}               # state -> the values it was read from
+        self.job_of = {r["src"]: capture_states.job_state(r.get("role", ""), bool(r.get("sure")))
+                       for r in capture.meta.get("roles") or [] if isinstance(r, dict) and "src" in r}
+        self.job_of = {src: st for src, st in self.job_of.items() if st}   # source -> "Travelling" ...
+        self.job_names: list[str] = []
         self.motors: set[str] = set()            # the values in rpm the motor states came from
         self.coolant: list = []                  # per row: engine coolant in °C (OBD-II PID 05, J1939 SPN 110)
         self.o2: dict[str, list] = {}            # upstream O2 sensor -> [(t, volts)] as each answer came
@@ -201,6 +205,7 @@ class _Analysis:
         fresh = t - SAMPLE_PERIOD
         rpm = kmh = motor = coolant = None
         acts: dict = {}
+        jobs: dict = {}
         for sig, sa, d, ft in found:
             v = sig.decode(d)
             if v is None:
@@ -220,6 +225,12 @@ class _Analysis:
                 elif sig.unit == "rpm" and sig.spn is None:      # a motor (a battery truck's traction, pump)
                     motor = abs(v) if motor is None else max(motor, abs(v))
                     self.motors.add(sig.name)
+                    job = self.job_of.get(sa)
+                    if job:
+                        if job not in self.job_names:
+                            self.job_names.append(job)
+                        self.state_from.setdefault(job, set()).add(f"{sig.name} ({canopen.source_name(sa)})")
+                        jobs[job] = jobs.get(job, False) or abs(v) > capture_states.TURNING_RPM
             key = (sig.key, sa)
             if key not in self.columns:
                 if sig.caveat:
@@ -250,7 +261,7 @@ class _Analysis:
                                        else f"{name} ({self.obd.label(ecu)})")
             values[self.columns[key]] = units.convert(r.value, r.unit, self.system)[0]
         self.rows.append([t, values])
-        self.motion.append((rpm, kmh, motor, acts))
+        self.motion.append((rpm, kmh, motor, acts, jobs))
         self.coolant.append(coolant)
 
     def finish(self, t_end: float):
@@ -387,7 +398,8 @@ def operating_states(a: _Analysis):
     motor = [m[2] for m in a.motion]
     return capture_states.classify(times, rpm, kmh if any(v is not None for v in kmh) else None,
                                    motor if any(v is not None for v in motor) else None,
-                                   [m[3] for m in a.motion], tuple(a.state_names))
+                                   [m[3] for m in a.motion], tuple(a.state_names),
+                                   [m[4] for m in a.motion], tuple(a.job_names))
 
 
 def states_lines(s, motors=(), state_from=None) -> list[str]:
@@ -395,9 +407,11 @@ def states_lines(s, motors=(), state_from=None) -> list[str]:
     values a battery truck's states came from; ``state_from``: a profile's states' values."""
     if s is None or not s.total:
         return []
-    if s.kind == "profile":
-        names = [f"{st} ({', '.join(sorted(v))})" for st, v in (state_from or {}).items()]
-        how = "from the profile's state values: " + "; ".join(names) if names else "from the profile's state values"
+    if s.kind in ("profile", "jobs"):
+        names = [f"{st} ({', '.join(sorted(v))})" for st, v in (state_from or {}).items() if st in s.order
+                 or any(st in o for o in s.order)]
+        what = "the profile's state values" if s.kind == "profile" else "the motor speeds, by the job Auto found"
+        how = f"from {what}: " + "; ".join(names) if names else f"from {what}"
     elif s.kind == "motor":
         names = sorted(motors)
         how = (f"from the motor speeds: {', '.join(names[:4])}{' ...' if len(names) > 4 else ''}; turning "
@@ -419,7 +433,7 @@ def states_lines(s, motors=(), state_from=None) -> list[str]:
                      f"{n} stretch{'es' if n != 1 else ''}")
     if s.unknown >= 1.0:                # the rest: nothing said how fast it was going (percentages are of the known)
         what = {"road": "engine or vehicle speed", "work": "engine speed",
-                "profile": "state value"}.get(s.kind, "motor speed")
+                "profile": "state value"}.get(s.kind, "motor speed")     # ("jobs", "motor")
         L.append(f"  {'Not known':<{w}} {fmt_elapsed(s.unknown).lstrip('+'):>10}  (no {what} heard then: "
                  "not in the percentages)")
     return L

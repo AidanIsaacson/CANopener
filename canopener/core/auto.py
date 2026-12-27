@@ -252,6 +252,12 @@ class Machine:
             out.append(" · ".join(bits))
         return out
 
+    def roles_meta(self) -> list[dict]:
+        """Which CANopen controller does which job, for a capture's ``meta["roles"]``: [{"src":
+        node_src(node), "role": "traction", "sure": True, "why": ...}] (``capture_states``)."""
+        return [{"src": node_src(m.address), "role": m.role.role, "sure": m.role.sure, "why": m.role.why}
+                for m in self.modules if m.kind == "canopen" and m.role.role]
+
     def report_lines(self) -> list[str]:
         """Everything, in plain text: what's on the bus, then every step taken."""
         when = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time()))

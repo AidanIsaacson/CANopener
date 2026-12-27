@@ -1460,6 +1460,10 @@ class MainWindow(QtWidgets.QMainWindow):
                         timestamps="taken on this computer when each answer arrived over Bluetooth")
         if s is not None:
             meta["listen_only"] = s.listen_only
+        found = getattr(getattr(self.conn_panel, "auto", None), "machine", None)
+        jobs = found.roles_meta() if found is not None else []
+        if jobs:
+            meta["roles"] = jobs            # which controller does which job, so the log's states can say
         meta["front_end"] = f"desktop {__version__}"
         from .. import plugins
         loaded = [f"{p.name or p.id} {p.version}".strip() for p in plugins.loaded()]

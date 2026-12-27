@@ -442,3 +442,15 @@ def test_a_node_that_is_not_operational_or_restarted_is_a_caution(canopen_bus):
     assert len(warn) == 1 and warn[0].text.startswith("Node ")
     assert m.cautions == [warn[0].text] and "1 node to look at (Details)" in m.short()
     assert "profile checked on other software" not in m.short()
+
+
+def test_the_jobs_auto_found_go_with_a_log():
+    """Machine.roles_meta: each CANopen controller with a job, as a capture's meta["roles"]."""
+    from canopener.core import canopen, roles
+    m = auto.Machine()
+    m.modules = [auto.Module("canopen", 5, role=roles.Role(roles.TRACTION, True)),
+                 auto.Module("canopen", 6, role=roles.Role(roles.HYDRAULIC, False)),
+                 auto.Module("canopen", 7), auto.Module("j1939", 0x27)]
+    got = m.roles_meta()
+    assert [(r["src"], r["role"], r["sure"]) for r in got] == [(canopen.node_src(5), "traction", True),
+                                                               (canopen.node_src(6), "hydraulic", False)]

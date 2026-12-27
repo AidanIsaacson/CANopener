@@ -1587,6 +1587,9 @@ class DeviceContext:
         if self.second is not None:
             meta["second"] = {"port": self.second_port.label, "interface": self.second_port.iface,
                               "bitrate": self.second_bitrate, "listen_only": True}
+        jobs = self.auto_result.roles_meta() if self.auto_result is not None else []
+        if jobs:
+            meta["roles"] = jobs            # which controller does which job, so the log's states can say
         if self.session is not None:
             meta["listen_only"] = self.session.listen_only
         cal = self.calibration.snapshot()
