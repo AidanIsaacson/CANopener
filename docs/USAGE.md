@@ -739,6 +739,7 @@ canopener-cli --profile ID modules --iface can0 --watch   # which modules are mi
 canopener-cli --profile ID modules --iface can0 --remember "Truck 14"   # on a good machine: save its modules
 canopener-cli import machine.dbc                    # a profile from a DBC, EDS or DCF file
 canopener-cli interfaces                            # what adapters it sees, and why one isn't working
+canopener-cli setup --iface can0 --bitrate 500000 --fd 2000000   # bring a port up (--fd: as CAN FD)
 canopener-cli decode capture.log --csv frames.csv   # decode a saved log (candump, Vector .asc, PEAK .trc)
 canopener-cli capture FOLDER --trim 5 2             # trim a capture: 5 min before, 2 min after its timestamps
 canopener-cli capture FOLDER --machine model=GTH-1056 --machine serial=AB123 --question "FF12 doesn't decode"

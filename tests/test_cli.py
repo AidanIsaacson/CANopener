@@ -101,3 +101,13 @@ def test_modules_command_remembers_then_names_whats_missing(tmp_path, capsys):
     out = capsys.readouterr().out
     assert out.startswith("1 of 3 expected modules on the bus. Went quiet: Node 02.") and "Not heard: Node 20" in out
     assert " !! Node 02" in out and "address claims" in out
+
+
+def test_setup_brings_an_interface_up_as_can_fd_when_asked(monkeypatch, capsys):
+    from canopener import cli
+    from canopener.core import interfaces
+    seen = []
+    monkeypatch.setattr(interfaces, "bring_up", lambda *a, **k: seen.append((a, k)) or (True, "ok"))
+    assert cli.main(["setup", "--iface", "can1", "--bitrate", "500000", "--fd", "2000000"]) == 0
+    assert seen == [(("can1", 500000, False), {"data_bitrate": 2000000})]
+    assert "can1 up at 500k, CAN FD data 2M" in capsys.readouterr().out

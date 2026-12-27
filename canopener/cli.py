@@ -883,11 +883,13 @@ def cmd_setup(a) -> int:
             print("Could not detect the bitrate. Key on? Harness connected? Or pass --bitrate.", file=sys.stderr)
             return 1
         bitrate = found
-    ok, msg = interfaces.bring_up(a.iface, int(bitrate), a.listen_only)
+    fd = int(getattr(a, "fd", 0) or 0)
+    ok, msg = interfaces.bring_up(a.iface, int(bitrate), a.listen_only, data_bitrate=fd)
     if not ok:
         print(f"Setup failed: {msg}", file=sys.stderr)
         return 1
-    print(f"{a.iface} up at {int(bitrate) // 1000}k" + (" (listen-only)" if a.listen_only else ""))
+    print(f"{a.iface} up at {int(bitrate) // 1000}k" + (f", CAN FD data {fd / 1e6:g}M" if fd else "")
+          + (" (listen-only)" if a.listen_only else ""))
     return 0
 
 
@@ -1794,6 +1796,8 @@ def main(argv=None) -> int:
     u.add_argument("--iface", default="can0")
     u.add_argument("--bitrate", default="250000", help="bits/s, or 'auto' to detect (listen-only probe)")
     u.add_argument("--listen-only", action="store_true", help="leave the controller in listen-only mode")
+    u.add_argument("--fd", type=int, default=0, metavar="DATA_BITRATE",
+                   help="CAN FD, its data phase at this bitrate (e.g. 2000000); default classic CAN")
     u.add_argument("--down", action="store_true", help="take the interface down instead (it can't disturb a bus)")
     u.set_defaults(fn=cmd_setup)
 
