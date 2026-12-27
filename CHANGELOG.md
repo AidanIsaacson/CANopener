@@ -19,8 +19,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **A machine's own operating states in a log.** A profile can mark a value with the state it
   means (`"state": "Lifting"`, above an optional `"state_above"`): a log's summary and `states.csv`
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
-  for equipment where what was asked of it says more than a motor speed (on the desktop, the Label
-  dialog's **Machine is ... while above**). Tried on our stacker's
+  for equipment where what was asked of it says more than a motor speed (on the handheld, Live >
+  **Group** > **What '...' means for the machine**; on the desktop, the Label dialog's **Machine
+  is ... while above**). Tried on our stacker's
   recording: 62 s at rest, 3.5 s travelling in three goes. Without a profile's states, a battery
   truck's log goes by the job Auto found for each motor controller: *Travelling*, *Pump running*,
   both, or *At rest* (a job Auto only guessed marked *?*), instead of only *Motor turning*.

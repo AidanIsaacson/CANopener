@@ -74,7 +74,9 @@ read, the CAN tile shows how many in its corner (a tick for none), and says what
   aren't renamed here. **Unit and scale of '...'** in the same list types the
   unit (nothing typed: none), then the scale the raw number is multiplied by, and an offset after
   it if there is one (*0.125*, */8*, *1/8 -40*); while typing, the line under it shows what the
-  value would read now. **Name module '...'** names the controller the value comes from (on a
+  value would read now. **What '...' means for the machine** types a state (*Lifting*) and the
+  value above which the machine is doing it, so a saved log says how long it spent doing it
+  (nothing typed takes it away). **Name module '...'** names the controller the value comes from (on a
   heading too, grouped by controller), as J1939 address or CANopen node; nothing typed gives it back
   the name it had.
 * Soft keys that do the same thing sit on the same button: **Reset min/max** is button 3 on Live

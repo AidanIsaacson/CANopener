@@ -339,7 +339,7 @@ def test_live_list_groups_by_controller_and_folds(app_for):
     press(app, pygame.K_F5)
     dlg = app.top
     assert isinstance(dlg, ChoiceDialog) and [v for _, v in dlg.options][:3] == [GROUP_NONE, GROUP_SOURCE, GROUP_KIND]
-    assert set([v for _, v in dlg.options][3:]) <= {"name", "scale", "module"}   # (naming the value under the cursor)
+    assert set([v for _, v in dlg.options][3:]) <= {"name", "scale", "state", "module"}  # (naming the focused value)
     assert labels()[4] == "Back"                          # a dialog keeps Back
     dlg._pick(1)                                          # By controller
     assert ctx.settings.get("device.live_group") == GROUP_SOURCE and app.top is can
@@ -3371,6 +3371,41 @@ def test_a_value_asked_for_over_sdo_is_named_and_scaled_into_the_profiles_reads(
         assert [(r.name, r.scale, r.offset, r.decimals) for r in got] == [("Key voltage", 0.1, -1.0, 1)]
     finally:
         profiles.apply(None)
+
+
+def test_what_a_value_means_for_the_machine_is_typed_on_the_live_page(app_for):
+    """Group > What '...' means for the machine: a state, then the threshold; saved in the profile as
+    "state" / "state_above" (a saved log's states come from it); nothing typed takes it away."""
+    from canopener.core import profiles
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for()
+    ctx = app.ctx
+    can, live = _live_page(app)
+    while True:
+        m, k = live.focused_row()
+        if ctx.can_scale(m.rows[k].sig):
+            break
+        press(app, pygame.K_DOWN)
+    old = m.rows[k].sig
+    press(app, pygame.K_F5)
+    app.top._pick([v for _, v in app.top.options].index("state"))
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.allow_empty and kb.text == ""
+    kb.text = "Lifting"
+    kb.finish()
+    kb = app.top
+    assert kb.title == "Lifting: while above" and kb.text == "0"
+    kb.text = "abc"
+    kb.finish()
+    assert app.top is kb and "isn't a number" in ctx.current_toast()
+    kb.text = "12.5"
+    kb.finish()
+    assert app.top is can and "counts 'Lifting'" in ctx.current_toast()
+    got = [s for s in profiles.active().signals if (s.pgn, s.start, s.name) == (old.pgn, old.start, old.name)]
+    assert [(s.state, s.state_above) for s in got] == [("Lifting", 12.5)]
+    assert ctx.state_value(got[0], "")
+    got = [s for s in profiles.active().signals if (s.pgn, s.start, s.name) == (old.pgn, old.start, old.name)]
+    assert [(s.state, s.state_above) for s in got] == [("", 0.0)]
 
 
 def test_a_module_is_named_from_the_live_page(app_for):

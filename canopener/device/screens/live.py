@@ -39,6 +39,7 @@ FOLD_ALL, OPEN_ALL = "fold-all", "open-all"
 NAME_IT = "name"                    # (Group dialog) name the value under the cursor
 SCALE_IT = "scale"                  # ... give it a unit and scale
 NAME_MODULE = "module"              # ... name the module it's from
+STATE_IT = "state"                  # ... say what the machine is doing while it reads above a threshold
 
 
 class GroupRow:
@@ -284,6 +285,7 @@ class LivePage(Screen):
             options.append((f"Name '{self._naming.name}'...", NAME_IT))
             if self.ctx.can_scale(self._naming):
                 options.append((f"Unit and scale of '{self._naming.name}'...", SCALE_IT))
+                options.append((f"What '{self._naming.name}' means for the machine...", STATE_IT))
         self._module = self._focused_module(got, row)
         if self._module is not None:
             options.append((f"Name module '{source_name(self._module)}'...", NAME_MODULE))
@@ -291,7 +293,7 @@ class LivePage(Screen):
         if heads:
             folded = all(self.saved.collapsed.is_folded(self.grouping, h.id) for h in heads)
             options.append(("Open every heading", OPEN_ALL) if folded else ("Fold every heading", FOLD_ALL))
-        named = any(v in (NAME_IT, NAME_MODULE) for _, v in options)
+        named = any(v in (NAME_IT, NAME_MODULE, STATE_IT) for _, v in options)
         choose(self.app, "Group, or name a value" if named else "Group the values",
                options, self.grouping, self._grouping_picked)
 
@@ -304,6 +306,9 @@ class LivePage(Screen):
             return
         if value == NAME_MODULE:
             self.ask_module_name(self._module)
+            return
+        if value == STATE_IT:
+            self.ask_state(self._naming)
             return
         if value in (FOLD_ALL, OPEN_ALL):
             self.saved.collapsed.fold_all(self.grouping, [h.id for h in self._heads()], value == FOLD_ALL)
@@ -440,6 +445,32 @@ class LivePage(Screen):
             self.app, f"Name for {name}", lambda text: self.ctx.name_module(src, text),
             hint="Saved in the profile, so every screen, log and report uses it. Nothing typed: the name it had",
             initial="", allow_empty=True))
+
+    def ask_state(self, sig):
+        """A state (Lifting), then the threshold above which the value means it: a log's time is
+        split by it (``core.capture_states``). Nothing typed for the state takes it away."""
+        from .keyboard import KeyboardScreen
+
+        def threshold(state):
+            state = " ".join(state.split())
+            if not state:
+                self.ctx.state_value(sig, "", 0.0)
+                return
+
+            def check(text):
+                try:
+                    float(text)
+                except ValueError:
+                    return f"'{text}' isn't a number: type the value above which it's {state}"
+                return ""
+            self.app.push(KeyboardScreen(
+                self.app, f"{state}: while above", lambda text: self.ctx.state_value(sig, state, float(text)),
+                hint=f"The machine is {state} while {sig.name} reads above this ({sig.unit or 'its own units'})",
+                check=check, initial=f"{sig.state_above:g}" if sig.state else "0"))
+        self.app.push(KeyboardScreen(
+            self.app, f"While {sig.name} is up, the machine is", threshold,
+            hint="Lifting, Travelling, Steering ... a saved log says how long. Nothing typed: none",
+            initial=sig.state, allow_empty=True))
 
     def ask_unit(self, sig, row):
         """Unit, then scale: two keyboards, the second showing what the value would read."""

@@ -2338,6 +2338,27 @@ class DeviceContext:
                        + f", in profile '{self.profile_name()}'")
         return path
 
+    def state_value(self, sig, state: str, above: float = 0.0) -> str | None:
+        """What the machine is doing while this value reads above ``above`` (Live > Group): a
+        saved log's states come from it (``core.capture_states``); an empty state takes it away."""
+        if not self.can_scale(sig):
+            self.toast("Only a number heard on the bus can say what the machine is doing")
+            return None
+        from ..core import suggest
+        entry = suggest.read_doc(sig) if sig.read else suggest.signal_doc(sig)
+        entry.pop("state", None)
+        entry.pop("state_above", None)
+        state = " ".join(state.split())
+        if state:
+            entry["state"] = state
+            if above:
+                entry["state_above"] = above
+        path = self._save_signal(entry, "the state")
+        if path:
+            self.toast(f"A log now counts '{state}' while '{sig.name}' is above {above:g}" if state
+                       else f"'{sig.name}' no longer marks a state")
+        return path
+
     def _save_signal(self, entry: dict, what: str) -> str | None:
         """A signal entry, or a "reads" one (it has a node), into the profile in use or one on top."""
         entry.pop("observed", None)
