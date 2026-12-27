@@ -3493,6 +3493,7 @@ def test_codes_heard_on_the_watched_bus_are_listed_with_their_port(app_for):
             time.sleep(0.03)
         heard = [i for i, it in enumerate(page.items) if len(it) == 3]
         assert heard and all(page.items[i][2] == "CAN 2" for i in heard)
+        assert f"CAN 2: {len(heard)} heard" in page._summary()
         page.view.focus = heard[0]
         assert not page._has_live(page.focused())
         page.details(heard[0])

@@ -452,13 +452,18 @@ class CodesPage(Screen):
             bits = [f"{v} {k}" for k, v in kinds.items() if v]
             return (", ".join(bits) or "no codes") + f" · {mods} module{'s' * (mods != 1)} answered"
         res = ctx.result
+        watched = ""
+        if ctx.second is not None:              # the watched port's own broadcasts
+            heard = sum(len(x) for x in ctx.second_codes())
+            port = ctx.second_port.label if ctx.second_port is not None else "CAN 2"
+            watched = f"{port}: {heard} heard" if heard else f"{port}: none heard"
         if res is None:
-            return ""
+            return watched
         active = sum(1 for row in res.rows if row.status.lower().startswith("active"))
         other = res.code_count - active
         bits = ([f"{active} active"] if active else []) + ([f"{other} stored"] if other else [])
         extra = " · listen-only: only what the machine sends by itself" if res.listen_only else ""
-        return (", ".join(bits) or "no codes") + extra
+        return (", ".join(bits) or "no codes") + extra + (f" · {watched}" if watched else "")
 
     def draw(self, ui, rect):
         t = ui.theme
