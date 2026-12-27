@@ -3586,6 +3586,16 @@ def test_bytes_nothing_decodes_are_named_from_the_bus_pages_can_ids(app_for):
         app.step([])
         time.sleep(0.03)
     assert any(r.sig.name == "Mystery pressure" for r in ctx.j1939_live.rows.values())
+    page.label(i)                                           # one bit of byte 0: a switch
+    app.top._pick(0)
+    app.top._pick([v for _, v in app.top.options].index((0, False)))
+    dlg = app.top
+    assert dlg.title == "Which bit?" and len(dlg.options) == 8
+    dlg._pick(3)
+    app.top.text = "Seat switch"
+    app.top.finish()
+    sw = [s for s in profiles.active().signals if s.name == "Seat switch"]
+    assert [(s.start, s.bit, s.bits, s.enum) for s in sw] == [(0, 3, 1, ((0, "Off"), (1, "On")))]
 
 
 def test_the_bus_page_lists_the_watched_ports_modules_after_the_main_ones(app_for):

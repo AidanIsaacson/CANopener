@@ -2374,7 +2374,7 @@ class DeviceContext:
         return path
 
     def label_bytes(self, can_id: int, extended: bool, start: int, length: int, big_endian: bool,
-                    name: str) -> str | None:
+                    name: str, bit: int | None = None) -> str | None:
         """Name bytes nothing decodes yet (Bus > CAN IDs > Select): a new value in the profile in
         use, or one on top, so Live shows it; its unit and scale are set there (Group > Unit and
         scale). The path written, or None (said why)."""
@@ -2384,6 +2384,9 @@ class DeviceContext:
             self.toast("No name given: nothing saved")
             return None
         entry: dict = {"name": name, "start": start, "length": length, "group": "My labels", "decimals": 0}
+        if bit is not None:                 # one bit: a switch, Off / On
+            entry = {"name": name, "start": start, "bit": bit, "bits": 1, "enum": {"0": "Off", "1": "On"},
+                     "group": "My labels"}
         if extended:
             jid = parse_id(can_id)
             entry.update(pgn=f"0x{jid.pgn:04X}", sa=f"0x{jid.sa:02X}")

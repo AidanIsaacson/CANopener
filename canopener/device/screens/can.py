@@ -651,9 +651,20 @@ class BusPage(Screen):
             if start + 4 <= len(data):
                 opts.append((f"4 bytes, low byte first (now {int.from_bytes(data[start:start + 4], 'little')})",
                              (4, False)))
+            opts.append((f"One bit of it, a switch (now {data[start]:08b})", (0, False)))
+
+            def bit_named(bit):
+                self.app.push(KeyboardScreen(
+                    self.app, f"Name for {ident} byte {start} bit {bit}",
+                    lambda text: self.ctx.label_bytes(cid, ext, start, 1, False, text, bit=bit),
+                    hint="Saved in the profile as Off / On: Live shows it"))
 
             def named(choice):
                 n, big = choice
+                if n == 0:                      # a bit: which one (0 = the lowest), with what each reads now
+                    choose(self.app, "Which bit?", [(f"Bit {b} (now {'On' if data[start] >> b & 1 else 'Off'})", b)
+                                                    for b in range(8)], None, bit_named)
+                    return
                 self.app.push(KeyboardScreen(
                     self.app, f"Name for {ident} byte {start}" + (f"-{start + n - 1}" if n > 1 else ""),
                     lambda text: self.ctx.label_bytes(cid, ext, start, n, big, text),

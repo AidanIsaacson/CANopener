@@ -11,7 +11,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   name. **Name module '...'** names the controller a value comes from (or the one under a heading,
   grouped by controller), so every screen, log and report calls it that. Values a CANopen machine
   only gives when asked can now be named and scaled too, and on **Bus > CAN IDs**, **Select** on an
-  ID names bytes nothing decodes yet (the byte it starts at, how long, each with what it reads now).
+  ID names bytes nothing decodes yet (the byte it starts at, how long, each with what it reads now),
+  or one bit of a byte as a switch (Off / On).
 - **A CANopen node's state on the handheld.** **Bus > Modules** now says each node's state, heartbeat,
   restarts and active errors, and marks one that isn't operational (it sends no process data, so
   the machine may not run) or that restarted while listening (a power dip, a watchdog or a reset).
