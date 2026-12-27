@@ -280,6 +280,45 @@ def save_entries(entries: list[dict], active: "profiles.Profile | None", *, new_
                                       emcy=emcy), profile_path(name))
 
 
+def save_module_name(src: int, name: str, active: "profiles.Profile | None", *,
+                     protocol: str = profiles.J1939) -> str:
+    """Name a module, a J1939 address or a CANopen node given as ``canopen.node_src(node)``, in
+    the profile in use (``in_use_target``), else in a new profile on top of it, as
+    ``save_entries`` does for values; an empty name removes the profile's own name for it. Returns
+    the path written."""
+    from . import canopen
+    target = in_use_target(active)
+    if target is not None:
+        path, doc = target.path, dict(target.base)
+    else:
+        new_name, n = f"Observed {time.strftime('%Y-%m-%d %H%M')}", 2
+        name0 = new_name
+        while os.path.exists(profile_path(new_name)):
+            new_name, n = f"{name0} {n}", n + 1
+        path = profile_path(new_name)
+        doc = build_profile(new_name, [], protocol, "named on the handheld",
+                            extends=active.id if active is not None else "")
+    if canopen.is_node(src):
+        table, key = dict(doc.get("nodes") or {}), src - canopen.NODE_SRC
+        which = "nodes"
+    elif 0 <= src <= 0xFF:
+        table, key = dict(doc.get("sources") or {}), src
+        which = "sources"
+    else:
+        raise ValueError("only a J1939 address or a CANopen node can be named")
+    for k in list(table):
+        try:
+            if profiles._int(k) == key:
+                del table[k]
+        except ValueError:
+            pass
+    name = " ".join(name.split())
+    if name:
+        table[f"0x{key:02X}"] = name
+    doc[which] = table
+    return save_profile(doc, path)
+
+
 def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "observed"
 

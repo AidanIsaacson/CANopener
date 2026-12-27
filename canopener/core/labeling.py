@@ -246,6 +246,43 @@ def preview(d: dict, data: bytes) -> tuple[float | None, str]:
     return v, format_value(sig, v)
 
 
+def parse_scale(text: str) -> tuple[float, float]:
+    """A scale typed on a keyboard: ``0.125``, ``/8`` (one eighth), ``1/8``, each optionally
+    followed by an offset (``0.5 -40``, ``/8 +10``; ``x`` or ``*`` in front is allowed). Returns
+    (scale, offset); raises ValueError with a plain reason."""
+    parts = text.replace(",", " ").split()
+    if not parts or len(parts) > 2:
+        raise ValueError("type a scale, then an offset if there is one: 0.125 -40")
+    first = parts[0].lstrip("x*X")
+    try:
+        if "/" in first:
+            top, _, bottom = first.partition("/")
+            scale = (float(top) if top else 1.0) / float(bottom)
+        else:
+            scale = float(first)
+    except (ValueError, ZeroDivisionError):
+        raise ValueError(f"'{parts[0]}' isn't a scale: try 0.125 or /8") from None
+    if scale == 0:
+        raise ValueError("a scale of 0 would read 0 always")
+    try:
+        offset = float(parts[1]) if len(parts) > 1 else 0.0
+    except ValueError:
+        raise ValueError(f"'{parts[1]}' isn't an offset: try -40") from None
+    return scale, offset
+
+
+def scale_text(scale: float, offset: float) -> str:
+    """``parse_scale``'s input for a scale and offset: '0.125 -40', '1'."""
+    num = lambda v: f"{v:.6g}"  # noqa: E731
+    return num(scale) + (f" {'+' if offset > 0 else ''}{num(offset)}" if offset else "")
+
+
+def decimals_for(scale: float) -> int:
+    """Decimals that show a scaled value's resolution: 1 -> 0, 0.5 -> 1, 0.01 -> 2 (at most 4)."""
+    import math
+    return max(0, min(4, math.ceil(-math.log10(abs(scale)) - 1e-9)))
+
+
 def format_value(sig: Signal, v) -> str:
     if v is None:
         return "n/a"

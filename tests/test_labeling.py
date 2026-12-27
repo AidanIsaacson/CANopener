@@ -148,3 +148,18 @@ def test_find_what_changed_ranks_the_moved_data_first():
 def test_tag_windows():
     w = analyze.tag_windows([("2 - down", 50.0), ("1 - up", 10.0)], end=55.0)
     assert w == [("1 - up", 10.0, 10.0 + analyze.WINDOW_MAX), ("2 - down", 50.0, 55.0)]
+
+
+def test_a_typed_scale_reads_as_scale_and_offset():
+    import pytest
+
+    from canopener.core import labeling
+    assert labeling.parse_scale("0.125") == (0.125, 0.0)
+    assert labeling.parse_scale("/8") == (0.125, 0.0)
+    assert labeling.parse_scale("1/8 -40") == (0.125, -40.0)
+    assert labeling.parse_scale("x0.5 +10") == (0.5, 10.0)
+    for bad in ("", "abc", "0", "1/0", "1 2 3", "0.5 x"):
+        with pytest.raises(ValueError):
+            labeling.parse_scale(bad)
+    assert labeling.scale_text(0.125, -40) == "0.125 -40" and labeling.scale_text(1, 0) == "1"
+    assert [labeling.decimals_for(s) for s in (1, 2, 0.5, 0.125, 0.01, 1e-9)] == [0, 0, 1, 1, 2, 4]

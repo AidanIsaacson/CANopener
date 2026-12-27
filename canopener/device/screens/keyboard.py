@@ -11,9 +11,12 @@ SIGNS = ["1234567890", "!@#$%^&*()", "-_=+[]{}\\|", ";:'\",.<>/?`~"]
 
 
 class KeyboardScreen(Screen):
-    def __init__(self, app, title: str, done, secret: bool = False, hint: str = "", check=None, initial: str = ""):
+    def __init__(self, app, title: str, done, secret: bool = False, hint="", check=None, initial: str = "",
+                 allow_empty: bool = False):
         super().__init__(app)
-        self.title, self.done, self.hint = title, done, hint
+        self.title, self.done = title, done
+        self.allow_empty = allow_empty               # Done with nothing typed (a unit: none)
+        self.hint = hint                            # text, or text -> text (said again as it changes)
         self.check = check or (lambda text: "")     # text -> '' or why it can't be right yet
         self.secret, self.shown = secret, not secret
         self.text = initial                         # (a name to change: Erase takes it back a letter at a time)
@@ -44,7 +47,7 @@ class KeyboardScreen(Screen):
         self.done(self.text)
 
     def softkeys(self):
-        return [SoftKey("Done", self.finish, enabled=bool(self.text)),
+        return [SoftKey("Done", self.finish, enabled=bool(self.text) or self.allow_empty),
                 SoftKey("Erase", self.erase, enabled=bool(self.text)),
                 SoftKey("abc" if self.signs else "#+=", lambda: self._flag("signs"), active=self.signs),
                 SoftKey("Shift", lambda: self._flag("upper"), active=self.upper, enabled=not self.signs)]
@@ -82,8 +85,9 @@ class KeyboardScreen(Screen):
             shown = shown[1:]                       # the end is where the typing is
         ui.text(shown + "|", (field.x + t.pad, field.centery), "big", "text")
         y = field.bottom + t.pad
-        if self.hint:
-            ui.text(f"{self.hint}   {len(self.text)} typed" if self.text else self.hint,
+        hint = self.hint(self.text) if callable(self.hint) else self.hint    # (a callable: a live preview)
+        if hint:
+            ui.text(hint if callable(self.hint) else f"{hint}   {len(self.text)} typed" if self.text else hint,
                     (rect.x + t.pad * 2, y + t.pad), "small", "dim", max_w=rect.w - 4 * t.pad)
             y += t.font("small").get_linesize() + t.pad
         rows = self.rows()

@@ -23,6 +23,7 @@ import pygame
 
 from ... import canopen
 from ...core import profiles, units
+from ...core.canopen import source_name
 from ...core.live import GROUP_KIND, GROUP_NONE, GROUP_SOURCE, Collapsed, named_first, sections
 from ...obd import pid_name
 from .. import input as inp
@@ -36,6 +37,8 @@ GROUPING = "device.live_group"      # none / source / group (the Group key, or t
 GROUPINGS = [("One list", GROUP_NONE), ("By controller", GROUP_SOURCE), ("By group", GROUP_KIND)]
 FOLD_ALL, OPEN_ALL = "fold-all", "open-all"
 NAME_IT = "name"                    # (Group dialog) name the value under the cursor
+SCALE_IT = "scale"                  # ... give it a unit and scale
+NAME_MODULE = "module"              # ... name the module it's from
 
 
 class GroupRow:
@@ -269,19 +272,31 @@ class LivePage(Screen):
         got = self.focused_row()
         row = got[0].rows.get(got[1]) if got else None       # (gone if the list changed under the cursor)
         self._naming = row.sig if row is not None else None
+        self._naming_row = row
         if self._naming is not None and self.ctx.can_name(self._naming):
             options.append((f"Name '{self._naming.name}'...", NAME_IT))
+            if self.ctx.can_scale(self._naming):
+                options.append((f"Unit and scale of '{self._naming.name}'...", SCALE_IT))
+        self._module = self._focused_module(got, row)
+        if self._module is not None:
+            options.append((f"Name module '{source_name(self._module)}'...", NAME_MODULE))
         heads = self._heads()
         if heads:
             folded = all(self.saved.collapsed.is_folded(self.grouping, h.id) for h in heads)
             options.append(("Open every heading", OPEN_ALL) if folded else ("Fold every heading", FOLD_ALL))
-        named = any(v == NAME_IT for _, v in options)
+        named = any(v in (NAME_IT, NAME_MODULE) for _, v in options)
         choose(self.app, "Group, or name a value" if named else "Group the values",
                options, self.grouping, self._grouping_picked)
 
     def _grouping_picked(self, value):
         if value == NAME_IT:
             self.ask_name(self._naming)
+            return
+        if value == SCALE_IT:
+            self.ask_unit(self._naming, self._naming_row)
+            return
+        if value == NAME_MODULE:
+            self.ask_module_name(self._module)
             return
         if value in (FOLD_ALL, OPEN_ALL):
             self.saved.collapsed.fold_all(self.grouping, [h.id for h in self._heads()], value == FOLD_ALL)
@@ -397,6 +412,63 @@ class LivePage(Screen):
         hint = f"{sig.ref}: saved in the profile, so Live, logs and reports use it"
         self.app.push(KeyboardScreen(self.app, f"Name for {sig.name}", lambda text: self.ctx.name_value(sig, text),
                                      hint=hint, initial="" if UNNAMED.match(sig.name) else sig.name))
+
+    def _focused_module(self, got, row):
+        """The module under the cursor a profile can name: a value's own source, or a heading's
+        when the list is grouped by controller. None for a car, a meter, a plain 11-bit ID or nothing."""
+        src = None
+        i = self.view.focus
+        e = self.entries[i] if not self.big and 0 <= i < len(self.entries) else None
+        if isinstance(e, Head) and self.grouping == GROUP_SOURCE:
+            keys = [k for k in e.section.keys if k in e.model.rows]
+            src = e.model.rows[keys[0]].sa if keys and e.model is self.ctx.j1939_live else None
+        elif row is not None and got is not None and got[0] is self.ctx.j1939_live:
+            src = row.sa
+        return src if src is not None and self.ctx.can_name_module(src) else None
+
+    def ask_module_name(self, src):
+        from .keyboard import KeyboardScreen
+        name = source_name(src)
+        self.app.push(KeyboardScreen(
+            self.app, f"Name for {name}", lambda text: self.ctx.name_module(src, text),
+            hint="Saved in the profile, so every screen, log and report uses it. Nothing typed: the name it had",
+            initial="", allow_empty=True))
+
+    def ask_unit(self, sig, row):
+        """Unit, then scale: two keyboards, the second showing what the value would read."""
+        from .keyboard import KeyboardScreen
+        self.app.push(KeyboardScreen(
+            self.app, f"Unit of {sig.name}", lambda text: self.ask_scale(sig, row, text),
+            hint="rpm, V, A, %, km/h ... Nothing typed: no unit. Next: the scale",
+            initial=sig.unit, allow_empty=True))
+
+    def ask_scale(self, sig, row, unit):
+        from ...core import labeling
+        from .keyboard import KeyboardScreen
+        value = row.value if row is not None and isinstance(row.value, (int, float)) else None
+        raw = None if value is None or not sig.scale else (value - sig.offset) / sig.scale
+
+        def check(text):
+            try:
+                labeling.parse_scale(text)
+            except ValueError as e:
+                return str(e)
+            return ""
+
+        def preview(text):
+            base = "raw x scale + offset: 0.125, /8, 1/8 -40"
+            try:
+                scale, offset = labeling.parse_scale(text)
+            except ValueError:
+                return base
+            if raw is None:
+                return f"{base}   (no value yet to try it on)"
+            v = raw * scale + offset
+            return f"Raw {raw:.6g} now reads {v:.{labeling.decimals_for(scale)}f} {unit}".rstrip() + f"   ({base})"
+
+        self.app.push(KeyboardScreen(
+            self.app, f"Scale of {sig.name}", lambda text: self.ctx.scale_value(sig, unit, *labeling.parse_scale(text)),
+            hint=preview, check=check, initial=labeling.scale_text(sig.scale, sig.offset)))
 
     def clear_picks(self):
         for m in self.models():

@@ -564,9 +564,11 @@ in order within each group. Other docs refer to these by name.
   boxes.
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
   dialog. *Partly done:* Live > **Group** > **Name '...'** types a new name on the keyboard
-  (`DeviceContext.name_value`, saved with `observed.save_entries`). Still to do on the handheld:
-  units and scale (the desktop's Label dialog has them), naming a module, and the values asked for
-  over SDO (`"reads"`).
+  (`DeviceContext.name_value`, saved with `observed.save_entries`), **Unit and scale** its unit,
+  scale and offset (`scale_value`, `labeling.parse_scale`), and **Name module** a J1939 address or
+  CANopen node (`name_module`, `observed.save_module_name`). Still to do on the handheld: the values
+  asked for over SDO (`"reads"`), and picking the bytes of a value nothing decodes yet (the
+  desktop's Label dialog).
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
   shown beside the value on both front-ends and in the capture summary and scan report, and a
   `"verified"` (what it was checked against, and when; docs/DEVELOPING.md), and a profile its

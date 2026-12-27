@@ -2259,15 +2259,71 @@ class DeviceContext:
             self.toast("Only values heard on the bus can be named here")
             return None
         entry = {**suggest.signal_doc(sig), "name": name}
+        path = self._save_signal(entry, "the name")
+        if path:
+            self.toast(f"'{sig.name}' is now '{name}', in profile '{self.profile_name()}'")
+        return path
+
+    @classmethod
+    def can_scale(cls, sig) -> bool:
+        """A value whose unit and scale can be set here: a nameable number (not text, an on/off
+        bit or a list of states)."""
+        return cls.can_name(sig) and not sig.is_text and not sig.enum and sig.bits != 1
+
+    def scale_value(self, sig, unit: str, scale: float, offset: float = 0.0) -> str | None:
+        """Give a value on the bus its unit and scale (Live > Group > Unit and scale): reads as
+        raw x scale + offset from now on, saved like ``name_value``. The path written, or None."""
+        if not self.can_scale(sig):
+            self.toast("Only a number heard on the bus can be scaled here")
+            return None
+        from ..core import labeling, suggest
+        unit = " ".join(unit.split())
+        entry = {**suggest.signal_doc(sig), "unit": unit, "scale": scale, "offset": offset,
+                 "decimals": labeling.decimals_for(scale)}
+        for k in ("low", "high"):            # a normal range in the old units means nothing now
+            entry.pop(k, None)
+        if not unit:
+            entry.pop("unit", None)
+        path = self._save_signal(entry, "the scale")
+        if path:
+            self.toast(f"'{sig.name}' now reads raw x {labeling.scale_text(scale, offset)} {unit}".rstrip()
+                       + f", in profile '{self.profile_name()}'")
+        return path
+
+    def _save_signal(self, entry: dict, what: str) -> str | None:
         entry.pop("observed", None)
         proto = self.protocol if self.protocol in profiles.GENERIC else profiles.J1939
         try:
             path = observed.save_entries([entry], profiles.active(), protocol=proto, source="named on the handheld")
         except (OSError, profiles.ProfileError) as e:
+            self.toast(f"Couldn't save {what}: {e}")
+            return None
+        self.apply_profile(os.path.splitext(os.path.basename(path))[0])
+        return path
+
+    @staticmethod
+    def can_name_module(src) -> bool:
+        """A module a profile can name: a J1939 address or a CANopen node (not a plain 11-bit ID)."""
+        from ..core import canopen as cop
+        return isinstance(src, int) and (0 <= src <= 0xFD or cop.is_node(src))
+
+    def name_module(self, src: int, name: str) -> str | None:
+        """Name a module (Live > Group > Name module, grouped by controller): saved in the profile in
+        use or one on top of it, so every screen, log and report calls it that. An empty name gives
+        it back the name it had. The path written, or None (said why)."""
+        from ..core import canopen as cop
+        if not self.can_name_module(src):
+            self.toast("Only a J1939 address or a CANopen node can be named")
+            return None
+        old = cop.source_name(src)
+        proto = self.protocol if self.protocol in profiles.GENERIC else profiles.J1939
+        try:
+            path = observed.save_module_name(src, name, profiles.active(), protocol=proto)
+        except (OSError, ValueError, profiles.ProfileError) as e:
             self.toast(f"Couldn't save the name: {e}")
             return None
         self.apply_profile(os.path.splitext(os.path.basename(path))[0])
-        self.toast(f"'{sig.name}' is now '{name}', in profile '{self.profile_name()}'")
+        self.toast(f"'{old}' is now '{cop.source_name(src)}', in profile '{self.profile_name()}'")
         return path
 
     def add_borrowed(self, entries: list, froms: list) -> str | None:

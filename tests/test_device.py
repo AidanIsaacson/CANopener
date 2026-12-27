@@ -339,7 +339,7 @@ def test_live_list_groups_by_controller_and_folds(app_for):
     press(app, pygame.K_F5)
     dlg = app.top
     assert isinstance(dlg, ChoiceDialog) and [v for _, v in dlg.options][:3] == [GROUP_NONE, GROUP_SOURCE, GROUP_KIND]
-    assert [v for _, v in dlg.options][3:] in ([], ["name"])   # (and naming the value under the cursor)
+    assert set([v for _, v in dlg.options][3:]) <= {"name", "scale", "module"}   # (and naming the value under the cursor)
     assert labels()[4] == "Back"                          # a dialog keeps Back
     dlg._pick(1)                                          # By controller
     assert ctx.settings.get("device.live_group") == GROUP_SOURCE and app.top is can
@@ -3249,6 +3249,99 @@ def test_naming_a_value_on_the_live_page_saves_it_in_a_profile(app_for):
     names = [mm.rows[kk].sig.name for mm in live.models() for kk in mm.order]
     assert "Hydraulic oil temp (ours)" in names and old.name not in names
     assert ctx.name_value(old, "   ") is None and "No name" in ctx.current_toast()
+
+
+def _live_page(app):
+    ctx = app.ctx
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    can = app.top
+    press(app, pygame.K_RIGHT)
+    press(app, pygame.K_RIGHT)
+    live = can.page
+    assert live.title == "Live"
+    for _ in range(20):
+        app.step([])
+        time.sleep(0.03)
+    return can, live
+
+
+def test_a_values_unit_and_scale_are_typed_on_the_live_page(app_for):
+    """Group > Unit and scale: a keyboard for the unit, then one for the scale that previews what
+    the value would read; Done saves both into a profile on top (the old normal range dropped)."""
+    from canopener.core import profiles
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for()
+    ctx = app.ctx
+    can, live = _live_page(app)
+    while True:                                            # a number with a value to try it on
+        m, k = live.focused_row()
+        row = m.rows[k]
+        if ctx.can_scale(row.sig) and isinstance(row.value, (int, float)):
+            break
+        press(app, pygame.K_DOWN)
+    old = row.sig
+    press(app, pygame.K_F5)                                # Group
+    dlg = app.top
+    dlg._pick([v for _, v in dlg.options].index("scale"))
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.title == f"Unit of {old.name}" and kb.text == old.unit
+    kb.text = "bar"
+    kb.finish()
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and kb.title == f"Scale of {old.name}"
+    kb.text = "oops"
+    kb.finish()                                            # refused, said why
+    assert app.top is kb and "isn't a scale" in ctx.current_toast()
+    kb.text = "/8 -40"
+    raw = (row.value - old.offset) / old.scale
+    assert f"now reads {raw / 8 - 40:.1f} bar" in kb.hint(kb.text)
+    kb.finish()
+    assert app.top is can and "now reads raw x 0.125 -40 bar" in ctx.current_toast()
+    p = profiles.active()
+    assert profiles.origin(p) == "user"
+    got = [s for s in p.signals if s.name == old.name and s.start == old.start and s.pgn == old.pgn]
+    assert len(got) == 1
+    s = got[0]
+    assert (s.scale, s.offset, s.unit, s.decimals, s.low, s.high) == (0.125, -40, "bar", 1, None, None)
+    assert s.spn == old.spn
+
+
+def test_a_module_is_named_from_the_live_page(app_for):
+    """Group > Name module: the value's source (or a heading's, grouped by controller) gets a name
+    in a profile on top, and Live calls it that; nothing typed gives the old name back."""
+    from canopener.core import profiles
+    from canopener.core.canopen import source_name
+    app = app_for()
+    ctx = app.ctx
+    can, live = _live_page(app)
+    m, k = live.focused_row()
+    sa = m.rows[k].sa
+    before = source_name(sa)
+    press(app, pygame.K_F5)
+    dlg = app.top
+    assert dlg.title == "Group, or name a value"
+    dlg._pick([v for _, v in dlg.options].index("module"))
+    kb = app.top
+    assert kb.title == f"Name for {before}" and kb.allow_empty
+    kb.text = "Boom ECU"
+    kb.finish()
+    assert app.top is can and "is now" in ctx.current_toast()
+    assert "Boom ECU" in source_name(sa)
+    assert profiles.origin(profiles.active()) == "user"
+    from canopener.device.screens.live import GROUPING
+    ctx.settings.set(GROUPING, "source")
+    for _ in range(20):                                    # (the list refills after the profile changed)
+        app.step([])
+        time.sleep(0.03)
+    live.entries = live._entries()
+    from canopener.device.screens.live import Head
+    live.view.focus = next(i for i, e in enumerate(live.entries) if isinstance(e, Head))
+    assert live._focused_module(None, None) is not None    # a heading names its controller
+    ctx.name_module(sa, "")
+    assert source_name(sa) == before
+    assert ctx.name_module(0x20000 + 0x123, "x") is None   # a plain 11-bit ID: refused
 
 
 def test_a_logs_details_and_timestamp_names_are_typed_on_the_keyboard(app_for):

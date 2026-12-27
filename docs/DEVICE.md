@@ -70,7 +70,12 @@ read, the CAN tile shows how many in its corner (a tick for none), and says what
   the cursor on it, press **Group** (button 5) and pick **Name '...'**, then type it on the
   keyboard. It's saved in the profile in use (a built-in one gets a profile of your own on top, so it
   still gets updates), and Live, logs and reports use it from then on. A car's values have the
-  standard's names and aren't renamed here.
+  standard's names and aren't renamed here. **Unit and scale of '...'** in the same list types the
+  unit (nothing typed: none), then the scale the raw number is multiplied by, and an offset after
+  it if there is one (*0.125*, */8*, *1/8 -40*); while typing, the line under it shows what the
+  value would read now. **Name module '...'** names the controller the value comes from (on a
+  heading too, grouped by controller), as J1939 address or CANopen node; nothing typed gives it back
+  the name it had.
 * Soft keys that do the same thing sit on the same button: **Reset min/max** is button 3 on Live
   and Meter; **Start log** is button 4 on Home, Meter and a connected Connect page (button 5 on
   every CAN and Car page, Home and the Meter, with five soft keys); on Codes, **More...** and

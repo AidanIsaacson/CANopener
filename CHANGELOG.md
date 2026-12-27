@@ -3,6 +3,14 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+- **A value's unit and scale, and a module's name, on the handheld.** Live > **Group** now also
+  offers **Unit and scale of '...'**: type the unit, then the scale (*0.125*, */8*, *1/8 -40* for an
+  offset), with what the value would read shown as you type, and it's saved in the profile like a
+  name. **Name module '...'** names the controller a value comes from (or the one under a heading,
+  grouped by controller), so every screen, log and report calls it that.
+
 ## 0.6.2 (2026-12-26)
 
 - **Clearing a controller's error history its maker's way.** Where the device library knows how a
