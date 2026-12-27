@@ -212,3 +212,60 @@ def test_the_summary_says_which_values_the_profiles_states_came_from(tmp_path):
         assert {r["state"] for r in rows} == {cs.REST, "Travelling", "Lifting", "Travelling + Lifting"}
     finally:
         profiles.apply(None)
+
+
+def _idle_rows(seconds, coolant=85.0):
+    times = [i / 2 for i in range(int(seconds * 2))]
+    return times, [cs.IDLE] * len(times), [coolant] * len(times)
+
+
+def test_an_o2_sensor_switching_at_warm_idle_is_counted():
+    """Readings 0.25 s apart, crossing 0.45 V about once a second: a rate; a lazy one is marked."""
+    times, states, cool = _idle_rows(30)
+    fast = [(i / 4, 0.8 if (i // 4) % 2 else 0.1) for i in range(120)]          # a new side every second
+    lazy = [(i / 4, 0.8 if (i // 40) % 2 else 0.1) for i in range(120)]         # every 10 s
+    checks, note = cs.o2_checks(times, states, cool, {"O2 B1S1": fast, "O2 B2S1": lazy})
+    assert note == "" and [c.sensor for c in checks] == ["O2 B1S1", "O2 B2S1"]
+    b1, b2 = checks
+    assert b1.crossings == 29 and 0.9 < b1.rate < 1.1 and "slow" not in b1.text()
+    assert b2.crossings == 2 and b2.rate < cs.O2_SLOW_PER_S
+    assert "slow ? (a lazy sensor, or not in closed loop)" in b2.text()
+
+
+def test_an_o2_sensor_read_seldom_or_stuck_is_said_so_not_rated():
+    times, states, cool = _idle_rows(40)
+    seldom = [(i * 3.5, 0.8 if i % 2 else 0.1) for i in range(11)]              # K-line: every 3.5 s
+    stuck = [(i / 4, 0.05) for i in range(150)]
+    checks, _ = cs.o2_checks(times, states, cool, {"O2 B1S1": seldom, "O2 B1S2": stuck})
+    a, b = checks
+    assert a.rate is None and "one every 3.5 s: too seldom to count its switching" in a.text()
+    assert "seen both rich and lean" in a.text()
+    assert b.rate == 0.0 and "stayed lean the whole time" in b.text()
+    cold = cs.o2_checks(times, states, [40.0] * len(times), {"O2 B1S1": seldom})
+    assert cold == ([], "less than 10 s of warm idle with the O2 sensors read")
+    assert cs.o2_checks(times, states, [None] * len(times), {"O2 B1S1": seldom})[1].startswith(
+        "engine temperature not heard")
+    assert cs.o2_checks(times, [cs.CRUISE] * len(times), cool, {"O2 B1S1": seldom})[0] == []
+
+
+def test_the_summary_has_the_o2_check_for_a_car_at_warm_idle(tmp_path):
+    """OBD-II answers in a capture (7E8: engine speed, speed, coolant, O2 B1S1 four times a second)."""
+    folder = str(tmp_path / ".recording_o2")
+    os.makedirs(folder)
+    t0 = 1_800_000_000.0
+    with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+        f.write("# CANopener capture\n")
+        for i in range(160):                    # 40 s
+            t = t0 + i / 4
+            v = 160 if (i // 4) % 2 else 20     # 0.8 V / 0.1 V, a new side every second
+            f.write(f"({t:.6f}) can0 7E8#04410C0C80000000\n")          # 800 rpm
+            f.write(f"({t + 0.01:.6f}) can0 7E8#03410D0000000000\n")   # 0 km/h
+            f.write(f"({t + 0.02:.6f}) can0 7E8#0341058100000000\n")   # 89 °C
+            f.write(f"({t + 0.03:.6f}) can0 7E8#044114{v:02X}80000000\n")
+    c = Capture("Warm idle")
+    c.folder, c.root = folder, os.path.dirname(folder)
+    c.started, c.stopped, c.state = t0, t0 + 40, cap.STOPPED
+    saved = c.save(str(tmp_path / "saved"))
+    lines = open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
+    i = lines.index("-- O2 sensors at warm idle (closed-loop check: switching across 0.45 V) --")
+    assert lines[i + 1].strip().startswith("O2 B1S1  crossed 0.45 V") and "a second" in lines[i + 1]

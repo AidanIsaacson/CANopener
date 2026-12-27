@@ -178,3 +178,79 @@ def per_state(s: States, rows: list, columns: int) -> dict:
             a[2] += v
             a[3] = max(a[3], v)
     return {col: {st: (n, lo, total / n, hi) for st, (n, lo, total, hi) in by.items()} for col, by in acc.items()}
+
+
+# --- the upstream O2 sensors at warm idle: a closed-loop check (OBD-II PIDs 14-1B) -------------
+
+O2_SWITCH_V = 0.45      # a narrow-band sensor: below is lean, above is rich
+O2_WARM_C = 70.0        # coolant at or above this: warm enough for closed loop
+O2_FAST_S = 1.0         # readings at most this far apart (median) can count the switching
+O2_SLOW_PER_S = 0.2     # fewer crossings than this a second at warm idle: slow, or not in closed loop?
+O2_MIN_S = 10.0         # at least this long at warm idle to say anything
+
+
+@dataclass
+class O2Check:
+    sensor: str                 # "O2 B1S1"
+    readings: int               # at warm idle
+    seconds: float              # time at warm idle the readings span
+    interval: float             # median time between readings
+    crossings: int              # times it went across O2_SWITCH_V
+    rich: int                   # readings above it
+    lean: int                   # readings below it
+
+    @property
+    def rate(self) -> float | None:
+        """Crossings a second, when the readings came often enough to count them; else None."""
+        if self.interval > O2_FAST_S or not self.seconds:
+            return None
+        return self.crossings / self.seconds
+
+    def text(self) -> str:
+        both = self.rich and self.lean
+        side = ("seen both rich and lean" if both else
+                f"stayed {'rich' if self.rich else 'lean'} the whole time (closed loop would cross "
+                f"{O2_SWITCH_V:g} V)")
+        rate = self.rate
+        if rate is None:
+            return (f"{self.readings} readings over {self.seconds:.0f} s, one every {self.interval:.1f} s: too "
+                    f"seldom to count its switching (pick it alone in Live data for a faster read); {side}")
+        line = (f"crossed {O2_SWITCH_V:g} V {self.crossings}x in {self.seconds:.0f} s ({rate:.1f} a second, "
+                f"read every {self.interval:.2f} s)")
+        if rate < O2_SLOW_PER_S:
+            line += ": slow ? (a lazy sensor, or not in closed loop)"
+        return line + ("" if both else f"; {side}")
+
+
+def o2_checks(times: list, states: list, coolant: list, readings: dict) -> tuple[list, str]:
+    """Each upstream O2 sensor's switching at warm idle. ``times`` / ``states`` / ``coolant``: per
+    row (``States.per_row``; coolant in °C or None); ``readings``: sensor -> [(t, volts)] as answered.
+    Returns (``O2Check`` per sensor with enough warm idle, a note when none could be checked)."""
+    import bisect
+    import statistics
+    if not readings:
+        return [], ""
+    warm = _carried(times, coolant)
+    if not any(c is not None for c in warm):
+        return [], "engine temperature not heard: warm idle can't be told"
+    ok = [s == IDLE and c is not None and c >= O2_WARM_C for s, c in zip(states, warm)]
+    out = []
+    for sensor, pts in sorted(readings.items()):
+        got = []
+        for t, v in pts:
+            i = bisect.bisect_right(times, t) - 1
+            if 0 <= i < len(ok) and ok[i]:
+                got.append((t, v))
+        if len(got) < 3 or got[-1][0] - got[0][0] < O2_MIN_S:
+            continue
+        gaps = [b[0] - a[0] for a, b in zip(got, got[1:]) if b[0] > a[0]]
+        median = statistics.median(gaps) if gaps else 0.0
+        near = lambda a, b: b[0] - a[0] <= 3 * O2_FAST_S      # noqa: E731 - not across a stretch that wasn't idle
+        crossings = sum(1 for a, b in zip(got, got[1:]) if (a[1] < O2_SWITCH_V) != (b[1] < O2_SWITCH_V) and near(a, b))
+        covered = sum(b[0] - a[0] for a, b in zip(got, got[1:]) if near(a, b))
+        seconds = covered if median <= O2_FAST_S else got[-1][0] - got[0][0]
+        out.append(O2Check(sensor, len(got), seconds, median,
+                           crossings, sum(1 for _, v in got if v >= O2_SWITCH_V),
+                           sum(1 for _, v in got if v < O2_SWITCH_V)))
+    note = "" if out else f"less than {O2_MIN_S:.0f} s of warm idle with the O2 sensors read"
+    return out, note

@@ -584,8 +584,9 @@ in order within each group. Other docs refer to these by name.
   value in rpm); the summary gets the time in each, `states.csv` each value's range and average
   per state; a profile's own state signals (`"state"`, `"state_above"`: a stacker's travel request
   and lift command) come first, combined when several are active. Still to do: which motor does which job (`core.roles`
-  knows at connect time, a saved log doesn't), and for OBD-II the upstream O2 sensor's
-  switching rate across 0.45 V at warm idle as a closed-loop check.
+  knows at connect time, a saved log doesn't). *Done:* for OBD-II, the upstream O2 sensors'
+  switching across 0.45 V at warm idle as a closed-loop check (`capture_states.o2_checks`: a rate
+  only when the readings came often enough, else how seldom they came; stuck rich or lean).
 * **Handheld screens still to come:** transmit and CANopen NMT commands (confirm-first, default
   No, never in listen-only), the logic analyzer (`core/logic.py` has the command and channel
   names, no UI yet) and Component Test (ELECTRONICS.md 6.7). *Done:* CANopen EMCY and each node's

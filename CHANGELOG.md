@@ -33,6 +33,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other
   recordings to within the driver's own timing.
+- **An O2 sensor check in a car's log.** A saved log with the upstream O2 sensors' voltages and the
+  engine warm at idle says how often each crossed 0.45 V (a working sensor in closed loop goes back
+  and forth about once a second or more), marks a slow one *?*, and says when one stayed rich or lean
+  the whole time. When the sensor was only read every few seconds (as over K-line on our 1999
+  Sienna) it says that's too seldom to count, rather than giving a rate.
 - **Calibration IDs.** Auto now lists each J1939 module's DM19 calibration IDs with its other
   IDs, and a profile's `"checked_on"` software can name one (an engine's calibration says more
   than its software ID).

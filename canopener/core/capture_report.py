@@ -38,6 +38,7 @@ from .session import Session
 
 SAMPLE_PERIOD = 0.5     # seconds between live_data.csv rows
 ENGINE_SPEED_SPN, VEHICLE_SPEED_SPN = 190, 84       # J1939; OBD-II PIDs 0C / 0D on a car
+COOLANT_SPN = 110                                   # J1939; OBD-II PID 05
 STATES_CSV = "states.csv"
 SILENT_AFTER = 2.0      # an ECU that sends nothing for this long counts as "went silent"
 MEASURE_MAX_AGE = 2.0   # a meter reading older than this is left blank in live_data.csv
@@ -89,6 +90,8 @@ class _Analysis:
         self.state_names: list[str] = []         # the profile's own states (signals' "state"), in its order
         self.state_from: dict = {}               # state -> the values it was read from
         self.motors: set[str] = set()            # the values in rpm the motor states came from
+        self.coolant: list = []                  # per row: engine coolant in °C (OBD-II PID 05, J1939 SPN 110)
+        self.o2: dict[str, list] = {}            # upstream O2 sensor -> [(t, volts)] as each answer came
         self.next_sample = None
         self.frames = 0
         self.heard = 0                      # frames that aren't this tool's own requests
@@ -196,7 +199,7 @@ class _Analysis:
         # (or the app's polling) stops, and would carry the last speed on for the rest of the capture.
         # capture_states carries a value over the next few rows itself.
         fresh = t - SAMPLE_PERIOD
-        rpm = kmh = motor = None
+        rpm = kmh = motor = coolant = None
         acts: dict = {}
         for sig, sa, d, ft in found:
             v = sig.decode(d)
@@ -212,6 +215,8 @@ class _Analysis:
                     rpm = v
                 elif sig.spn == VEHICLE_SPEED_SPN and kmh is None:
                     kmh = units.convert(v, sig.unit, units.METRIC)[0]
+                elif sig.spn == COOLANT_SPN and coolant is None:
+                    coolant = units.convert(v, sig.unit, units.METRIC)[0]
                 elif sig.unit == "rpm" and sig.spn is None:      # a motor (a battery truck's traction, pump)
                     motor = abs(v) if motor is None else max(motor, abs(v))
                     self.motors.add(sig.name)
@@ -231,6 +236,12 @@ class _Analysis:
                 rpm = r.value
             elif r.t >= fresh and pid == 0x0D and kmh is None:
                 kmh = units.convert(r.value, r.unit, units.METRIC)[0]
+            elif r.t >= fresh and pid == 0x05 and coolant is None:
+                coolant = units.convert(r.value, r.unit, units.METRIC)[0]
+            elif 0x14 <= pid <= 0x1B and name.endswith("voltage"):     # a narrow-band O2 sensor, as answered
+                pts = self.o2.setdefault(name.split(":")[0], [])
+                if not pts or pts[-1][0] != r.t:
+                    pts.append((r.t, r.value))
             key = ("obd", ecu, pid, name)
             if key not in self.columns:
                 self.columns[key] = len(self.col_titles)
@@ -240,6 +251,7 @@ class _Analysis:
             values[self.columns[key]] = units.convert(r.value, r.unit, self.system)[0]
         self.rows.append([t, values])
         self.motion.append((rpm, kmh, motor, acts))
+        self.coolant.append(coolant)
 
     def finish(self, t_end: float):
         if self.next_sample is not None:
@@ -413,6 +425,17 @@ def states_lines(s, motors=(), state_from=None) -> list[str]:
     return L
 
 
+def o2_lines(a: _Analysis, s) -> list[str]:
+    """The upstream O2 sensors at warm idle (``capture_states.o2_checks``): a closed-loop check."""
+    if not a.o2 or s is None or s.kind != "road":
+        return []
+    checks, note = capture_states.o2_checks([t for t, _ in a.rows], s.per_row, a.coolant, a.o2)
+    L = ["", f"-- O2 sensors at warm idle (closed-loop check: switching across {capture_states.O2_SWITCH_V:g} V) --"]
+    if note:
+        return L + [f"  not checked: {note}"]
+    return L + [f"  {c.sensor:<8} {c.text()}" for c in checks]
+
+
 def write_states_csv(a: _Analysis, s, path: str):
     """Each value's range and average in each state: state, value, rows, min, average, max."""
     stats = capture_states.per_state(s, a.rows, len(a.col_titles))
@@ -517,6 +540,7 @@ def summary_text(a: _Analysis, serial=None, states=None) -> str:
         L.append(f"  {fmt_elapsed(t - a.t0):>11}  {text}{during}")
 
     L += states_lines(states, a.motors, a.state_from)
+    L += o2_lines(a, states)
 
     hist = sorted(a.session.dtc_hist.values(), key=lambda h: (h.sa, h.spn, h.fmi))
     car = a.obd.modules()
