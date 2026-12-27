@@ -3,8 +3,50 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.2 (2026-12-27)
 
+- **Clearing a controller's error history its maker's way.** Where the device library knows how a
+  controller clears its history (the Curtis AC F4-A: its *Fault_History_Clear_Command*, object
+  20F0 sub 1, set from 0 to 1, as its manual describes), **Clear...** on the handheld, **Clear
+  CANopen error history...** on the desktop and `canopener-cli canopen --clear-errors` use that
+  first, check the history really emptied, and only then fall back to the standard CANopen clear
+  (0 to object 1003 sub 0), which some controllers refuse or ignore. The confirmation says which
+  it will send, and the answer says which worked (*cleared (Fault_History_Clear_Command, object
+  20F0 sub 1)*, or what was refused). Device files take it as `"clear_by"`. Not tried on a real
+  F4-A yet.
+- **A profile can warn about a value.** A signal can carry a `"note"` ("reads double on the older
+  boom sensor") and a `"verified"` (what it was checked against, and when). The note shows under the
+  value in the handheld's Live list, beside its name on the desktop (with both in the tooltip), and
+  in a capture's summary and the scan report, so a scaling worked out on one machine isn't taken on
+  trust on the next. Suggested signals borrowed from another profile keep them. A whole profile can
+  name the software it was checked on (`"checked_on"`): Auto says when the machine's controllers
+  report other software, and the handheld's Auto card turns amber with *profile checked on other
+  software*.
+- **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
+  how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the
+  engine and road speed; equipment with no road speed: idling or working, against its own idle
+  speed; a battery truck with motor speeds: motors stopped or turning), and a new `states.csv` gives
+  every reading's lowest, average and highest in each. Checked
+  against our 2019 F-550's recordings: 4 min of warm-up idle at about 605 rpm, the drive's 17 s of
+  speeding up at 75 % load on average. Time when nothing said how fast it was going is given as
+  *Not known*, not guessed.
+- **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
+  seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
+  each job it ran (*Clearing the error history... done (2.1 s)*) and the start of each result
+  (what each module answered to a clear, readiness, test results, what a scan did), newest first. On the desktop, **Messages** on the status bar does the same for its status
+  messages, and says when each scan or task finished and how long it took.
+- **Name a value on the handheld.** On Live, put the cursor on a value, press **Group** and pick
+  **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a
+  built-in one gets a profile of your own on top), so Live, logs and reports use it at once. Made
+  for the values Auto finds but nothing names yet (*2001:01 (no name yet)*).
+- **Type a log's details on the handheld.** **Data log > Machine** now takes the job name, the
+  customer's concern, a question for whoever reads the log and each machine detail (make, model,
+  unit number ...) on the on-screen keyboard, as well as picking from the bus or a recent machine;
+  Select on a timestamp, when not recording, renames it. **System > Storage** takes the upload
+  server's address and token the same way (the token shown as dots, kept on the unit only).
+- **"Incomplete vehicle" explained.** A chassis cab's VIN (our F-550) decodes as NHTSA's
+  *Incomplete vehicle*; the VIN notes now say what that means and that the body builder's label
+  names the final vehicle.
 - **A value's unit and scale, and a module's name, on the handheld.** Live > **Group** now also
   offers **Unit and scale of '...'**: type the unit, then the scale (*0.125*, */8*, *1/8 -40* for an
   offset), with what the value would read shown as you type, and it's saved in the profile like a
@@ -63,51 +105,6 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **The desktop's pop-ups in Messages.** Every message box (an error, a result, a question) goes
   into **Messages** on the status bar as it opens, with its first lines, and the button pressed
   when it asked something (*Clear codes: answered No*).
-
-## 0.6.2 (2026-12-26)
-
-- **Clearing a controller's error history its maker's way.** Where the device library knows how a
-  controller clears its history (the Curtis AC F4-A: its *Fault_History_Clear_Command*, object
-  20F0 sub 1, set from 0 to 1, as its manual describes), **Clear...** on the handheld, **Clear
-  CANopen error history...** on the desktop and `canopener-cli canopen --clear-errors` use that
-  first, check the history really emptied, and only then fall back to the standard CANopen clear
-  (0 to object 1003 sub 0), which some controllers refuse or ignore. The confirmation says which
-  it will send, and the answer says which worked (*cleared (Fault_History_Clear_Command, object
-  20F0 sub 1)*, or what was refused). Device files take it as `"clear_by"`. Not tried on a real
-  F4-A yet.
-- **A profile can warn about a value.** A signal can carry a `"note"` ("reads double on the older
-  boom sensor") and a `"verified"` (what it was checked against, and when). The note shows under the
-  value in the handheld's Live list, beside its name on the desktop (with both in the tooltip), and
-  in a capture's summary and the scan report, so a scaling worked out on one machine isn't taken on
-  trust on the next. Suggested signals borrowed from another profile keep them. A whole profile can
-  name the software it was checked on (`"checked_on"`): Auto says when the machine's controllers
-  report other software, and the handheld's Auto card turns amber with *profile checked on other
-  software*.
-- **What the machine was doing, in a log's summary.** A saved data log with an engine speed now says
-  how long it spent with the engine off, idling, speeding up, cruising and slowing down (from the
-  engine and road speed; equipment with no road speed: idling or working, against its own idle
-  speed; a battery truck with motor speeds: motors stopped or turning), and a new `states.csv` gives
-  every reading's lowest, average and highest in each. Checked
-  against our 2019 F-550's recordings: 4 min of warm-up idle at about 605 rpm, the drive's 17 s of
-  speeding up at 75 % load on average. Time when nothing said how fast it was going is given as
-  *Not known*, not guessed.
-- **Messages to read again.** A message at the bottom of the handheld's screen clears in a few
-  seconds; **System > Messages** (or a tap on the message) now lists everything it said lately, with
-  each job it ran (*Clearing the error history... done (2.1 s)*) and the start of each result
-  (what each module answered to a clear, readiness, test results, what a scan did), newest first. On the desktop, **Messages** on the status bar does the same for its status
-  messages, and says when each scan or task finished and how long it took.
-- **Name a value on the handheld.** On Live, put the cursor on a value, press **Group** and pick
-  **Name '...'**: type the name on the on-screen keyboard and it's saved in the profile in use (a
-  built-in one gets a profile of your own on top), so Live, logs and reports use it at once. Made
-  for the values Auto finds but nothing names yet (*2001:01 (no name yet)*).
-- **Type a log's details on the handheld.** **Data log > Machine** now takes the job name, the
-  customer's concern, a question for whoever reads the log and each machine detail (make, model,
-  unit number ...) on the on-screen keyboard, as well as picking from the bus or a recent machine;
-  Select on a timestamp, when not recording, renames it. **System > Storage** takes the upload
-  server's address and token the same way (the token shown as dots, kept on the unit only).
-- **"Incomplete vehicle" explained.** A chassis cab's VIN (our F-550) decodes as NHTSA's
-  *Incomplete vehicle*; the VIN notes now say what that means and that the body builder's label
-  names the final vehicle.
 
 ## 0.6.1 (2026-12-15)
 
