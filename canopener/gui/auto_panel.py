@@ -128,7 +128,14 @@ class AutoPanel(QtWidgets.QGroupBox):
         except OSError as e:
             self._add_step(auto.Step(0, auto.WARN, "Couldn't save the report", str(e)))
         self.summary.setText(machine.summary() + ("\nComplete." if machine.complete else
-                                                  "\nNot found out: " + "; ".join(machine.gaps)))
+                                                  "\nNot found out: " + "; ".join(machine.gaps))
+                             + "".join(f"\n!! {c}" for c in machine.cautions))     # (other software, a node)
+        if machine.cautions:
+            from . import themes
+            bg, fg = themes.tint("warn")
+            self.summary.setStyleSheet(f"background: {bg.name()}; color: {fg.name()}; padding: 4px;")
+        else:
+            self.summary.setStyleSheet("")
         self._refresh()
         self.finished.emit(machine)
 

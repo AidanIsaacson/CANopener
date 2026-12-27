@@ -15,7 +15,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   restarts and active errors, and marks one that isn't operational (it sends no process data, so
   the machine may not run) or that restarted while listening (a power dip, a watchdog or a reset).
   Auto says so too, as a warning step, and its card on the handheld turns amber (*1 node to look
-  at*); the desktop's **Network** tab tints the node's row, with the reason in its tooltip.
+  at*); the desktop's **Network** tab tints the node's row, with the reason in its tooltip, and its
+  Auto panel lists every such caution (and a profile checked on other software) under the summary.
 - **A machine's own operating states in a log.** A profile can mark a value with the state it
   means (`"state": "Lifting"`, above an optional `"state_above"`): a log's summary and `states.csv`
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,

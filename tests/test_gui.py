@@ -1958,6 +1958,11 @@ def test_auto_panel_runs_auto_shows_every_step_and_uses_the_pdo_layout(app, monk
     w.disconnect()
     pump(app, 0.2)
     assert ap.machine is m and not ap.again_btn.isVisibleTo(panel)  # what it found stays on screen
+    assert "!!" not in ap.summary.text() and not ap.summary.styleSheet()
+    m.cautions.append("Node 02: restarted 1x while listening (power dip, watchdog or reset?)")
+    ap._finish(None, m)                                             # a caution: said, and the box tinted
+    assert ap.summary.text().endswith("!! Node 02: restarted 1x while listening (power dip, watchdog or reset?)")
+    assert "background" in ap.summary.styleSheet()
     w.close()
 
 
