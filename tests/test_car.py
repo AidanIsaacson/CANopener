@@ -639,3 +639,17 @@ def test_a_quick_scan_asks_the_modules_the_obdb_signalset_reads(car, tmp_path, m
     off = carscan.CarScan(car.session, extended_choice="-")
     off.run()
     assert not any(why == "OBDb signalset" for _t, why, _h in off._plan())
+
+
+def test_an_obdb_value_of_ours_carries_its_evidence_to_live_data():
+    """Our own OBDb additions (obdb_ours "source") say where they came from: ``ours`` on the
+    handheld's Live row, ``verified`` in the desktop's tooltip; OBDb's own values say nothing."""
+    from types import SimpleNamespace
+
+    from canopener.core.live import ObdbSignal
+    mine = ObdbSignal(SimpleNamespace(source="our capture, 2013 Silverado HD", name="Engine speed", unit="rpm",
+                                      path="Transmission", lo=None, hi=None), [])
+    theirs = ObdbSignal(SimpleNamespace(source="", name="Gear", unit="", path="", lo=None, hi=None), [])
+    assert mine.ours == "our capture, 2013 Silverado HD"
+    assert mine.verified == "our own recording (our capture, 2013 Silverado HD)"
+    assert theirs.ours == "" and theirs.verified == ""

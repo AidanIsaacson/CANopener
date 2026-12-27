@@ -40,6 +40,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   and forth about once a second or more), marks a slow one *?*, and says when one stayed rich or lean
   the whole time. When the sensor was only read every few seconds (as over K-line on our 1999
   Sienna) it says that's too seldom to count, rather than giving a rate.
+- **Where our car corrections came from, in Live.** A value from our own additions to an OBDb
+  signalset shows its evidence under it on the handheld (*ours: our capture, 2013 Chevrolet
+  Silverado HD ...*) and in the desktop's tooltip, so it's told apart from OBDb's own.
 - **Calibration IDs.** Auto now lists each J1939 module's DM19 calibration IDs with its other
   IDs, and a profile's `"checked_on"` software can name one (an engine's calibration says more
   than its software ID).

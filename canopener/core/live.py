@@ -277,6 +277,16 @@ class ObdbSignal:
         return f"OBDb: {self.sdef.path}" if self.sdef.path else "OBDb"
 
     @property
+    def ours(self) -> str:
+        """Our own correction or addition to the signalset (``obdb_ours``): its evidence; '' = OBDb's."""
+        return getattr(self.sdef, "source", "") or ""
+
+    @property
+    def verified(self) -> str:
+        """What it was checked against, as a profile signal's ``verified`` (the desktop's tooltip)."""
+        return f"our own recording ({self.ours})" if self.ours else ""
+
+    @property
     def low(self):
         return self.sdef.lo
 

@@ -604,7 +604,7 @@ in order within each group. Other docs refer to these by name.
   captures (`"sure": true`); a maker's own codes and DIDs from public sources; OBDb's K-line
   commands and extended addressing (`eax`) through an ELM adapter; OBDb's generic signalset (the
   standard PIDs its tests also cover); KWP2000 snapshots; UDS on the K-line for non-CAN cars.
-  For OBDb: show a value's `source` (our evidence) beside it in Live Data; a way to send our
+  For OBDb (*done:* a value of ours shows its `source` beside it in Live Data, `ObdbSignal.ours`): a way to send our
   corrections upstream as OBDb test cases (`tests/test_cases/<year>/commands/*.yaml`, drafted from
   a capture's answers); measure the module grouping's saving on a real car.
 * **Bi-directional tests (cars).** *Planned.* Commanding a part to test it (cycle the cooling fan,
