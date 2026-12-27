@@ -358,7 +358,9 @@ Most forklift and equipment traffic is the maker's own. Label it yourself and ke
   compare two Log tool timestamps, or two stretches of a saved log.
 * **Label it:** pick a result (or a row in Bus Monitor) and press **Label…**. Choose the byte(s) or
   bits, then set scale, offset and unit while you work the control and watch the live number and
-  chart. Add a normal range or states (`0 = Off`, `1 = On`) if you like. **Save**, and it's in
+  chart. Add a normal range or states (`0 = Off`, `1 = On`) if you like, and under **Machine is**
+  what it means when it reads above a threshold (*Lifting* while above 0): a saved log then says how
+  long the machine spent doing it. **Save**, and it's in
   **Live Data** straight away (group *My labels*). If a value jumps about, try **high byte
   first**: some makers send numbers that way.
 

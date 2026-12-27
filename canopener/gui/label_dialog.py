@@ -154,6 +154,19 @@ class LabelDialog(QtWidgets.QDialog):
         self.enum.setPlaceholderText("Optional states, one per line:  0 = Off   1 = On")
         self.enum.setMaximumHeight(70)
         form.addRow("States", self.enum)
+        op = QtWidgets.QHBoxLayout()               # what the machine is doing while it reads above a threshold
+        self.state = QtWidgets.QLineEdit(str(d.get("state", "")))
+        self.state.setPlaceholderText("optional, e.g. Lifting")
+        self.state.setToolTip("A log's operating states come from this: the time it reads above the threshold "
+                              "is the machine doing this (Travelling, Lifting ...), instead of going by engine "
+                              "or motor speed")
+        self.state_above = QtWidgets.QLineEdit(_fmt(d.get("state_above")))
+        self.state_above.setPlaceholderText("0")
+        self.state_above.setMaximumWidth(80)
+        op.addWidget(self.state)
+        op.addWidget(QtWidgets.QLabel("while above"))
+        op.addWidget(self.state_above)
+        form.addRow("Machine is", op)
         if isinstance(self.sa_value, tuple):
             only = "Only from modules " + ", ".join(f"{a:02X}" for a in self.sa_value)
         elif self.sa_value is not None:
@@ -220,7 +233,8 @@ class LabelDialog(QtWidgets.QDialog):
              "unit": units.normalize_unit(self.unit.currentText().strip()), "decimals": self.decimals.value(),
              "signed": self.signed.isChecked(), "group": self.group.text().strip(),
              "low": _num(self.low.text()), "high": _num(self.high.text()),
-             "enum": parse_enum(self.enum.toPlainText())}
+             "enum": parse_enum(self.enum.toPlainText()),
+             "state": " ".join(self.state.text().split()), "state_above": _num(self.state_above.text())}
         if self.can_id is not None:
             d["id"] = self.can_id
         else:

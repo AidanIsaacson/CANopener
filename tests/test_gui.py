@@ -1474,10 +1474,13 @@ def test_labeling_from_the_gui(app, tmp_path, monkeypatch):
     dlg.size.setCurrentIndex(dlg.size.findData(2))
     dlg.scale.setText("0.1")
     dlg.unit.setCurrentText("deg")
+    dlg.state.setText("Raising  the boom")
+    dlg.state_above.setText("15")
     pump(app, 0.5)
     assert "°" in dlg.value_label.text() and not dlg.error.text()
     dlg.accept()
     assert dlg.saved is not None
+    assert (dlg.saved.state, dlg.saved.state_above) == ("Raising the boom", 15.0)     # a log's state
     pump(app, 0.6)
     w.live.sample()
     row = next(r for r in w.live.rows.values() if r.sig.name == "Boom (mine)")
