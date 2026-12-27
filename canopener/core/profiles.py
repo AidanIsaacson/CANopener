@@ -208,6 +208,13 @@ def parse_signal(s: dict) -> Signal:
         raise ValueError("length must be 1, 2 or 4 (or use bit / bits)")
     if order == "big" and bits:
         raise ValueError("big-endian ('order': 'big') works for whole bytes (length 2 or 4), not bit fields")
+    state = " ".join(str(s.get("state") or "").split())
+    try:
+        state_above = float(s.get("state_above", 0))
+    except (TypeError, ValueError):
+        raise ValueError("state_above must be a number") from None
+    if state and kind:
+        raise ValueError("a state comes from a number, not a text signal")
     sa = s.get("sa")
     if isinstance(sa, list):
         sa = tuple(_int(x) for x in sa) or None
@@ -226,6 +233,7 @@ def parse_signal(s: dict) -> Signal:
         group=str(s.get("group", "")), low=_opt_float(s.get("low")), high=_opt_float(s.get("high")),
         can_id=can_id, big_endian=order == "big" and length > 1, kind=kind, charset=charset,
         note=str(s.get("note") or "").strip(), verified=str(s.get("verified") or "").strip(),
+        state=state, state_above=state_above,
     )
 
 

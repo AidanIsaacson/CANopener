@@ -138,6 +138,10 @@ def signal_doc(s: sigtable.Signal) -> dict:
         d["note"] = s.note
     if s.verified:
         d["verified"] = s.verified
+    if s.state:
+        d["state"] = s.state
+        if s.state_above:
+            d["state_above"] = s.state_above
     return d
 
 

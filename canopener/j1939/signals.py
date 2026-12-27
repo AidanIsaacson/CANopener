@@ -41,6 +41,8 @@ class Signal:
     charset: str = ""           # text only: "" = ASCII, "hex-digits" = bytes 0-15 are digits 0-F
     note: str = ""              # a caveat shown with the value: "reads double, check against the dash"
     verified: str = ""          # what it was checked against, and when: "2019 F-550, dash gauge, 2026-12-14"
+    state: str = ""             # what the machine is doing while this reads above ``state_above``: "Lifting"
+    state_above: float = 0.0    # (core.capture_states: a log's time per state)
 
     @property
     def caveat(self) -> str:

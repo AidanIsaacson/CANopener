@@ -582,8 +582,8 @@ in order within each group. Other docs refer to these by name.
   engine off, idle, accelerating, cruise and slowing (equipment without a road speed: idle and
   working against its own idle speed; a battery truck: motors stopped or a motor turning, from any
   value in rpm); the summary gets the time in each, `states.csv` each value's range and average
-  per state. Still to do: states from a profile's own signals (travel and lift requests, as the
-  Curtis stacker's profile has them, with no motor speed), which motor does which job (`core.roles`
+  per state; a profile's own state signals (`"state"`, `"state_above"`: a stacker's travel request
+  and lift command) come first, combined when several are active. Still to do: which motor does which job (`core.roles`
   knows at connect time, a saved log doesn't), and for OBD-II the upstream O2 sensor's
   switching rate across 0.45 V at warm idle as a closed-loop check.
 * **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and

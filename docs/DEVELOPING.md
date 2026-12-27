@@ -116,6 +116,10 @@ edit it. The full format is documented at the top of
   Live Data group filter), with a normal range (`"low"`, `"high"`: out-of-range values show red)
 * limited to one source address or a list (`"sa": ["0x00", "0x27"]`)
 * on an 11-bit CAN ID instead of a PGN (`"id": "0x181"`: a CANopen PDO, or any plain CAN message)
+* saying what the machine is doing while it reads above a threshold (`"state": "Lifting"`,
+  `"state_above": 3`, default 0): a log's operating states then come from these (*At rest*,
+  *Travelling*, *Lifting*, *Travelling + Lifting* ...) instead of engine or motor speeds, for a
+  machine where what was asked of it says more (a stacker's travel request and lift command)
 * with a caveat (`"note": "reads double on the older boom sensor"`) and what it was checked against
   (`"verified": "2019 F-550, dash gauge, 2026-12-14"`): a scaling worked out on one machine can be
   wrong on the next. The note shows under the value on the handheld (after a **!**), beside the name

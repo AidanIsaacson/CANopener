@@ -10,6 +10,11 @@ on an older one, `git checkout v0.3.2` in its checkout.
   offset), with what the value would read shown as you type, and it's saved in the profile like a
   name. **Name module '...'** names the controller a value comes from (or the one under a heading,
   grouped by controller), so every screen, log and report calls it that.
+- **A machine's own operating states in a log.** A profile can mark a value with the state it
+  means (`"state": "Lifting"`, above an optional `"state_above"`): a log's summary and `states.csv`
+  then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
+  for equipment where what was asked of it says more than a motor speed. Tried on our stacker's
+  recording: 62 s at rest, 3.5 s travelling in three goes.
 - **Calibration IDs.** Auto now lists each J1939 module's DM19 calibration IDs with its other
   IDs, and a profile's `"checked_on"` software can name one (an engine's calibration says more
   than its software ID).

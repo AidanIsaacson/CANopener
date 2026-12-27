@@ -158,3 +158,57 @@ def test_the_summary_names_the_motor_speeds_it_went_by(tmp_path):
         assert "00:20.0" in turning and "1 stretch" in turning
     finally:
         profiles.apply(None)
+
+
+def test_a_profiles_own_states_come_first_and_combine():
+    """Signals marked with a "state" say what was asked of the machine: each row is in every state
+    whose value reads above its threshold, joined, else At rest; they beat the motor speeds."""
+    times = [i / 2 for i in range(40)]
+    acts = ([{"Travelling": False, "Lifting": False}] * 10 + [{"Travelling": True, "Lifting": False}] * 10
+            + [{"Travelling": True, "Lifting": True}] * 6 + [{"Travelling": False, "Lifting": True}] * 4
+            + [{}] * 10)
+    s = cs.classify(times, [None] * 40, None, [900] * 40, acts, ("Travelling", "Lifting"))
+    assert s.kind == "profile"
+    assert s.order == (cs.REST, "Travelling", "Lifting", "Travelling + Lifting")
+    # the last 10 rows heard nothing: the last values are carried for CARRY_S (5 s) of them
+    assert s.seconds == {cs.REST: 5.0, "Travelling": 5.0, "Travelling + Lifting": 3.0, "Lifting": 7.0}
+    assert s.per_row[26] == "Lifting" and s.per_row[-1] == "Lifting" and s.unknown == 0.0
+    assert cs.classify(times, [None] * 40, None, [900] * 40, [{}] * 40, ("Travelling",)).kind == "motor"
+
+
+def test_the_summary_says_which_values_the_profiles_states_came_from(tmp_path):
+    """A profile signal's "state" and "state_above" (a travel request that reads 1-2 % at rest)."""
+    from canopener.core import profiles
+    doc = {"name": "Stacker states", "protocol": "canopen", "signals": [
+        {"name": "Travel request", "id": "0x2A7", "start": 0, "length": 1, "unit": "%",
+         "state": "Travelling", "state_above": 3},
+        {"name": "Lift command", "id": "0x214", "start": 0, "length": 1, "state": "Lifting"}]}
+    p = profiles.parse_profile(doc, "stacker-states", "stacker-states.json")
+    assert (p.signals[0].state, p.signals[0].state_above, p.signals[1].state_above) == ("Travelling", 3.0, 0.0)
+    profiles.apply(p)
+    try:
+        folder = str(tmp_path / ".recording_s")
+        os.makedirs(folder)
+        t0 = 1_800_000_000.0
+        with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+            f.write("# CANopener capture\n")
+            for i in range(120):
+                t = i / 2
+                travel = 40 if 20 <= t < 30 else 2              # 2 %: noise, not a request
+                lift = 1 if 25 <= t < 35 else 0
+                f.write(f"({t0 + t:.6f}) can0 2A7#{travel:02X}\n")
+                f.write(f"({t0 + t + 0.01:.6f}) can0 214#{lift:02X}\n")
+        c = Capture("Stacker")
+        c.folder, c.root = folder, os.path.dirname(folder)
+        c.started, c.stopped, c.state = t0, t0 + 60, cap.STOPPED
+        saved = c.save(str(tmp_path / "saved"))
+        lines = open(os.path.join(saved, cap.SUMMARY_TXT)).read().splitlines()
+        head = next(x for x in lines if x.startswith("-- Operating states"))
+        assert "Travelling (Travel request); Lifting (Lift command)" in head
+        both = next(x for x in lines if x.strip().startswith("Travelling + Lifting"))
+        assert "00:05.0" in both and "1 stretch" in both
+        with open(os.path.join(saved, "states.csv")) as f:
+            rows = list(csv.DictReader(f))
+        assert {r["state"] for r in rows} == {cs.REST, "Travelling", "Lifting", "Travelling + Lifting"}
+    finally:
+        profiles.apply(None)
