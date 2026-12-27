@@ -3473,6 +3473,40 @@ def test_codes_heard_on_the_watched_bus_are_listed_with_their_port(app_for):
     assert not any(len(it) == 3 for it in page._items())
 
 
+def test_the_bus_page_gives_a_canopen_nodes_state_and_marks_a_restart(app_for):
+    """Bus > Modules: a node's NMT state, heartbeat and restarts (canopen.node_summary); one that
+    isn't operational, or restarted while listening, is marked."""
+    from canopener.canopen import nmt
+    from canopener.core import canopen
+    from canopener.core.connection import CANOPEN_SIM
+    from canopener.device.screens.can import BusPage
+    app = app_for(show_simulators=True, can__source=CANOPEN_SIM)
+    ctx = app.ctx
+    ctx.apply_profile("generic-canopen")
+    ctx.connect(CANOPEN_SIM)
+    assert ctx.wait_idle()
+    app.open_mode("can")
+    app.top.show_page(BusPage)
+    page = app.top.page
+    time.sleep(1.6)                                         # every node's heartbeat at least once
+    app.step([])
+    nodes = [ln for ln in page.lines if ln[0].startswith("Node ")]
+    assert nodes and all(ln[1].startswith("Operational") for ln in nodes)
+    assert any("heartbeat" in ln[1] for ln in nodes)       # (once two have come)
+    assert all(not ln[2] for ln in nodes)
+    with ctx.session.lock:
+        info = next(iter(ctx.session.canopen.nodes.values()))
+        info.boots = 3
+    app.step([])
+    marked = [ln for ln in page.lines if ln[0].startswith("Node ") and ln[2] == "warn"]
+    assert len(marked) == 1 and "restarted 2x" in marked[0][1]
+    info2 = info.copy()
+    info2.boots, info2.state = 1, nmt.PRE_OPERATIONAL
+    assert canopen.node_concern(info2).startswith("pre-operational: it sends no process data")
+    info2.state = nmt.OPERATIONAL
+    assert canopen.node_concern(info2) == ""
+
+
 def test_the_bus_page_lists_the_watched_ports_modules_after_the_main_ones(app_for):
     from canopener.core import hardware
     from canopener.device.screens.can import BusPage

@@ -550,6 +550,18 @@ def node_summary(info) -> str:
     return " · ".join(parts)
 
 
+def node_concern(info) -> str:
+    """Why a node heard on the bus needs a look, in words, or "": not operational (it sends no
+    process data, so the machine may not run), or restarted while we were listening (a power dip,
+    a watchdog or a reset)."""
+    why = []
+    if info.state in (nmt.STOPPED, nmt.PRE_OPERATIONAL):
+        why.append(f"{info.state_text.lower()}: it sends no process data (PDOs)")
+    if info.boots > 1:
+        why.append(f"restarted {info.boots - 1}x while listening (power dip, watchdog or reset?)")
+    return "; ".join(why)
+
+
 def node_details(info) -> list[tuple[str, str]]:
     """Everything known about a node, for Machine Info and reports."""
     out = [("State", info.state_text)]

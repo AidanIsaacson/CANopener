@@ -655,6 +655,8 @@ class BusPage(Screen):
             return [(sn.label(ecu), f"answers on {ecu:X}") for ecu in sorted(sn.modules())]
         r = ctx.roster if ctx.roster is not None and not s.offline else roster.check(s)
         claims = {e.sa: e.name for e in s.ecu_list() if e.name}
+        with s.lock:
+            nodes = {n: info.copy() for n, info in s.canopen.nodes.items()}
         out = []
         for m in r.modules:
             sub = m.text
@@ -665,7 +667,11 @@ class BusPage(Screen):
                 sub += f" - {m.frames:,} frames{rate}, last {m.age:.1f} s ago"
             if m.src in claims:
                 sub += f"   NAME: {claims[m.src].summary()}"
-            out.append((m.name, sub, "bad" if m.problem else None))
+            info = nodes.get(m.node) if m.node is not None else None
+            concern = canopen.node_concern(info) if info is not None else ""
+            if info is not None and m.frames:   # its state, heartbeat, restarts, errors (after what's wrong)
+                sub = f"{sub} - {canopen.node_summary(info)}" if m.problem else f"{canopen.node_summary(info)} - {sub}"
+            out.append((m.name, sub, "bad" if m.problem else "warn" if concern else None))
         return out + self._second_lines(now)
 
     def _second_lines(self, now: float) -> list:
@@ -714,7 +720,7 @@ class BusPage(Screen):
             if mark and mark[0]:
                 pygame.draw.rect(ui.surface, ui.color(mark[0]), (inner.x, inner.y, t.pad // 2, inner.h))
             ui.text(head, (inner.x + t.pad, inner.y + inner.h * .34), "body", "text", max_w=inner.w - 2 * t.pad)
-            ui.text(sub, (inner.x + t.pad, inner.y + inner.h * .74), "small", "bad" if mark and mark[0] else "dim",
+            ui.text(sub, (inner.x + t.pad, inner.y + inner.h * .74), "small", mark[0] if mark and mark[0] else "dim",
                     max_w=inner.w - 2 * t.pad)
 
         self.view.draw(ui, rect, len(self.lines), round(t.row * 1.15), draw_row)

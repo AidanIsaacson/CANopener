@@ -11,6 +11,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   name. **Name module '...'** names the controller a value comes from (or the one under a heading,
   grouped by controller), so every screen, log and report calls it that. Values a CANopen machine
   only gives when asked can now be named and scaled too.
+- **A CANopen node's state on the handheld.** **Bus > Modules** now says each node's state, heartbeat,
+  restarts and active errors, and marks one that isn't operational (it sends no process data, so
+  the machine may not run) or that restarted while listening (a power dip, a watchdog or a reset).
 - **A machine's own operating states in a log.** A profile can mark a value with the state it
   means (`"state": "Lifting"`, above an optional `"state_above"`): a log's summary and `states.csv`
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
