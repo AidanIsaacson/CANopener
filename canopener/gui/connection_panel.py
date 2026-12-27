@@ -34,6 +34,9 @@ STATE_LEVEL = {"searching": "wait", "heard": "wait", "error": "wait", "no_adapte
                "failed": "bad", "locked": "ok"}
 
 
+
+FD_RATES = (0, 1000000, 2000000, 4000000, 5000000, 8000000)      # CAN FD data-phase bitrates
+
 class ConnectionPanel(QtWidgets.QDockWidget):
     finder_starting = Signal()          # about to take over the interface: disconnect first
     locked = Signal(object)             # the finder locked on: bitrate (None for vcan)
@@ -135,6 +138,13 @@ class ConnectionPanel(QtWidgets.QDockWidget):
                                  "is transmitted) until valid traffic is seen", Qt.ItemDataRole.ToolTipRole)
         self.bitrate_label = QtWidgets.QLabel("Bitrate")
         form.addRow(self.bitrate_label, self.bitrate)
+        self.fd_rate = QtWidgets.QComboBox()            # CAN FD's data phase: off (classic) unless picked
+        for br in FD_RATES:
+            self.fd_rate.addItem(f"{br / 1e6:g}M" if br else "Off (classic CAN)", br)
+        self.fd_rate.setToolTip("CAN FD: the data phase's bitrate. Off for classic CAN (most machines); "
+                                "with a bitrate picked, the interface comes up as CAN FD")
+        self.fd_label = QtWidgets.QLabel("CAN FD data")
+        form.addRow(self.fd_label, self.fd_rate)
         # Bluetooth OBD: the paired adapter, the pairing dialog, and what to expect from one.
         self.bt_adapter = narrow_combo(QtWidgets.QComboBox())
         self.bt_adapter.setToolTip("Your Bluetooth OBD adapters (ELM327-style), by the names you gave them")
@@ -468,7 +478,7 @@ class ConnectionPanel(QtWidgets.QDockWidget):
         """Show the boxes that go with this Source, hide the rest."""
         hw = kind == connection.SOCKETCAN
         for w in (self.iface, self.iface_label, self.rescan_btn, self.bitrate, self.bitrate_label,
-                  self.setup_btn, self.finder_box):
+                  self.fd_rate, self.fd_label, self.setup_btn, self.finder_box):
             w.setVisible(hw)
         for w in (self.bt_adapter, self.bt_adapter_label, self.bt_manage_btn):
             w.setVisible(kind == connection.ELM)

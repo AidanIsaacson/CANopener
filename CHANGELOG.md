@@ -34,7 +34,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   on the on-screen keyboard: approved at once, no request to wait on.
 - **CAN FD frames.** Frames of up to 64 bytes are received, sent and kept in logs (candump's
   `ID##1...`), on Linux CAN and python-can adapters. On the handheld, **Connection settings > CAN
-  FD data rate** brings the port up as CAN FD (off by default: classic CAN). Decoding J1939-22 is
+  FD data rate** brings the port up as CAN FD (off by default: classic CAN); on the desktop, the
+  connection panel's **CAN FD data**; from the CLI, `canopener-cli setup --fd 2000000`. Decoding J1939-22 is
   still to come.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other

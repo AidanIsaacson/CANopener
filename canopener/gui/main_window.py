@@ -284,6 +284,7 @@ class MainWindow(QtWidgets.QMainWindow):
         p = self.conn_panel = ConnectionPanel(self.settings, self._iface_list_opening, self)
         self.source, self.iface, self.rescan_btn = p.source, p.iface, p.rescan_btn
         self.bitrate, self.bitrate_label, self.listen_only = p.bitrate, p.bitrate_label, p.listen_only
+        self.fd_rate = p.fd_rate
         self.setup_btn, self.connect_btn = p.setup_btn, p.connect_btn
         self.source.currentIndexChanged.connect(self._source_changed)
         self.rescan_btn.clicked.connect(self._refresh_interfaces)
@@ -687,6 +688,7 @@ class MainWindow(QtWidgets.QMainWindow):
         idx = self.bitrate.findData(int(s.value("bitrate", 0)))       # Auto (listen first) until one is picked
         self.bitrate.setCurrentIndex(max(idx, 0))
         self.listen_only.setChecked(s.value("listen_only", "false") in (True, "true"))
+        self.fd_rate.setCurrentIndex(max(self.fd_rate.findData(int(s.value("fd_rate", 0) or 0)), 0))
         s.beginGroup("units_custom")
         units.set_custom({k: s.value(k) for k in s.childKeys()})
         s.endGroup()
@@ -709,6 +711,7 @@ class MainWindow(QtWidgets.QMainWindow):
         s.setValue("iface", self.iface.currentText())
         s.setValue("bitrate", self.bitrate.currentData())
         s.setValue("listen_only", self.listen_only.isChecked())
+        s.setValue("fd_rate", self.fd_rate.currentData())
         s.setValue("units", self.units.currentData())
         s.setValue("profile", self.profile.currentData() or "")
         s.setValue("geometry", self.saveGeometry())
@@ -977,7 +980,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 bitrate = self._detect_bitrate(name)
                 if bitrate is None:
                     return
-            ok, msg = interfaces.bring_up(name, bitrate, self.listen_only.isChecked())
+            ok, msg = interfaces.bring_up(name, bitrate, self.listen_only.isChecked(),
+                                          data_bitrate=int(self.fd_rate.currentData() or 0))
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
         if not ok:
@@ -1196,7 +1200,8 @@ class MainWindow(QtWidgets.QMainWindow):
             return True                     # missing: let open_connection give the 'plugged in?' error
         bitrate = self.bitrate.currentData()
         listen_only = self.listen_only.isChecked()
-        if bitrate != AUTO_BITRATE and not interfaces.needs_setup(info, bitrate, listen_only):
+        fd = int(self.fd_rate.currentData() or 0)
+        if bitrate != AUTO_BITRATE and not interfaces.needs_setup(info, bitrate, listen_only, fd):
             return True
         QtWidgets.QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -1204,7 +1209,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 bitrate = self._detect_bitrate(name)
                 if bitrate is None:
                     return False
-            ok, msg = interfaces.bring_up(name, bitrate, listen_only)
+            ok, msg = interfaces.bring_up(name, bitrate, listen_only, data_bitrate=fd)
         finally:
             QtWidgets.QApplication.restoreOverrideCursor()
         if not ok:

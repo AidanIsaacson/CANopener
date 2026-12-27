@@ -907,6 +907,17 @@ def test_connect_brings_up_a_down_interface(app, tmp_path, monkeypatch):
                         lambda *a, **k: [interfaces.CanInterface("can0", "up", 250000, False)])
     assert w._ensure_up("can0") is True and calls == []
 
+    # A CAN FD data rate picked: an interface up as classic CAN is set up again, as FD.
+    fds = []
+    monkeypatch.setattr(interfaces, "bring_up", lambda name, bitrate, lo, **k: (
+        calls.append((name, bitrate, lo)), fds.append(k.get("data_bitrate")))[0] or (True, "ok"))
+    w.fd_rate.setCurrentIndex(w.fd_rate.findData(2000000))
+    monkeypatch.setattr(interfaces, "list_interfaces",
+                        lambda *a, **k: [interfaces.CanInterface("can0", "up", 250000, False, data_bitrate=0)])
+    assert w._ensure_up("can0") is True and calls == [("can0", 250000, False)] and fds == [2000000]
+    w.fd_rate.setCurrentIndex(0)
+    calls.clear()
+
     # Auto never trusts an interface already up (it may be at another machine's bitrate): it
     # listens first (listen-only), then brings it up at what it heard.
     from canopener.gui.connection_panel import AUTO_BITRATE
