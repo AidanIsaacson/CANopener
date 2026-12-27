@@ -538,7 +538,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.messages_button = QtWidgets.QToolButton()
         self.messages_button.setText("Messages")
         self.messages_button.setAutoRaise(True)
-        self.messages_button.setToolTip("Every status message and pop-up so far, newest first (status messages clear after a few seconds)")
+        self.messages_button.setToolTip("Every status message and pop-up so far, newest first "
+                                        "(status messages clear after a few seconds)")
         self.messages_button.clicked.connect(self.show_messages)
         sb.addPermanentWidget(self.messages_button)
         sb.messageChanged.connect(self._note_message)

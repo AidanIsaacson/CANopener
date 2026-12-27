@@ -339,7 +339,7 @@ def test_live_list_groups_by_controller_and_folds(app_for):
     press(app, pygame.K_F5)
     dlg = app.top
     assert isinstance(dlg, ChoiceDialog) and [v for _, v in dlg.options][:3] == [GROUP_NONE, GROUP_SOURCE, GROUP_KIND]
-    assert set([v for _, v in dlg.options][3:]) <= {"name", "scale", "module"}   # (and naming the value under the cursor)
+    assert set([v for _, v in dlg.options][3:]) <= {"name", "scale", "module"}   # (naming the value under the cursor)
     assert labels()[4] == "Back"                          # a dialog keeps Back
     dlg._pick(1)                                          # By controller
     assert ctx.settings.get("device.live_group") == GROUP_SOURCE and app.top is can

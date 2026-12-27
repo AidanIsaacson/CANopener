@@ -749,7 +749,8 @@ class AutoScan:
         if not s.listen_only:
             want = [PGN_ADDRESS_CLAIM] + list(INFO_PGNS)
             self.step(ASK, "Asking every J1939 module who it is",
-                      "standard Requests: address claim, component ID, software ID, ECU ID, VIN, calibration IDs (DM19), engine hours")
+                      "standard Requests: address claim, component ID, software ID, ECU ID, VIN, "
+                      "calibration IDs (DM19), engine hours")
             for pgn in want:
                 s.request(pgn)
                 self._wait(0.15)
