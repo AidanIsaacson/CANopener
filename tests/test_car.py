@@ -215,6 +215,23 @@ def test_full_scan_finds_kwp_body_module_and_only_reads(car):
     assert car.simulator.module("SRS").dtcs and not car.simulator.cleared
 
 
+def test_a_quick_scan_asks_the_modules_an_earlier_full_scan_found(car):
+    """A full scan keeps what only its sweep found, by VIN (core.car_memory "modules"); the next
+    quick scan of the same car asks them too, and says why."""
+    from canopener.core import car_memory
+    quick = carscan.CarScan(car.session).run()
+    assert quick.vin and not any(m.where() == "740" for m in quick.modules)
+    full = carscan.CarScan(car.session, full=True).run()
+    assert any(s.text.startswith("Kept 1 module(s) only a full scan found") for s in full.steps)
+    kept = car_memory.modules(full.vin)
+    assert [(m["request"], m["response"], m["extended"]) for m in kept] == [(0x740, 0x748, False)]
+    assert kept[0]["title"].startswith("Body")
+    again = carscan.CarScan(car.session).run()
+    body = next(m for m in again.modules if m.where() == "740")
+    assert body.found_by.startswith("found by an earlier full scan of this car") and body.codes
+    assert not car_memory.remember_modules(full.vin, kept)          # nothing new: not written again
+
+
 def test_probe_many_matches_one_by_one(car):
     targets = [target.fixed29(a) for a in (0x28, 0x29, 0x53)] + [Target(0x740, 0x748), Target(0x741, 0x749)]
     got = probe_many(car.session, targets)
@@ -653,3 +670,19 @@ def test_an_obdb_value_of_ours_carries_its_evidence_to_live_data():
     assert mine.ours == "our capture, 2013 Silverado HD"
     assert mine.verified == "our own recording (our capture, 2013 Silverado HD)"
     assert theirs.ours == "" and theirs.verified == ""
+
+
+def test_what_live_data_teaches_keeps_the_modules_a_full_scan_found():
+    from types import SimpleNamespace
+
+    from canopener.core import car_memory
+    vin = "1FDUF5HT0KDA00001"
+    m = {"request": 0x726, "response": 0x72E, "extended": False, "address": None, "title": "Body", "found": ""}
+    assert car_memory.remember_modules(vin, [m])
+    learned = {"refused": {"22F190": "not supported"}, "silent_modules": [], "answered": ["22DD01"],
+               "heard_modules": []}
+    assert car_memory.remember(vin, "Ford-F-550", 2019, SimpleNamespace(learned=lambda: learned))
+    assert [x["request"] for x in car_memory.modules(vin)] == [0x726]
+    assert car_memory.recall(vin, "Ford-F-550")["answered"] == ["22DD01"]
+    assert car_memory.forget(vin)                       # what it refused goes; the modules found stay
+    assert not car_memory.recall(vin, "Ford-F-550") and [x["request"] for x in car_memory.modules(vin)] == [0x726]

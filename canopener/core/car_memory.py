@@ -3,9 +3,11 @@ connected the app doesn't spend the first minute asking again what it already re
 
 ``~/.config/canopener/cars/<VIN>.json`` holds, for the OBDb signalset in use (``core.obdb``), the
 commands the car refused as not supported (by command ID, with the module's reason), the modules
-that answered nothing at all, and the commands it did answer. Written while live data streams
-(``remember``), read when the car is scanned again (``recall``). It only steers what is asked first:
-a remembered refusal is still shown, with when it was learned, and **Forget** starts over.
+that answered nothing at all, and the commands it did answer; and, whatever the signalset, the
+modules a full scan found (``"modules"``: a quick scan asks them too next time, ``core.carscan``).
+Written while live data streams (``remember``), read when the car is scanned again (``recall``). It
+only steers what is asked first: a remembered refusal is still shown, with when it was learned, and
+**Forget** starts over on those (the modules found are kept).
 
 Local to this unit, never uploaded with a capture. Standard library only; no Qt, no Pygame.
 """
@@ -61,22 +63,79 @@ def remember(vin: str, signalset: str, year, streamer) -> bool:
     silent = sorted(silent)
     mem = {"vin": vin.strip().upper(), "signalset": signalset, "year": year, "updated": time.strftime("%Y-%m-%d"),
            "refused": refused, "silent_modules": silent, "answered": answered}
-    if mem == {**old, "updated": mem["updated"]}:
+    if mem == {k: v for k, v in {**old, "updated": mem["updated"]}.items() if k != "modules"}:
         return False
+    found = _raw(p).get("modules")
+    if found:
+        mem["modules"] = found              # (kept whatever the signalset: they're the car's)
+    _write(p, mem)
+    return True
+
+
+def _raw(p: str) -> dict:
+    try:
+        with open(p, encoding="utf-8") as f:
+            mem = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return mem if isinstance(mem, dict) else {}
+
+
+def _write(p: str, mem: dict):
     os.makedirs(folder(), exist_ok=True)
     tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(mem, f, indent=1)
     os.replace(tmp, p)
+
+
+def modules(vin: str) -> list[dict]:
+    """The modules earlier full scans of this car found: [{"request", "response", "extended",
+    "address", "title", "found"}] (IDs as ints)."""
+    p = path(vin)
+    got = _raw(p).get("modules") if p else None
+    out = []
+    for m in got if isinstance(got, list) else []:
+        try:
+            out.append({"request": int(m["request"]), "response": int(m["response"]),
+                        "extended": bool(m.get("extended")),
+                        "address": None if m.get("address") is None else int(m["address"]),
+                        "title": str(m.get("title") or ""), "found": str(m.get("found") or "")})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def remember_modules(vin: str, found: list[dict]) -> bool:
+    """Keep the modules a full scan found (``modules``' shape), merged with those known, by their IDs."""
+    p = path(vin)
+    if not p or not found:
+        return False
+    key = lambda m: (m["request"], m["extended"], m["address"])     # noqa: E731
+    known = {key(m): m for m in modules(vin)}
+    before = dict(known)
+    for m in found:
+        known[key(m)] = {**known.get(key(m), {}), **m}
+    if known == before:
+        return False
+    mem = _raw(p) or {"vin": vin.strip().upper()}
+    mem["modules"] = sorted(known.values(), key=lambda m: (m["extended"], m["request"], m["address"] or 0))
+    _write(p, mem)
     return True
 
 
 def forget(vin: str) -> bool:
+    """Forget what the car's live data taught (its refusals, silent modules, answers): everything is
+    asked again. The modules a full scan found are kept: they're still there."""
     p = path(vin)
-    if p and os.path.exists(p):
+    if not p or not os.path.exists(p):
+        return False
+    found = _raw(p).get("modules")
+    if found:
+        _write(p, {"vin": vin.strip().upper(), "modules": found})
+    else:
         os.remove(p)
-        return True
-    return False
+    return True
 
 
 def summary(mem: dict) -> str:

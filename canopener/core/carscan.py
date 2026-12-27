@@ -311,6 +311,8 @@ class CarScan:
                     break
                 self._examine(m)
             r.modules.sort(key=self._order)
+            if self.full and not self.stopping:
+                self._remember_found()
             self.use_extended(self.extended_choice)
             if self.stopping:
                 r.stopped = True
@@ -435,6 +437,8 @@ class CarScan:
                 add(h.target, "vehicle library", h)
         for t in self._obdb_targets():
             add(t, "OBDb signalset")
+        for t, title in self._remembered_targets():
+            add(t, "found by an earlier full scan of this car" + (f" ({title})" if title else ""))
         for rid in STANDARD_PLACES:
             add(normal(rid), "standard address")
         if self.full:
@@ -480,6 +484,30 @@ class CarScan:
             if not functional:
                 out.setdefault((t.request_id, t.extended, t.address), t)
         return list(out.values())
+
+    def _remembered_targets(self) -> list:
+        """The modules earlier full scans of this car (by VIN) found (``core.car_memory``)."""
+        from . import car_memory
+        vin = self.report.vin
+        if not vin:
+            return []
+        return [(Target(m["request"], m["response"], m["extended"], m["address"]), m["title"])
+                for m in car_memory.modules(vin)]
+
+    def _remember_found(self):
+        """After a full scan: keep the modules it found by sweeping, so a quick scan asks them next time."""
+        from . import car_memory
+        r = self.report
+        found = [{"request": m.target.request_id, "response": m.target.response_id, "extended": m.target.extended,
+                  "address": m.target.address, "title": m.title(), "found": time.strftime("%Y-%m-%d")}
+                 for m in r.modules if m.found_by == "sweep"]
+        if r.vin and found:
+            try:
+                if car_memory.remember_modules(r.vin, found):
+                    self.step(NOTE, f"Kept {len(found)} module(s) only a full scan found, for this car's quick scans",
+                              ", ".join(m["title"] or f"{m['request']:X}" for m in found))
+            except OSError as e:
+                self.step(WARN, "Couldn't keep the modules this scan found", str(e))
 
     def _find(self):
         r = self.report

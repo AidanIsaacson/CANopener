@@ -40,6 +40,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other
   recordings to within the driver's own timing.
+- **A car's quick scan remembers what a full scan found.** The modules only a full scan's sweep
+  found (our F-550's body module at 726, with its codes) are kept for that car, by VIN, and every
+  quick scan of it asks them too (*found by an earlier full scan of this car*). Forgetting what the
+  car refused keeps them.
 - **An O2 sensor check in a car's log.** A saved log with the upstream O2 sensors' voltages and the
   engine warm at idle says how often each crossed 0.45 V (a working sensor in closed loop goes back
   and forth about once a second or more), marks a slow one *?*, and says when one stayed rich or lean
