@@ -667,6 +667,7 @@ class DeviceContext:
         got = getattr(conn, "second", None)
         if got is not None:
             self.second, self.second_port, self.second_bitrate = got
+            self._label_ports()
         elif getattr(conn, "second_error", ""):
             self.toast(conn.second_error)
         self._setup_protocol()
@@ -1897,15 +1898,25 @@ class DeviceContext:
         self._second_codes = (now, sec, out)
         return out
 
-    def _sample_second(self):
-        """The watched bus's values, decoded with the same profile, each source tagged with its port
-        (and the main bus's with its own, so the two can't be confused)."""
-        sec = self.second
-        if sec is None:
-            self.j1939_live.port = ""
+    def _label_ports(self):
+        """While a second bus is watched, each Live source is tagged with its port (the main bus's
+        too, so the two can't be confused). Set once a connection opens: reading the ports looks
+        in sysfs."""
+        if self.second is None:
+            self.j1939_live.port = self.second_live.port = ""
             return
         self.second_live.port = self.second_port.label if self.second_port is not None else "CAN 2"
         self.j1939_live.port = self.port_label()
+
+    def _sample_second(self):
+        """The watched bus's values, decoded with the same profile."""
+        sec = self.second
+        if sec is None:
+            if self.j1939_live.port:
+                self._label_ports()
+            return
+        if not self.second_live.port:
+            self._label_ports()
         self.second_live.sample(sec.session)
 
     def _update_link(self, now: float):
