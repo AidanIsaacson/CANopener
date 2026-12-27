@@ -295,3 +295,35 @@ def test_a_clock_set_back_is_only_noted(tmp_path):
     assert c.started == t0 and c.meta["clock_jumps"][0]["applied"] is True
     c.state = cap.IDLE
     assert c.watch_clock(wall=t0, mono=m0) == 0.0                            # not recording: never
+
+
+def test_the_summary_says_what_the_watched_second_bus_sent(tmp_path):
+    """A capture with a second bus watched (capture-can2.log): its own section, with what it heard,
+    the codes it sent by itself and its modules; its frames stay out of the main bus's sections."""
+    import os
+
+    from canopener.core import capture as cap
+    from canopener.core.capture import Capture
+    folder = str(tmp_path / ".recording_2")
+    os.makedirs(folder)
+    t0 = 1_800_000_000.0
+    with open(os.path.join(folder, cap.CAPTURE_LOG), "w") as f:
+        f.write("# CANopener capture\n")
+        for i in range(20):
+            f.write(f"({t0 + i / 2:.6f}) can0 181#0000000000000000\n")
+    with open(os.path.join(folder, cap.SECOND_LOG), "w") as f:
+        f.write("# CANopener capture\n")
+        for i in range(20):
+            f.write(f"({t0 + i / 2:.6f}) can1 18FECA00#04FF640001050000\n")      # DM1: SPN 100 FMI 1
+    c = Capture("Two buses")
+    c.folder, c.root = folder, os.path.dirname(folder)
+    c.started, c.stopped, c.state = t0, t0 + 10, cap.STOPPED
+    c.meta["second"] = {"port": "CAN 2", "interface": "can1", "bitrate": 250000, "listen_only": True}
+    saved = c.save(str(tmp_path / "saved"))
+    text = open(os.path.join(saved, cap.SUMMARY_TXT)).read()
+    i = text.index("-- Second bus (CAN 2, watched listen-only, 250 kbit/s: capture-can2.log) --")
+    part = text[i:text.index("-- ECUs --")]
+    assert "20 frames; J1939" in part and "SPN 100" in part and "seen 20x" in part
+    assert "00 Engine #1" in part
+    main = text[:i]
+    assert "SPN 100" not in main                    # not the main bus's code

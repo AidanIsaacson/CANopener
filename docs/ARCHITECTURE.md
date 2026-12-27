@@ -659,8 +659,9 @@ in order within each group. Other docs refer to these by name.
     missing: the profile's list is the main bus's).
   * **A profile per port**, for a machine with J1939 on one bus and CANopen on the other. Today
     the profile applies to the main bus; the watched bus only says which protocols it has heard.
-  * **The capture's outputs** (`traffic.csv`, the summary, the report) read the main bus only; the
-    second log is saved raw.
+  * **The capture's outputs:** *the summary done:* a section of its own for the second log
+    (`capture_report.second_bus_lines`: what it carried, the codes it broadcast, its modules).
+    `traffic.csv`, `live_data.csv` and the report still read the main bus only.
   * **Open question:** whether codes should ever be read on the watched bus (that means
     transmitting there). Swapping ports does it today.
 * **Kernel receive timestamps.** *Done, to check on the unit:* `SocketCanBackend` turns on

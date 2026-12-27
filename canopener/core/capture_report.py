@@ -32,7 +32,7 @@ from ..j1939.signals import all_signals, id_signals
 from ..j1939.spn import spn_name
 from ..uds.watch import ToolWatch
 from . import canopen, capture_states, identity, profiles, units
-from .capture import LIVE_CSV, SUMMARY_TXT, TRAFFIC_CSV, Capture, fmt_elapsed
+from .capture import LIVE_CSV, SECOND_LOG, SUMMARY_TXT, TRAFFIC_CSV, Capture, fmt_elapsed
 from .measure import ChannelSeries, read_measurements, value_at
 from .session import Session
 
@@ -551,6 +551,8 @@ def summary_text(a: _Analysis, serial=None, states=None) -> str:
     if serial is not None:
         L += serial_summary(serial)
 
+    L += second_bus_lines(a.c)
+
     L += ["", "-- ECUs --"]
     ecus = [e for e in a.session.ecu_list() if e.sa < 0xF8]
     if not ecus:
@@ -560,6 +562,38 @@ def summary_text(a: _Analysis, serial=None, states=None) -> str:
         L.append(f"  {sa_name(e.sa):<28} {e.frames:>8} frames   first {fmt_elapsed(e.first_seen - a.t0)}"
                  f"   last {fmt_elapsed(e.last_seen - a.t0)}")
     return "\n".join(L) + "\n"
+
+
+def second_bus_lines(c: Capture) -> list[str]:
+    """The second bus watched during the capture (``capture-can2.log``, listen-only): what spoke on
+    it, the codes it sent by itself and its modules. Its frames stay out of everything else here."""
+    info = c.meta.get("second")
+    path = os.path.join(c.folder, SECOND_LOG) if c.folder else ""
+    if not info or not path or not os.path.exists(path):
+        return []
+    frames = read_log(path)
+    s, t0 = Session(None), c.started or 0.0
+    for fr in frames:
+        s.feed(fr)
+    rate = f", {info['bitrate'] // 1000} kbit/s" if info.get("bitrate") else ""
+    L = ["", f"-- Second bus ({info.get('port') or 'CAN 2'}, watched listen-only{rate}: {SECOND_LOG}) --"]
+    if not frames:
+        L.append("  nothing heard on it")
+        return L
+    heard = [n for n, yes in (("J1939", s.has_j1939), ("CANopen", s.has_canopen)) if yes]
+    L.append(f"  {len(frames)} frames; {' and '.join(heard) or 'no J1939 or CANopen recognised'}")
+    hist = sorted(s.dtc_hist.values(), key=lambda h: (h.sa, h.spn, h.fmi))
+    L.append("  Fault codes it sent by itself:" + ("" if hist else " none"))
+    for h in hist:
+        L.append(f"    {h.status:<10} {sa_name(h.sa):<26} SPN {h.spn:<7} FMI {h.fmi:<3} {spn_name(h.spn)} - "
+                 f"{fmi_text(h.fmi)}; first {fmt_elapsed(h.first - t0)}, seen {h.seen}x")
+    for e in [e for e in s.ecu_list() if e.sa < 0xF8]:
+        L.append(f"  {sa_name(e.sa):<28} {e.frames:>8} frames   first {fmt_elapsed(e.first_seen - t0)}"
+                 f"   last {fmt_elapsed(e.last_seen - t0)}")
+    nodes = sorted(s.canopen.nodes)
+    if nodes:
+        L.append("  CANopen nodes: " + ", ".join(canopen.source_name(canopen.node_src(n)) for n in nodes))
+    return L
 
 
 WATCH_SKIP = (0x01, 0x02)       # live data and freeze-frame polling: the Live data columns have those

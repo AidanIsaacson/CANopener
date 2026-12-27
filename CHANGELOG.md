@@ -20,7 +20,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   that bus's values beside the main bus's, every controller named after its port
   (*CAN 2 · 00 Engine #1*), grouped, picked and shown big like any other, and Codes lists the codes
   it sends by itself (*CAN 2 (heard)*): nothing is asked or cleared on the watched port. **Bus >
-  Modules** lists the modules heard on it after the main bus's.
+  Modules** lists the modules heard on it after the main bus's, and a saved log's summary has a
+  section for it: what it carried, the codes it sent and its modules.
 - **Join the team from the handheld with an invite.** **System > Software > Team access > Invite**
   takes the invite's code (*XXXX-XXXX-XXXX*, used with the unit's upload server) or the whole link
   on the on-screen keyboard: approved at once, no request to wait on.
