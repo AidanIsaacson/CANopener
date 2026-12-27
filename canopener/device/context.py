@@ -628,8 +628,9 @@ class DeviceContext:
                 info = next((i for i in interfaces.list_interfaces() if i.name == name), None)
                 if info is None:
                     raise OSError(interfaces.no_adapter_hint().split("\n")[0])
-                if interfaces.needs_setup(info, bitrate, listen_only):     # down, or left set differently
-                    ok, msg = interfaces.bring_up(name, bitrate, listen_only)
+                fd = int(self.settings.get("can.data_bitrate") or 0)         # CAN FD, only when picked
+                if interfaces.needs_setup(info, bitrate, listen_only, fd):   # down, or left set differently
+                    ok, msg = interfaces.bring_up(name, bitrate, listen_only, data_bitrate=fd)
                     if not ok:
                         raise OSError(f"couldn't bring {name} up: {msg}")
             return open_connection(kind, name, listen_only=listen_only, profile=profiles.active(), bitrate=bitrate)

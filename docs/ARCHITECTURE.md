@@ -684,9 +684,10 @@ in order within each group. Other docs refer to these by name.
 * **CAN FD.** *Frames done:* `SocketCanBackend` turns on `CAN_RAW_FD_FRAMES` and reads and sends
   72-byte frames (`backends.pack_frame` / `unpack_frame`, padded to an FD length), python-can
   carries `is_fd` / `bitrate_switch`, `CanFrame.fd` / `.brs`, and logs use candump's `ID##F...`.
-  Still to do: bringing an interface up for FD (`ip link ... dbitrate ... fd on`: a data bitrate
-  in the connection settings and `interfaces.setup_steps`), decoding J1939-22's multi-PG frames,
-  and trying it on the MCP2518FD and a CANable 2.0.
+  The handheld brings a port up as FD when **CAN FD data rate** is set (`can.data_bitrate`:
+  `setup_steps` adds `dbitrate N fd on`, under the same sudoers rule; never guessed). Still to do:
+  the desktop's and the CLI's setting, decoding J1939-22's multi-PG frames, and trying it on the
+  MCP2518FD and a CANable 2.0.
 
 ### Confirmed, but waiting until the core is dialed-in
 

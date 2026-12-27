@@ -34,6 +34,7 @@ DEFAULTS: dict = {
     "can.iface": "can0",
     "can.bitrate": 0,                   # 0 = auto: listen first (the signal finder picks it). Auto-Connect
     "can.listen_only": False,
+    "can.data_bitrate": 0,              # CAN FD: the data phase's bitrate (0 = classic CAN; FD is never guessed)
     "can.connect_on_start": False,
     "can.second": "off",                # the other on-board port: "off", or "watch" (listen-only, recorded too)
     "can.second.bitrate": 0,            # its own bitrate (0 = auto): buses on one machine often differ

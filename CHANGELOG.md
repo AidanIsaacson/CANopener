@@ -32,9 +32,10 @@ on an older one, `git checkout v0.3.2` in its checkout.
 - **Join the team from the handheld with an invite.** **System > Software > Team access > Invite**
   takes the invite's code (*XXXX-XXXX-XXXX*, used with the unit's upload server) or the whole link
   on the on-screen keyboard: approved at once, no request to wait on.
-- **CAN FD frames.** On an interface already set up for CAN FD, frames of up to 64 bytes are
-  received, sent and kept in logs (candump's `ID##1...`), on Linux CAN and python-can adapters.
-  Setting an interface up for FD from the app, and decoding J1939-22, are still to come.
+- **CAN FD frames.** Frames of up to 64 bytes are received, sent and kept in logs (candump's
+  `ID##1...`), on Linux CAN and python-can adapters. On the handheld, **Connection settings > CAN
+  FD data rate** brings the port up as CAN FD (off by default: classic CAN). Decoding J1939-22 is
+  still to come.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other
   recordings to within the driver's own timing.

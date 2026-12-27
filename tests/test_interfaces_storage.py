@@ -364,3 +364,28 @@ def test_sudoers_covers_going_quiet():
                  encoding="utf-8").read()
     step = " ".join(interfaces.quiet_steps("can0")[0]).replace(interfaces._ip(), "/usr/sbin/ip")
     assert step.replace("can0", "can[0-9]") in rules
+
+
+def test_can_fd_setup_only_when_a_data_bitrate_is_picked(monkeypatch):
+    """CAN FD is never guessed: with a data bitrate the type step adds 'dbitrate N fd on' (still
+    'ip link set canN type can ...', which the sudoers rule allows); without one it's as before.
+    An interface up at another data bitrate is set up again; an FD one isn't turned off."""
+    import json
+    import subprocess
+    steps = interfaces.setup_steps("can0", 500000, data_bitrate=2000000)
+    assert steps[1][-6:] == ["listen-only", "off", "dbitrate", "2000000", "fd", "on"]
+    assert "fd" not in interfaces.setup_steps("can0", 500000)[1]
+    assert "dbitrate 2000000 fd on" in interfaces.setup_command("can0", 500000, data_bitrate=2000000)
+    up = interfaces.CanInterface("can0", "up", 500000, False, data_bitrate=0)
+    assert interfaces.needs_setup(up, 500000, False, 2000000)
+    assert not interfaces.needs_setup(up, 500000, False)
+    fd = interfaces.CanInterface("can0", "up", 500000, False, data_bitrate=2000000)
+    assert not interfaces.needs_setup(fd, 500000, False, 2000000) and not interfaces.needs_setup(fd, 500000, False)
+    assert "FD 2M" in fd.describe()
+    out = [{"linkinfo": {"info_data": {"ctrlmode": ["FD"], "bittiming": {"bitrate": 500000},
+                                       "data_bittiming": {"bitrate": 2000000}}}}]
+    monkeypatch.setattr(interfaces.shutil, "which", lambda name: "/usr/sbin/ip")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(out), ""))
+    got = interfaces.CanInterface("can0", "up")
+    interfaces._fill_details(got)
+    assert (got.bitrate, got.data_bitrate, got.listen_only) == (500000, 2000000, False)

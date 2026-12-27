@@ -21,6 +21,7 @@ class CanInterface:
     bitrate: int | None = None
     listen_only: bool | None = None
     slcan: bool = False     # attached by slcand: can't do listen-only (see is_slcan)
+    data_bitrate: int | None = None     # CAN FD on: its data phase's bitrate; 0 = classic CAN; None = not known
 
     @property
     def virtual(self) -> bool:
@@ -30,6 +31,8 @@ class CanInterface:
         bits = [self.state]
         if self.bitrate:
             bits.append(f"{self.bitrate // 1000}k")
+        if self.data_bitrate:
+            bits.append(f"FD {self.data_bitrate / 1e6:g}M")
         if self.listen_only:
             bits.append("listen-only")
         return f"{self.name} ({', '.join(bits)})"
@@ -211,15 +214,18 @@ def explain_setup_error(name: str, msg: str) -> str:
     return f"{msg}\n\n{hint}" if hint else msg
 
 
-def needs_setup(iface: CanInterface, bitrate: int | None, listen_only: bool) -> bool:
+def needs_setup(iface: CanInterface, bitrate: int | None, listen_only: bool, data_bitrate: int = 0) -> bool:
     """True if Connect has to (re)configure ``iface``: it's down, or it's up at a different bitrate
-    (``None`` = any) or listen-only setting than the one picked. The signal finder, for one,
-    leaves it in listen-only at whatever bitrate it was trying when it was stopped."""
+    (``None`` = any), listen-only setting or CAN FD data bitrate (when one is picked) than the one
+    picked. The signal finder, for one, leaves it in listen-only at whatever bitrate it was trying
+    when it was stopped."""
     if iface.virtual:
         return False
     if iface.state != "up":
         return True
     if iface.listen_only is not None and iface.listen_only != bool(listen_only):
+        return True
+    if data_bitrate and iface.data_bitrate is not None and iface.data_bitrate != data_bitrate:
         return True
     return bool(bitrate) and iface.bitrate is not None and iface.bitrate != bitrate
 
@@ -237,6 +243,8 @@ def _fill_details(iface: CanInterface):
     # Adapters with fixed bitrates (slcan: 'bitrate_const') report it as a flat "bittiming_bitrate".
     iface.bitrate = info.get("bittiming", {}).get("bitrate") or info.get("bittiming_bitrate")
     iface.listen_only = "LISTEN-ONLY" in info.get("ctrlmode", [])
+    fd = "FD" in info.get("ctrlmode", [])
+    iface.data_bitrate = (info.get("data_bittiming", {}).get("bitrate") or None) if fd else 0
 
 
 def current_bitrate(name: str) -> int | None:
@@ -258,8 +266,9 @@ def _ip() -> str:
 
 
 def setup_steps(name: str, bitrate: int, listen_only: bool = False,
-                sys_net: str = SYS_NET) -> list[list[str]]:
-    """argv lists (each run as root) that (re)configure an interface and bring it up."""
+                sys_net: str = SYS_NET, data_bitrate: int = 0) -> list[list[str]]:
+    """argv lists (each run as root) that (re)configure an interface and bring it up.
+    ``data_bitrate``: CAN FD on, its data phase at this bitrate (0: left as it is, classic by default)."""
     if not valid_name(name):
         raise ValueError(f"bad interface name: {name!r}")
     ip = _ip()
@@ -271,7 +280,8 @@ def setup_steps(name: str, bitrate: int, listen_only: bool = False,
     return [
         [ip, "link", "set", name, "down"],
         [ip, "link", "set", name, "type", "can", "bitrate", str(int(bitrate)),
-         "listen-only", "on" if listen_only else "off"],
+         "listen-only", "on" if listen_only else "off"]
+        + (["dbitrate", str(int(data_bitrate)), "fd", "on"] if data_bitrate else []),
         [ip, "link", "set", name, "up"],
     ]
 
@@ -284,12 +294,12 @@ def restart_ms_step(name: str) -> list[str]:
 
 
 def bring_up(name: str, bitrate: int, listen_only: bool = False, timeout: float = 90,
-             sys_net: str = SYS_NET) -> tuple[bool, str]:
+             sys_net: str = SYS_NET, data_bitrate: int = 0) -> tuple[bool, str]:
     """Configure and bring up an interface, setting restart-ms best-effort (see above). Refuses
     listen-only on slcan, where it would come up deaf (see slcan_listen_only_hint)."""
     if listen_only and is_slcan(name, sys_net):
         return False, slcan_listen_only_hint(name)
-    steps = setup_steps(name, bitrate, listen_only)
+    steps = setup_steps(name, bitrate, listen_only, data_bitrate=data_bitrate)
     optional: set[int] = set()
     if not name.startswith("vcan"):
         steps = steps[:-1] + [restart_ms_step(name)] + steps[-1:]   # restart-ms before 'up'
@@ -298,9 +308,10 @@ def bring_up(name: str, bitrate: int, listen_only: bool = False, timeout: float 
     return ok, msg if ok else explain_setup_error(name, msg)
 
 
-def setup_command(name: str, bitrate: int, listen_only: bool = False) -> str:
+def setup_command(name: str, bitrate: int, listen_only: bool = False, data_bitrate: int = 0) -> str:
     """The same steps as one shell command, for showing to the user or running by hand."""
-    return " && ".join(shlex.join(step) for step in setup_steps(name, bitrate, listen_only))
+    return " && ".join(shlex.join(step) for step in setup_steps(name, bitrate, listen_only,
+                                                                 data_bitrate=data_bitrate))
 
 
 SUDOERS_PATH = "/etc/sudoers.d/canopener"

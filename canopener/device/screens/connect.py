@@ -73,6 +73,13 @@ def lamp_status(ctx) -> dict:
     return lit
 
 
+
+FD_RATES = (0, 1000000, 2000000, 4000000, 5000000, 8000000)      # CAN FD data-phase bitrates
+
+
+def fd_label(b: int) -> str:
+    return f"{b / 1e6:g}M" if b else "Off (classic CAN)"
+
 class ConnectPage(Screen):
     title = "Connect"
 
@@ -647,6 +654,10 @@ class ConnectionSettings(Screen):
             rows.append(Row("Bitrate", lambda: bitrate_label(int(s.get("can.bitrate") or 0)),
                             select=lambda: self._pick("Bitrate", "can.bitrate",
                                                       [(bitrate_label(b), b) for b in BITRATES])))
+            rows.append(Row("CAN FD data rate", lambda: fd_label(int(s.get("can.data_bitrate") or 0)),
+                            select=lambda: self._pick("CAN FD data rate", "can.data_bitrate",
+                                                      [(fd_label(b), b) for b in FD_RATES]),
+                            hint="off for classic CAN (most machines); with a bitrate picked above"))
             rows.append(Row("Listen-only (never transmit)", select=lambda: self._toggle("can.listen_only"),
                             check=lambda: s.get("can.listen_only")))
             other = ctx.other_port()
