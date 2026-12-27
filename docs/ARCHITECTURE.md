@@ -586,9 +586,11 @@ in order within each group. Other docs refer to these by name.
   and lift command) come first, combined when several are active. Still to do: which motor does which job (`core.roles`
   knows at connect time, a saved log doesn't), and for OBD-II the upstream O2 sensor's
   switching rate across 0.45 V at warm idle as a closed-loop check.
-* **Handheld screens still to come:** CANopen (nodes, EMCY, error history), clear codes and
-  transmit (confirm-first, default No, never in listen-only), the logic analyzer (`core/logic.py`
-  has the command and channel names, no UI yet) and Component Test (ELECTRONICS.md 6.7).
+* **Handheld screens still to come:** transmit and CANopen NMT commands (confirm-first, default
+  No, never in listen-only), the logic analyzer (`core/logic.py` has the command and channel
+  names, no UI yet) and Component Test (ELECTRONICS.md 6.7). *Done:* CANopen EMCY and each node's
+  error history on Codes, with **Clear...**; J1939, OBD-II and car-module clears; each node's NMT
+  state, heartbeat and restarts on Bus > Modules.
 * **Handheld text entry.** *Done:* the on-screen keyboard (`device/screens/keyboard.py`)
   types Wi-Fi passwords, a value's name (Live), and a log's job name, concern, question, machine
   details and timestamp names (Data log > **Machine**, Select on a timestamp), and the upload
