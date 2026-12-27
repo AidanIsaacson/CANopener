@@ -672,8 +672,8 @@ in order within each group. Other docs refer to these by name.
 * **Transmit:** more actions on the confirm-first path (saved frame replay). Machine-changing OEM
   commands we worked out ourselves can live here (with their evidence, CLAUDE.md "Provenance");
   ones from dealer tools stay in private plugins.
-* **Team access, the rest.** The handheld joins by request only (no keyboard for an invite link:
-  a QR code or a short code typed with the encoder would do). Possible next steps: per-install
+* **Team access, the rest.** The handheld joins by request or with an invite's code typed on the
+  keyboard (`team.invite_link`: the code is used with the unit's upload server). Possible next steps: per-install
   upload credentials issued at join (replacing the shared `UPLOAD_TOKENS`). *Done:* the admin
   page on the server (`/admin`) for approving from a phone.
 * **CAN FD.** The backend reads classic 16-byte frames only. Add `CAN_RAW_FD_FRAMES` and 72-byte

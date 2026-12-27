@@ -582,8 +582,8 @@ class SettingsScreen(Screen):
                 or upload.default_server()[0] or "")
 
     def _team(self, st=None):
-        """Show where this unit stands, with what can be done next. No keyboard here, so joining
-        is by request to this unit's upload server; an invite link needs canopener-cli team join."""
+        """Show where this unit stands, with what can be done next: ask this unit's upload server for
+        access, or type an invite's code (or the whole link) on the keyboard."""
         from ...core import install, team
         st = st or team.describe()
         lines = [f"This unit: {install.serial()}", "", st.message]
@@ -599,7 +599,9 @@ class SettingsScreen(Screen):
                                                                   lambda: team.request(server, team.default_name()))))
             else:
                 lines += ["", "No upload server is set on this unit to ask."]
-            lines += ["", "With an invite link: canopener-cli team join LINK (over SSH, or on a keyboard)."]
+            lines += ["", "Invite types the code you were sent (XXXX-XXXX-XXXX), or the whole link: "
+                          "approved at once."]
+            keys.append(SoftKey("Invite", lambda: self._team_invite(server)))
         else:
             keys.append(SoftKey("Check", lambda: self._team_run("Checking team access",
                                                                 lambda: team.check(install_updates=False))))
@@ -610,6 +612,24 @@ class SettingsScreen(Screen):
         if self.app.top.title == "Team access":
             self.app.pop()
         self.app.push(InfoDialog(self.app, "Team access", lines, keys=keys))
+
+    def _team_invite(self, server: str):
+        from ...core import team
+        from .keyboard import KeyboardScreen
+
+        def check(text):
+            try:
+                team.invite_link(text, server)
+            except team.TeamError as e:
+                return str(e)
+            return ""
+
+        def go(text):
+            link = team.invite_link(text, server)
+            self._team_run("Joining the team", lambda: team.join(link, team.default_name()))
+        hint = (f"The code from the invite, used with {server}; or the whole link" if server
+                else "The whole invite link (no upload server is set to use a code with)")
+        self.app.push(KeyboardScreen(self.app, "Invite code", go, hint=hint, check=check))
 
     def _team_run(self, label, fn):
         from ...core import team

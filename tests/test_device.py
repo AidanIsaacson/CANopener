@@ -2714,6 +2714,43 @@ def test_handheld_team_access_asks_checks_and_installs(app_for, monkeypatch):
     assert isinstance(app.top, ConfirmDialog) and app.top.title == "Restart now?"
 
 
+def test_handheld_team_access_joins_with_a_typed_invite_code(app_for, monkeypatch):
+    """Team access > Invite: the code alone (used with the unit's upload server) or the whole link."""
+    from canopener.core import team
+    from canopener.device.screens.base import InfoDialog
+    from canopener.device.screens.keyboard import KeyboardScreen
+    app = app_for(ui="device")
+    app.ctx.settings.set("upload.url", "https://logs.example.com")
+    joined = []
+    monkeypatch.setattr(team, "describe", lambda: team.Status(team.NONE, "Not joined."))
+    monkeypatch.setattr(team, "load_state", lambda: {})
+    monkeypatch.setattr(team, "join", lambda link, name="": joined.append(link) or team.Status(
+        team.APPROVED, "Joined.", server="https://logs.example.com"))
+    system_row(app, "Team access").select()
+    next(k for k in app.top.softkeys() if k.label == "Invite").fn()
+    kb = app.top
+    assert isinstance(kb, KeyboardScreen) and "logs.example.com" in kb.hint
+    kb.text = "oops!"
+    kb.finish()
+    assert app.top is kb and "isn't an invite code" in app.ctx.current_toast()
+    kb.text = "abcd-efgh-jkmn"
+    kb.finish()
+    assert app.ctx.wait_idle(5)
+    app.step([])
+    assert joined == ["https://logs.example.com/invite/ABCD-EFGH-JKMN"]
+    assert isinstance(app.top, InfoDialog) and "Joined." in app.top.lines
+
+
+def test_an_invite_typed_as_a_code_or_a_link():
+    from canopener.core import team
+    assert team.invite_link(" abcd-efgh-jkmn ", "logs.example.com/") == "https://logs.example.com/invite/ABCD-EFGH-JKMN"
+    link = "https://x.example.com/invite/ABCD-EFGH-JKMN"
+    assert team.invite_link(link) == link
+    for bad, server in (("abcd-efgh-jkmn", ""), ("no", "x.example.com"), ("", "x.example.com")):
+        with pytest.raises(team.TeamError):
+            team.invite_link(bad, server)
+
+
 def test_connect_page_auto_button_runs_auto_and_shows_every_step(app_for):
     """CAN > Connect: the big button says Auto; pressed on the CANopen simulator it connects, then
     Auto asks every node and the page follows it (a card with the step it's on), then keeps what it

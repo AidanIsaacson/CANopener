@@ -20,6 +20,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   (*CAN 2 · 00 Engine #1*), grouped, picked and shown big like any other, and Codes lists the codes
   it sends by itself (*CAN 2 (heard)*): nothing is asked or cleared on the watched port. **Bus >
   Modules** lists the modules heard on it after the main bus's.
+- **Join the team from the handheld with an invite.** **System > Software > Team access > Invite**
+  takes the invite's code (*XXXX-XXXX-XXXX*, used with the unit's upload server) or the whole link
+  on the on-screen keyboard: approved at once, no request to wait on.
 - **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
   receive time instead of the moment the app got round to reading it, so CAN lines up with other
   recordings to within the driver's own timing.

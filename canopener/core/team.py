@@ -233,6 +233,23 @@ def parse_invite(text: str) -> tuple[str, str]:
     return normalize_url(m.group("base")), m.group("code").upper()
 
 
+CODE_RE = re.compile(r"^[A-Za-z0-9-]{6,40}$")
+
+
+def invite_link(text: str, server: str = "") -> str:
+    """An invite as typed: the whole link, or only its code (``XXXX-XXXX-XXXX``) when the server is
+    known (this unit's upload server), so a handheld needn't type the address too."""
+    text = "".join((text or "").split())
+    if INVITE_RE.match(text):
+        return text
+    if CODE_RE.match(text):
+        if not server:
+            raise TeamError("Only a code was typed and no server is set to use it with: type the whole "
+                            "invite link, or set the upload server first.")
+        return f"{normalize_url(server)}/invite/{text.upper()}"
+    raise TeamError("That isn't an invite code or link: a code looks like XXXX-XXXX-XXXX.")
+
+
 def default_name() -> str:
     """A name to suggest for this computer: user on host."""
     import getpass

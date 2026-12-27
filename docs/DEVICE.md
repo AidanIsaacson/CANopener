@@ -248,11 +248,11 @@ otherwise it starts the new version itself. If an update also changes the system
 ## Team access
 
 **System > Software > Team access** shows the unit's serial and where it stands (the row's value:
-the serial until it joins, then *waiting*, *approved* and the version, or *withdrawn*). The
-handheld has no keyboard for an invite link, so **Ask** asks the unit's upload server for access
-(read the serial out to whoever looks after it); once approved, **Check** installs the team plugin,
-**Install** appears when there's a newer one, and **Leave** removes it. An invite link works with
-`canopener-cli team join LINK` over SSH. A unit whose access is withdrawn loses the plugin at its
+the serial until it joins, then *waiting*, *approved* and the version, or *withdrawn*). **Ask**
+asks the unit's upload server for access (read the serial out to whoever looks after it);
+**Invite** takes an invite instead, approved at once: type only its code (*XXXX-XXXX-XXXX*, used
+with the unit's upload server) or the whole link. Once approved, **Check** installs the team
+plugin, **Install** appears when there's a newer one, and **Leave** removes it. A unit whose access is withdrawn loses the plugin at its
 next start online, as on the desktop ([USAGE.md](USAGE.md#team-access)).
 
 ## Games (hidden)
