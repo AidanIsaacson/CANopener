@@ -15,6 +15,9 @@ on an older one, `git checkout v0.3.2` in its checkout.
   then split the time into *At rest*, *Travelling*, *Lifting*, *Travelling + Lifting* and so on,
   for equipment where what was asked of it says more than a motor speed. Tried on our stacker's
   recording: 62 s at rest, 3.5 s travelling in three goes.
+- **Frames stamped when they arrived.** On a Linux CAN interface each frame now carries the kernel's
+  receive time instead of the moment the app got round to reading it, so CAN lines up with other
+  recordings to within the driver's own timing.
 - **Calibration IDs.** Auto now lists each J1939 module's DM19 calibration IDs with its other
   IDs, and a profile's `"checked_on"` software can name one (an engine's calibration says more
   than its software ID).

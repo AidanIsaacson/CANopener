@@ -22,6 +22,25 @@ CAN_SFF_MASK = 0x7FF
 CAN_ERR_MASK = 0x1FFFFFFF
 FRAME_FMT = "=IB3x8s"
 FRAME_SIZE = struct.calcsize(FRAME_FMT)
+# The kernel's receive time of each frame (socket(7)): taken in the driver, before Python and the
+# scheduler add their jitter. Python only names the constant on some builds; 35 on every Linux arch.
+SO_TIMESTAMPNS = getattr(socket, "SO_TIMESTAMPNS", 35)
+KERNEL_TIME_SANE = 5.0          # a kernel stamp further than this from time.time() isn't trusted
+
+
+def kernel_time(ancdata) -> float | None:
+    """The receive time in a ``recvmsg`` answer's ancillary data (SO_TIMESTAMPNS: a timespec of
+    two 64-bit numbers, or two 32-bit ones on an older 32-bit userland), or None."""
+    for level, kind, data in ancdata:
+        if level == socket.SOL_SOCKET and kind == SO_TIMESTAMPNS:
+            if len(data) >= 16:
+                sec, ns = struct.unpack("=qq", data[:16])
+            elif len(data) >= 8:
+                sec, ns = struct.unpack("=ii", data[:8])
+            else:
+                return None
+            return sec + ns / 1e9 if sec > 0 else None
+    return None
 
 # linux/can/error.h error classes (in the can_id of an error frame)
 _ERR_CLASSES = [
@@ -85,6 +104,7 @@ class SocketCanBackend(CanBackend):
     def __init__(self, channel: str = "can0"):
         super().__init__(channel)
         self.sock = None
+        self.kernel_stamps = False      # the kernel stamps each frame (else time.time() after recv)
 
     def open(self):
         if not hasattr(socket, "AF_CAN"):
@@ -96,6 +116,11 @@ class SocketCanBackend(CanBackend):
                          struct.pack("=I", CAN_ERR_MASK))
         except OSError:
             pass
+        try:
+            s.setsockopt(socket.SOL_SOCKET, SO_TIMESTAMPNS, 1)
+            self.kernel_stamps = True
+        except OSError:
+            self.kernel_stamps = False
         try:
             s.bind((self.channel,))
         except OSError:
@@ -117,10 +142,16 @@ class SocketCanBackend(CanBackend):
 
     def recv(self):
         try:
-            raw = self.sock.recv(FRAME_SIZE)
+            if self.kernel_stamps:
+                raw, anc, _flags, _addr = self.sock.recvmsg(FRAME_SIZE, socket.CMSG_SPACE(16))
+            else:
+                raw, anc = self.sock.recv(FRAME_SIZE), ()
         except TimeoutError:
             return None
-        t = time.time()
+        now = time.time()
+        t = kernel_time(anc)
+        if t is None or abs(t - now) > KERNEL_TIME_SANE:
+            t = now
         can_id, dlc, data = struct.unpack(FRAME_FMT, raw)
         data = data[:min(dlc, 8)]
         if can_id & CAN_ERR_FLAG:

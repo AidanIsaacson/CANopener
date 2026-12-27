@@ -17,7 +17,7 @@ BATCHES = {
     "car": ("OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters",
             "bluetooth car elm327 kline_probe kwp obd obd_client obd_protocol obd_sniffer system_stream uds"),
     "connection": ("CAN interfaces, the bitrate finder, adapters, transmit, log files",
-                   "autoconnect honest_results interfaces_storage link logfile pythoncan transmit"),
+                   "autoconnect honest_results interfaces_storage link logfile pythoncan socketcan transmit"),
     "handheld": ("the handheld UI (Pygame): its screens against the simulators, Wi-Fi", "device wifi"),
     "hardware": ("the handheld's installed options: buttons, battery, boot config, meters and calibration",
                  "bootconfig calibration diagnostics hardware measure"),

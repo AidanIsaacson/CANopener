@@ -659,12 +659,12 @@ in order within each group. Other docs refer to these by name.
     second log is saved raw.
   * **Open question:** whether codes should ever be read on the watched bus (that means
     transmitting there). Swapping ports does it today.
-* **Kernel receive timestamps.** `SocketCanBackend.recv()` stamps frames with `time.time()` in
-  Python after `recv()` returns: wall-clock (it jumps when a Pi with no RTC gets NTP time after
-  boot) and subject to scheduler jitter. For lining CAN up with Pico captures, enable
-  `SO_TIMESTAMPNS` and read the kernel's receive time with `recvmsg()` (falling back to
-  `time.time()`), and record the capture's T+0 on `time.monotonic()` alongside wall time. Test it on
-  `vcan0` and the MCP2518FD; it can't be exercised without SocketCAN.
+* **Kernel receive timestamps.** *Done, to check on the unit:* `SocketCanBackend` turns on
+  `SO_TIMESTAMPNS` and stamps each frame with the kernel's receive time from `recvmsg()`
+  (`backends.kernel_time`), free of Python's scheduler jitter, for lining CAN up with Pico captures.
+  It falls back to `time.time()` when the socket gives no stamp or one more than 5 s off. The stamp
+  is still wall-clock: a jump when a Pi with no RTC gets NTP time is `Capture.watch_clock`'s job.
+  Tested against a loopback socket's real stamps; still to see on `vcan0` and the MCP2518FD.
 * **Transmit:** more actions on the confirm-first path (saved frame replay). Machine-changing OEM
   commands we worked out ourselves can live here (with their evidence, CLAUDE.md "Provenance");
   ones from dealer tools stay in private plugins.
