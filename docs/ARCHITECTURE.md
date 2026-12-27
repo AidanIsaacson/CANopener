@@ -555,13 +555,14 @@ in order within each group. Other docs refer to these by name.
   from its console or display, as far as its manuals say). Only when the user asks, behind the usual confirmation; nothing
   clears on its own.
 * **Feedback that stays on screen.** The user always sees what the tool is doing (listening,
-  asking, waiting), whether it sent anything, and whether a result is complete. *Partly done:*
+  asking, waiting), whether it sent anything, and whether a result is complete. *Mostly done:*
   the handheld keeps every toast and each job's start and finish (`DeviceContext.messages`,
   **System > Messages**, or a tap on the toast); the desktop keeps every status bar message
   (**Messages** on the status bar), with each task's finish and how long it took. A handheld
   dialog made with `InfoDialog(..., keep=True)` goes in too, its first lines and a count (clear
-  results, readiness, Test results, what a car scan did). Still to do: the desktop's message
-  boxes.
+  results, readiness, Test results, what a car scan did). The desktop's message boxes go in as
+  they open, with the answer to one that asks (`gui.main_window.MessageBoxWatch`, an application
+  event filter, so no call site has to remember).
 * **Labeling what discovery couldn't name,** on the handheld as well as the desktop's Label
   dialog. *Partly done:* Live > **Group** > **Name '...'** types a new name on the keyboard
   (`DeviceContext.name_value`, saved with `observed.save_entries`), **Unit and scale** its unit,

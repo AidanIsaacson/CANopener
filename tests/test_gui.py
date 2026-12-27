@@ -1979,6 +1979,35 @@ def test_live_tab_asks_the_modules_while_it_shows(app):
         w.close()
 
 
+def test_message_boxes_are_kept_in_messages_with_the_answer(app, tmp_path):
+    """A message box goes into Messages as it opens (its title and first lines), and the button
+    pressed in one that asks; one with a single button only its text."""
+    from canopener.gui.main_window import BOX_LINES, MainWindow, box_summary
+    qt.QtCore.QSettings.setDefaultFormat(qt.QtCore.QSettings.Format.IniFormat)
+    qt.QtCore.QSettings.setPath(qt.QtCore.QSettings.Format.IniFormat, qt.QtCore.QSettings.Scope.UserScope,
+                                str(tmp_path))
+    w = MainWindow()
+    w.messages.clear()
+    B = qt.QtWidgets.QMessageBox
+    box = B(B.Icon.Question, "Clear codes", "Clear the codes of <b>00 Engine</b>?<br>This changes the machine.",
+            B.StandardButton.Yes | B.StandardButton.No, w)
+    box.show()
+    pump(app, 0.1)
+    box.button(B.StandardButton.No).click()
+    pump(app, 0.1)
+    assert [t for _, t in w.messages] == ["Clear codes: Clear the codes of 00 Engine?; This changes the machine.",
+                                         "Clear codes: answered No"]
+    ok = B(B.Icon.Warning, "Couldn't save", "Disk full", B.StandardButton.Ok, w)
+    ok.show()
+    pump(app, 0.1)
+    ok.close()
+    pump(app, 0.1)
+    assert w.messages[-1][1] == "Couldn't save: Disk full" and len(w.messages) == 3
+    long = box_summary("Result", "\n".join(f"line {i}" for i in range(BOX_LINES + 3)))
+    assert long.endswith("line 5 ... (3 more lines)")
+    w.close()
+
+
 def test_status_messages_are_kept_to_read_again(app, tmp_path, monkeypatch):
     """Status bar messages clear after a few seconds; Messages lists every one, newest first."""
     from canopener.gui.main_window import MainWindow

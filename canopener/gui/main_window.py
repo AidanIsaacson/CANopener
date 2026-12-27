@@ -1,7 +1,9 @@
 """Main window: toolbar, lamp strip, tabs, Connection and Log sidebars, status bar with link lamps."""
 
 import datetime
+import html
 import os
+import re
 import threading
 import time
 from collections import deque
@@ -45,6 +47,39 @@ from .transmit_dialog import TransmitDialog
 from .widgets import LampPanel, StatusLamp, app_icon
 
 MESSAGES_KEPT = 200     # status bar messages kept for Messages
+BOX_LINES = 6           # a message box in Messages: this many of its lines, then a count
+
+
+def box_summary(title: str, text: str, more: str = "") -> str:
+    """A message box as one Messages line: its title, then its first lines and how many more."""
+    plain = re.sub(r"<br\s*/?>|</p>|</li>", "\n", text + ("\n" + more if more else ""), flags=re.I)
+    plain = html.unescape(re.sub(r"<[^>]+>", "", plain))
+    lines = [" ".join(ln.split()) for ln in plain.splitlines()]
+    lines = [ln for ln in lines if ln]
+    rest = f" ... ({len(lines) - BOX_LINES} more lines)" if len(lines) > BOX_LINES else ""
+    body = "; ".join(lines[:BOX_LINES]) + rest
+    return f"{title}: {body}" if title and body else title or body
+
+
+class MessageBoxWatch(QtCore.QObject):
+    """Every message box the app shows goes into Messages (``note(text)``) as it opens, and the
+    button pressed in one that asks something, so a question answered and an error closed can be
+    read again (CLAUDE.md: nothing useful only flashes up in a pop-up)."""
+
+    def __init__(self, note):
+        super().__init__()
+        self.note = note
+
+    def eventFilter(self, obj, event):
+        if event.type() == QtCore.QEvent.Type.Show and isinstance(obj, QtWidgets.QMessageBox) \
+                and not obj.property("canopener_kept"):
+            obj.setProperty("canopener_kept", True)
+            title = obj.windowTitle() or "Message"
+            self.note(box_summary(title, obj.text(), obj.informativeText()))
+            if len(obj.buttons()) > 1:
+                obj.buttonClicked.connect(
+                    lambda b, title=title: self.note(f"{title}: answered {b.text().replace('&', '')}"))
+        return False
 
 CONN_PANEL_WIDTH = 270          # the Connection panel's width the first time (then: as the user leaves it)
 
@@ -503,10 +538,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.messages_button = QtWidgets.QToolButton()
         self.messages_button.setText("Messages")
         self.messages_button.setAutoRaise(True)
-        self.messages_button.setToolTip("Every status message so far, newest first (they clear after a few seconds)")
+        self.messages_button.setToolTip("Every status message and pop-up so far, newest first (status messages clear after a few seconds)")
         self.messages_button.clicked.connect(self.show_messages)
         sb.addPermanentWidget(self.messages_button)
         sb.messageChanged.connect(self._note_message)
+        self._box_watch = MessageBoxWatch(self._note_message)   # message boxes are kept too, with the answer
+        QtWidgets.QApplication.instance().installEventFilter(self._box_watch)
         self.ctx.busy_changed.connect(self._show_busy)
 
     def _note_message(self, text: str):
@@ -1742,6 +1779,7 @@ class MainWindow(QtWidgets.QMainWindow):
             ev.ignore()
             return
         QtWidgets.QApplication.instance().removeEventFilter(self.hotkeys)
+        QtWidgets.QApplication.instance().removeEventFilter(self._box_watch)
         self.conn_panel.stop_finder()
         self._save_settings()
         self.timer.stop()
