@@ -69,8 +69,9 @@ read, the CAN tile shows how many in its corner (a tick for none), and says what
 * **Naming a value** (one nothing names yet, or one whose name you'd put differently): on Live, put
   the cursor on it, press **Group** (button 5) and pick **Name '...'**, then type it on the
   keyboard. It's saved in the profile in use (a built-in one gets a profile of your own on top, so it
-  still gets updates), and Live, logs and reports use it from then on. A car's values have the
-  standard's names and aren't renamed here. **Unit and scale of '...'** in the same list types the
+  still gets updates), and Live, logs and reports use it from then on. Values a CANopen machine
+  only gives when asked are named the same way. A car's values have the standard's names and
+  aren't renamed here. **Unit and scale of '...'** in the same list types the
   unit (nothing typed: none), then the scale the raw number is multiplied by, and an offset after
   it if there is one (*0.125*, */8*, *1/8 -40*); while typing, the line under it shows what the
   value would read now. **Name module '...'** names the controller the value comes from (on a

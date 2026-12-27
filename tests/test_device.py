@@ -3350,6 +3350,29 @@ def test_a_values_unit_and_scale_are_typed_on_the_live_page(app_for):
     assert s.spn == old.spn
 
 
+def test_a_value_asked_for_over_sdo_is_named_and_scaled_into_the_profiles_reads(ctx):
+    """A profile's "reads" value (asked for while Live is open) is named and scaled like a broadcast
+    one, saved back as a "reads" entry (the same node, index and sub replaces), not as a signal."""
+    from canopener.core import profiles
+    base = profiles.parse_profile({"name": "Asked", "protocol": "canopen", "reads": [
+        {"name": "0x2114:00", "node": "0x08", "index": "0x2114", "length": 2, "unit": "V", "scale": 0.01}]},
+        "asked", "")
+    profiles.apply(base)
+    try:
+        sig = base.reads[0]
+        assert ctx.can_name(sig) and ctx.can_scale(sig)
+        assert ctx.name_value(sig, "Key voltage")
+        p = profiles.active()
+        assert profiles.origin(p) == "user" and not [s for s in p.signals if s.name == "Key voltage"]
+        got = [r for r in p.reads if r.read == (8, 0x2114, 0)]
+        assert [r.name for r in got] == ["Key voltage"] and (got[0].unit, got[0].scale) == ("V", 0.01)
+        assert ctx.scale_value(got[0], "V", 0.1, -1)
+        got = [r for r in profiles.active().reads if r.read == (8, 0x2114, 0)]
+        assert [(r.name, r.scale, r.offset, r.decimals) for r in got] == [("Key voltage", 0.1, -1.0, 1)]
+    finally:
+        profiles.apply(None)
+
+
 def test_a_module_is_named_from_the_live_page(app_for):
     """Group > Name module: the value's source (or a heading's, grouped by controller) gets a name
     in a profile on top, and Live calls it that; nothing typed gives the old name back."""

@@ -145,6 +145,34 @@ def signal_doc(s: sigtable.Signal) -> dict:
     return d
 
 
+def read_doc(s: sigtable.Signal) -> dict:
+    """A value asked for over SDO (``Signal.read``) as a profile ``"reads"`` entry (what
+    ``profiles.parse_read`` reads back)."""
+    node, index, sub = s.read
+    d: dict = {"name": s.name, "node": f"0x{node:02X}", "index": f"0x{index:04X}", "sub": sub}
+    if s.is_text:
+        d.update(type="text", length=s.length)
+    else:
+        d["length"] = s.length
+        if s.signed:
+            d["signed"] = True
+        if s.scale != 1:
+            d["scale"] = s.scale
+        if s.offset:
+            d["offset"] = s.offset
+        if s.unit:
+            d["unit"] = s.unit
+        d["decimals"] = s.decimals
+        if s.enum:
+            d["enum"] = {str(k): v for k, v in s.enum}
+    for key in ("group", "note", "verified", "state"):
+        if getattr(s, key):
+            d[key] = getattr(s, key)
+    if s.state and s.state_above:
+        d["state_above"] = s.state_above
+    return d
+
+
 def field_key(stream: tuple, s: sigtable.Signal) -> str | None:
     """The field-watch key of a signal's place ("ID 1A2 b3", "PGN FF04 from 27 w2le"), or None
     when it isn't a byte, a 16-bit number or a single bit (those are the only fields watched)."""

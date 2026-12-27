@@ -2274,10 +2274,10 @@ class DeviceContext:
 
     @staticmethod
     def can_name(sig) -> bool:
-        """A value from the bus a profile can hold (a J1939 or 11-bit signal): not a car's OBD-II
-        value (those have the standard's names) or a value asked for over SDO."""
+        """A value from the bus a profile can hold (a J1939 or 11-bit signal, or a value asked for
+        over SDO, a profile's "reads"): not a car's OBD-II value (those have the standard's names)."""
         from ..j1939.signals import Signal
-        return isinstance(sig, Signal) and sig.read is None
+        return isinstance(sig, Signal)
 
     def name_value(self, sig, name: str) -> str | None:
         """Give a value on the bus a name (Live > More... > Name): saved into the profile in use, or a
@@ -2291,7 +2291,7 @@ class DeviceContext:
         if not self.can_name(sig):
             self.toast("Only values heard on the bus can be named here")
             return None
-        entry = {**suggest.signal_doc(sig), "name": name}
+        entry = {**(suggest.read_doc(sig) if sig.read else suggest.signal_doc(sig)), "name": name}
         path = self._save_signal(entry, "the name")
         if path:
             self.toast(f"'{sig.name}' is now '{name}', in profile '{self.profile_name()}'")
@@ -2311,8 +2311,8 @@ class DeviceContext:
             return None
         from ..core import labeling, suggest
         unit = " ".join(unit.split())
-        entry = {**suggest.signal_doc(sig), "unit": unit, "scale": scale, "offset": offset,
-                 "decimals": labeling.decimals_for(scale)}
+        entry = {**(suggest.read_doc(sig) if sig.read else suggest.signal_doc(sig)), "unit": unit, "scale": scale,
+                 "offset": offset, "decimals": labeling.decimals_for(scale)}
         for k in ("low", "high"):            # a normal range in the old units means nothing now
             entry.pop(k, None)
         if not unit:
@@ -2324,10 +2324,13 @@ class DeviceContext:
         return path
 
     def _save_signal(self, entry: dict, what: str) -> str | None:
+        """A signal entry, or a "reads" one (it has a node), into the profile in use or one on top."""
         entry.pop("observed", None)
         proto = self.protocol if self.protocol in profiles.GENERIC else profiles.J1939
+        read = "node" in entry
         try:
-            path = observed.save_entries([entry], profiles.active(), protocol=proto, source="named on the handheld")
+            path = observed.save_entries([] if read else [entry], profiles.active(), protocol=proto,
+                                         source="named on the handheld", reads=[entry] if read else None)
         except (OSError, profiles.ProfileError) as e:
             self.toast(f"Couldn't save {what}: {e}")
             return None

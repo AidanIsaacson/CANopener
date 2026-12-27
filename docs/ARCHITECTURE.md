@@ -567,9 +567,9 @@ in order within each group. Other docs refer to these by name.
   dialog. *Partly done:* Live > **Group** > **Name '...'** types a new name on the keyboard
   (`DeviceContext.name_value`, saved with `observed.save_entries`), **Unit and scale** its unit,
   scale and offset (`scale_value`, `labeling.parse_scale`), and **Name module** a J1939 address or
-  CANopen node (`name_module`, `observed.save_module_name`). Still to do on the handheld: the values
-  asked for over SDO (`"reads"`), and picking the bytes of a value nothing decodes yet (the
-  desktop's Label dialog).
+  CANopen node (`name_module`, `observed.save_module_name`); values asked for over SDO go back as
+  `"reads"` entries (`suggest.read_doc`, `save_entries(reads=...)`). Still to do on the handheld:
+  picking the bytes of a value nothing decodes yet (the desktop's Label dialog).
 * **Caveats on profile signals.** *Mostly done:* a profile signal (or read) can carry a `"note"`,
   shown beside the value on both front-ends and in the capture summary and scan report, and a
   `"verified"` (what it was checked against, and when; docs/DEVELOPING.md), and a profile its
