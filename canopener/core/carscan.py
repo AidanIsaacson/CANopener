@@ -507,8 +507,9 @@ class CarScan:
         if r.vin and found:
             try:
                 if car_memory.remember_modules(r.vin, found):
-                    self.step(NOTE, f"Kept {len(found)} module(s) " + ("only a full scan found, for this car's quick scans" if not any(
-                            m["second_bus"] for m in found) else "for this car, with the bus they're on"),
+                    why = ("for this car, with the bus they're on" if any(m["second_bus"] for m in found) else
+                           "only a full scan found, for this car's quick scans")
+                    self.step(NOTE, f"Kept {len(found)} module(s) {why}",
                               ", ".join(m["title"] or f"{m['request']:X}" for m in found))
             except OSError as e:
                 self.step(WARN, "Couldn't keep the modules this scan found", str(e))

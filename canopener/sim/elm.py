@@ -72,12 +72,14 @@ class ElmSimulator:
         self.host_socket, self._sock = socket.socketpair()
         self._running = False
         self._thread: threading.Thread | None = None
+        self.second: dict | None = None     # {"rate": 500000, "answers": {(0x720, "3E00"): "027E00"}}: a second bus
         self.commands: list[str] = []       # every command received (tests look at these)
         self._pending = b""                 # input that arrived right behind a monitor's stop character
         self._reset()
 
     def _reset(self):
         self.echo, self.spaces, self.headers, self.linefeeds = True, True, False, True
+        self.pair, self.pair_rate = "", 0   # STP51 / STP53: on the second CAN pair, at this bitrate
         self.protocol = "0"
         self.found = ""                     # the protocol found by searching
         self.header = None                  # (can_id, extended) from ATSH / ATCP
@@ -158,10 +160,24 @@ class ElmSimulator:
         if c.startswith("AT"):
             return self._at(c[2:])
         if c.startswith("ST"):
-            return ["?"]
+            return self._st(c[2:])
         if not all(ch in "0123456789ABCDEF" for ch in c):
             return ["?"]
         return self._request(c)
+
+    def _st(self, s: str) -> list[str]:
+        """An STN chip's own commands, with ``second`` set: protocols 51 / 53 are the second CAN pair."""
+        if self.second is None:
+            return ["?"]
+        if s == "I":
+            return ["STN1151 v4.3.2"]
+        if s in ("P51", "P53"):
+            self.pair, self.pair_rate = s[1:], 125000
+            return ["OK"]
+        if s.startswith("PBR") and s[3:].isdigit() and self.pair:
+            self.pair_rate = int(s[3:])
+            return ["OK"]
+        return ["OK"] if s == "CMM0" else ["?"]
 
     def _at(self, a: str) -> list[str]:
         flags = {"E": "echo", "S": "spaces", "H": "headers", "L": "linefeeds"}
@@ -189,6 +205,7 @@ class ElmSimulator:
             return ["OK"]
         if a.startswith("SP") and len(a) == 3:
             self.protocol = a[2]
+            self.pair = ""
             self.found = "" if a[2] == "0" else self.found
             return ["OK"]
         if a.startswith("SH") and len(a) in (5, 8):
@@ -255,6 +272,11 @@ class ElmSimulator:
         payload = bytes.fromhex(c)
         if not 1 <= len(payload) <= 8:
             return ["?"]
+        if self.pair:
+            if self.pair != "53" or self.pair_rate != self.second["rate"]:
+                return ["CAN ERROR"]
+            got = self.second["answers"].get((self.header[0], c))
+            return ["NO DATA"] if got is None else [self._format(self.header[0] + 8, bytes.fromhex(got), False)]
         out = []
         vp = self._vehicle_protocol()
         if self.thin is not None and self.protocol in "345" and self.protocol != "0":
@@ -410,7 +432,11 @@ class ElmSimulator:
                 if rest[1:].strip():                # a command right behind the stop character
                     self._pending = rest[1:]
                 break
-            fr = self._recv(0.05)
+            if self.pair:
+                time.sleep(0.005)
+                fr = CanFrame(0x091, bytes(8), False) if self.pair_rate == self.second["rate"] else None
+            else:
+                fr = self._recv(0.05)
             if fr is None or fr.error or fr.extended != extended:
                 continue
             try:

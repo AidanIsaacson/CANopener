@@ -54,6 +54,9 @@ def plan(offered: list, first: list, only_first: bool) -> tuple[list, list]:
     return (first, rest) if first and only_first else (first + rest, [])
 
 
+LISTEN_EVERY, LISTEN_S = 1.5, 0.25      # broadcast values: a quarter second of the bus this often
+
+
 class ObdStreamer:
     def __init__(self, client, gap: float = POLL_GAP):
         self.client = client            # core.obd.ObdClient
@@ -77,6 +80,8 @@ class ObdStreamer:
         self._heard: set = set()        # modules that answered something (labels)
         self._remembered: dict = {}     # id(OBDb command) -> date: refused when the car was last connected
         self._known_good: set = set()   # OBDb command IDs the car answered last time: asked first
+        self.listen = None              # listen(seconds): hear what the car broadcasts between questions (core.car_bus)
+        self._listened = 0.0
         self.rate = 0.0                 # answers per second
         self._running = False
         self._thread: threading.Thread | None = None
@@ -106,6 +111,7 @@ class ObdStreamer:
         that means 'not on this car' takes the command off the list (``not_asked``)."""
         from .. import uds
         from . import obdb
+        self._listen()
         key, mod = id(cmd), self._module(cmd)
         self._last[key] = self._module_last[mod] = time.time()
         try:
@@ -223,7 +229,18 @@ class ObdStreamer:
                 f"{'not asked again' if why.startswith('refused') else 'asked less'} ({why})"
                 for (mod, why), n in sorted(counts.items())]
 
+    def _listen(self):
+        """A moment of listening when its turn has come: nothing is sent, and the questions wait."""
+        if self.listen is None or time.time() - self._listened < LISTEN_EVERY:
+            return
+        try:
+            self.listen(LISTEN_S)
+        except OSError:
+            pass                            # (the link's trouble shows with the next question)
+        self._listened = time.time()
+
     def _read(self, item) -> int:
+        self._listen()
         fixed = item[1] in FIXED_PIDS
         if fixed and time.time() - self._fixed_t.get(item, 0.0) < FIXED_EVERY:
             time.sleep(self.gap)            # (nothing else to ask: don't spin)

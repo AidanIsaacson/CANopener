@@ -1,0 +1,628 @@
+{
+ "notice": "CANopener's own additions and corrections for OBDb's Ford-F-350 signalset (github.com/OBDb/Ford-F-350), which also fits the F-450 / F-550, from our own captures, in OBDb's format so they can be offered upstream. Not OBDb's data: their files are used unchanged, this sits on top (core/obdb.py, 'our own additions and corrections').",
+ "commands": [
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F46B"
+   },
+   "freq": 5,
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: the support byte is 30, the wide-range sensors at 4 degrees a step: 100 to 590 C, within about 5 of 22 0569 and 22 055D; OBDb read a constant 1197 C",
+   "signals": [
+    {
+     "id": "CANOPENER_F350_EGR_T1",
+     "path": "Engine",
+     "name": "EGR temperature, sensor 1 (hot side)",
+     "fmt": {
+      "bix": 8,
+      "len": 8,
+      "max": 980,
+      "mul": 4,
+      "add": -40,
+      "unit": "celsius"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_EGR_T2",
+     "path": "Engine",
+     "name": "EGR temperature, sensor 2 (cooled)",
+     "fmt": {
+      "bix": 16,
+      "len": 8,
+      "max": 980,
+      "mul": 4,
+      "add": -40,
+      "unit": "celsius"
+     }
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F478"
+   },
+   "freq": 5,
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: a support byte (0F), then four sensors of 16 bits / 10 - 40, as Mode 01 78: 176 to 590 C with 22 03F4 and 22 03F5; OBDb read a constant 345 C",
+   "signals": [
+    {
+     "id": "CANOPENER_F350_EGT_1",
+     "path": "Engine",
+     "name": "Exhaust gas temperature, bank 1 sensor 1",
+     "fmt": {
+      "bix": 8,
+      "len": 16,
+      "max": 6513,
+      "div": 10,
+      "add": -40,
+      "unit": "celsius"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_EGT_2",
+     "path": "Engine",
+     "name": "Exhaust gas temperature, bank 1 sensor 2",
+     "fmt": {
+      "bix": 24,
+      "len": 16,
+      "max": 6513,
+      "div": 10,
+      "add": -40,
+      "unit": "celsius"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_EGT_3",
+     "path": "Engine",
+     "name": "Exhaust gas temperature, bank 1 sensor 3",
+     "fmt": {
+      "bix": 40,
+      "len": 16,
+      "max": 6513,
+      "div": 10,
+      "add": -40,
+      "unit": "celsius"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_EGT_4",
+     "path": "Engine",
+     "name": "Exhaust gas temperature, bank 1 sensor 4",
+     "fmt": {
+      "bix": 56,
+      "len": 16,
+      "max": 6513,
+      "div": 10,
+      "add": -40,
+      "unit": "celsius"
+     }
+    }
+   ]
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F48B"
+   },
+   "freq": 5,
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: as Mode 01 8B: the status byte went 02 to 03 as a regeneration began, just as the bus said so, with the trigger at 100 %; OBDb read a constant 2944",
+   "signals": [
+    {
+     "id": "CANOPENER_F350_REGEN",
+     "path": "Engine",
+     "name": "DPF regeneration",
+     "fmt": {
+      "bix": 15,
+      "len": 1,
+      "map": {
+       "0": {
+        "description": "Not running",
+        "value": "NOT_RUNNING"
+       },
+       "1": {
+        "description": "Running",
+        "value": "RUNNING"
+       }
+      }
+     }
+    },
+    {
+     "id": "CANOPENER_F350_REGEN_TRIGGER",
+     "path": "Engine",
+     "name": "DPF regeneration trigger",
+     "fmt": {
+      "bix": 16,
+      "len": 8,
+      "max": 100,
+      "mul": 100,
+      "div": 255,
+      "unit": "percent"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_REGEN_MIN",
+     "path": "Engine",
+     "name": "Average time between DPF regenerations",
+     "fmt": {
+      "bix": 24,
+      "len": 16,
+      "max": 65535,
+      "unit": "minutes"
+     }
+    },
+    {
+     "id": "CANOPENER_F350_REGEN_KM",
+     "path": "Engine",
+     "name": "Average distance between DPF regenerations",
+     "fmt": {
+      "bix": 40,
+      "len": 16,
+      "max": 65535,
+      "unit": "kilometers"
+     }
+    }
+   ]
+  }
+ ],
+ "confirmed": [
+  {
+   "hdr": "720",
+   "cmd": {
+    "22": "404C"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Odometer (Instrument panel): median 0.5 km from the odometer on the bus, 3 readings, over a range of 9"
+  },
+  {
+   "hdr": "726",
+   "cmd": {
+    "22": "4029"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: 12V battery temperature: median 0 °C from the battery temp on the bus, 10 readings, over a range of 2"
+  },
+  {
+   "hdr": "726",
+   "cmd": {
+    "22": "402A"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: 12V battery voltage: median 0.04 V from 01 42, 12 readings, over a range of 0.1"
+  },
+  {
+   "hdr": "726",
+   "cmd": {
+    "22": "41E8"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Vehicle battery b voltage: median 0.04 V from 01 42, 12 readings, over a range of 0.1"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "038F"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Coolant temperature: median 0.36 °C from 01 05, 11 readings, over a range of 15"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "03F3"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Sump oil temperature measured: median 0 °C from 01 5C, 11 readings, over a range of 18"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "03F4"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Exhaust gas temperature 1: median 2 °C from 01 78 sensor 1, 12 readings, over a range of 251"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "03F5"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Exhaust gas temperature 2: median 1.5 °C from 01 78 sensor 2, 12 readings, over a range of 398"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0429"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Fuel temperature a: median 0.27 °C from 01 6D rail temp, 11 readings, over a range of 10"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "051C"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Charge air temperature: median 1 °C from 01 77, 11 readings, over a range of 19"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0522"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Fuel temperature: median 0 °C from 01 6D rail temp, 11 readings, over a range of 10"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "054B"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Oil life remaining: median 0 % from the oil life on the bus, 11 readings, over a range of 0"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "055D"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Exhaust gas recirculation cooler outlet temperature: median 2.1 °C from 01 6B (wide range) sensor 2, 11 readings, over a range of 48"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0569"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Exhaust gas recirculation cooler inlet temperature: median 4.2 °C from 01 6B (wide range) sensor 1, 11 readings, over a range of 412"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0579"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Diesel particulate filter soot load, variant 2: median 0.61 % from 01 8B trigger, 11 readings, over a range of 26.7"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "0604"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: A/C refrigerant pressure: median 3 kPa from the A/C pressure on the bus, 11 readings, over a range of 250"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "1505"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Vehicle speed, high resolution: median 0.81 km/h from 01 0D, 9 readings, over a range of 99"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "1E1B"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Actual output shaft speed: median 6.8 rpm from the shaft speed on the bus, 12 readings, over a range of 3.76e+03"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "DD01"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Odometer: median 0 km from the odometer on the bus, 13 readings, over a range of 34"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "DD05"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Exterior ambient temperature: median 0 °C from 01 46, 9 readings, over a range of 4"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F404"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Engine load: median 3.1 % from 01 04, 9 readings, over a range of 100"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F405"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Cylinder head temperature: median 0 °C from 01 05, 9 readings, over a range of 14"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F40B"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Manifold pressure: median 1 psi from 01 0B, 9 readings, over a range of 20"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F40C"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Engine speed: median 6 rpm from 01 0C, 9 readings, over a range of 1.27e+03"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F40D"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Vehicle speed: median 1 km/h from 01 0D, 9 readings, over a range of 99"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F40F"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Intake temperature, alternate: median 1 °C from 01 0F, 9 readings, over a range of 20"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F41F"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Engine run time: median 5 s from 01 1F, 9 readings, over a range of 1.26e+03"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F42F"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Fuel level: median 2.2e-05 % from 01 2F, 9 readings, over a range of 7.45"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F430"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Warm-ups since DTC clear: median 0 from 01 30, 9 readings, over a range of 1"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F431"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Distance since DTC clear: median 0 km from 01 31, 9 readings, over a range of 32"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F43C"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Catalyst temperature: median 1.1 °C from 01 3C, 9 readings, over a range of 249"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F442"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Battery voltage: median 0 V from 01 42, 9 readings, over a range of 0.1"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F446"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Ambient air temperature: median 0 °C from 01 46, 9 readings, over a range of 4"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F45E"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Engine fuel rate: median 1.2 L from 01 5E, 7 readings, over a range of 29.8"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F462"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Actual engine percent torque: median 2 % from 01 62, 9 readings, over a range of 85"
+  },
+  {
+   "hdr": "7E0",
+   "cmd": {
+    "22": "F463"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Engine reference torque: median 0 N·m from 01 63, 8 readings, over a range of 0"
+  },
+  {
+   "hdr": "7E1",
+   "cmd": {
+    "22": "DD01"
+   },
+   "filter": {
+    "years": [
+     2019
+    ]
+   },
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, drive of 2026-12-28: Transmission odometer: median 0 km from the odometer on the bus, 13 readings, over a range of 34"
+  }
+ ]
+}

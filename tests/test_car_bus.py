@@ -1,0 +1,111 @@
+"""What a car broadcasts by itself (core.car_bus): the shipped files, the decoding (checked on frames of
+our 2019 F-550), and an adapter listening for it between questions."""
+
+import json
+import os
+import re
+
+import pytest
+
+from canopener.can.frame import CanFrame
+from canopener.core import car_bus
+from canopener.core.live import ObdLiveData
+from canopener.obd import vin
+
+F550 = "1FDUF5GT3KDA00001"      # (the serial number is made up)
+
+
+def _ford():
+    return car_bus.pick(vin.decode(F550))
+
+
+def test_the_vin_picks_the_model():
+    assert _ford().name == "Ford Super Duty"
+    for other in ("1FTFW1ET5DFC10312", "1FDUF5GT3BDA00001", "1HGCM82633A004352"):   # an F-150, a 2011, a Honda
+        assert car_bus.pick(vin.decode(other)) is None
+    assert car_bus.pick(None) is None
+
+
+def test_shipped_files_say_what_each_value_was_checked_against():
+    folder = car_bus.folders()[1]
+    for name in os.listdir(folder):
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            doc = json.load(f)
+        bus = car_bus.parse(doc)
+        assert doc["source"] and len({v.key for v in bus.values}) == len(bus.values)
+        for v in bus.values:
+            assert v.evidence and re.search(r"20\d\d", v.evidence), v.name
+            assert 0 <= v.byte * 8 + 7 - v.bit <= 64 - v.bits, v.name
+
+
+def test_frames_of_the_truck_decode():
+    """Real frames (2026-12-28), and what the truck answered to the same question at the time."""
+    live = ObdLiveData()
+    live.use_bus(_ford())
+    t = 1000.0
+    frames = {0x204: "c1df7d04fe000000", 0x202: "0434000060b513b5", 0x156: "8f93000003000000",
+              0x171: "3571600000000000", 0x175: "000000004000068b", 0x430: "0b03ff9c66411391",
+              0x242: "00392000e1000001", 0x14C: "0000a00000fa0000", 0x042: "0102"}
+    live._feed([CanFrame(i, bytes.fromhex(d), False, t) for i, d in frames.items()])
+    got = {r.sig.name: r for r in live.rows.values()}
+    assert got["Engine speed"].value == pytest.approx(2556)
+    assert got["Vehicle speed"].value == pytest.approx(50.45)
+    assert got["Engine coolant temp"].value == 83 and got["Engine oil temp"].value == 87
+    assert got["Gear"].value == 3 and got["Odometer"].value == 262044 and got["DEF level"].value == 100
+    assert got["Battery voltage"].value == pytest.approx(14.06, abs=.01)
+    regen = got["DPF regeneration"]
+    assert regen.sig.text(regen.value) == "running"
+    row = got["Gear"]
+    assert live.source_label(row.sa) == "Heard on the bus" and live.ids(row) == ("Bus", "171")
+    assert live.matches(row.key, "heard on") and row.key not in live.polled()
+    live.use_bus(None)
+    n = len(live.rows)
+    live._feed([CanFrame(0x165, bytes(8), False, t)])
+    assert len(live.rows) == n
+
+
+def test_all_ones_is_no_value_and_enums_read_as_words():
+    v = car_bus.BusValue(0x100, 0, 7, 8, "x")
+    assert v.decode(b"\xff") is None and v.decode(b"\x10") == 16 and v.decode(b"") is None
+    brake = next(v for v in _ford().values if v.name == "Brake pedal")
+    assert brake.text(1) == "released" and brake.text(2) == "pressed" and brake.text(3) is None
+
+
+def test_the_streamer_listens_between_questions():
+    from types import SimpleNamespace
+
+    from canopener.core import obd_stream
+    asked, heard = [], []
+    client = SimpleNamespace(available=True, read_pid=lambda *a: asked.append(a) or 1, session=None)
+    st = obd_stream.ObdStreamer(client)
+    st.listen = heard.append
+    for _ in range(3):
+        st._read((0x7E8, 0x0C))
+    assert len(asked) == 3 and heard == [obd_stream.LISTEN_S]       # once, not before every question
+    st._listened = 0.0
+    st.listen = lambda s: (_ for _ in ()).throw(OSError("gone"))
+    st._read((0x7E8, 0x0C))                                         # a lost link shows with the question instead
+    assert len(asked) == 4
+
+
+def test_the_handheld_hears_the_car_once_its_vin_is_known():
+    """DeviceContext: the VIN picks the broadcast list, Live and the streamer use it, a step says so, and
+    car.listen switches it off."""
+    from types import SimpleNamespace
+
+    from canopener.core.settings import Settings
+    from canopener.device.context import DeviceContext
+    ctx = DeviceContext(Settings())
+    try:
+        ctx.car = SimpleNamespace(obdb_commands=[], obdb_decoder=lambda: None, report=SimpleNamespace(
+            vin=F550, vin_info=vin.decode(F550), extended="", modules=[]))
+        ctx.session = SimpleNamespace(backend=SimpleNamespace(listen=lambda s: 0))
+        ctx.obd_streamer = SimpleNamespace(listen=None, extra=None, recall=lambda m: None)
+        ctx._car_extended()
+        assert ctx.obd_live.bus.name == "Ford Super Duty" and ctx.obd_streamer.listen is not None
+        assert "broadcasts: Ford Super Duty" in ctx.car_steps[-1].text
+        ctx.car_set_listen(False)
+        assert ctx.obd_live.bus is None and ctx.obd_streamer.listen is None
+    finally:
+        ctx.session = ctx.obd_streamer = ctx.car = None
+        ctx.shutdown()

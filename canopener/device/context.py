@@ -645,6 +645,7 @@ class DeviceContext:
         self.obd_codes = None
         self.car, self.car_report, self.car_steps = None, None, []
         self.obd_live.use_obdb(None)
+        self.obd_live.use_bus(None)
         self.obd_live.place = getattr(conn.session.backend, "module_label", None)
         self.j1939_live.clear()
         self.obd_live.clear()
@@ -1049,7 +1050,7 @@ class DeviceContext:
         """After connecting to a car, before any scan: its VIN picks the OBDb signalset, so the
         maker's own values are in Live straight away (they only came with a Scan before). Reads the
         VIN only (one Mode 09 request)."""
-        from ..core import car_memory, carscan
+        from ..core import car_bus, car_memory, carscan
         if self.car is not None or self.obd_client is None or not self.obd_client.available \
                 or self.protocol != profiles.OBD2 or self.settings.get("car.extended") == "-":
             return False
@@ -1069,11 +1070,15 @@ class DeviceContext:
             return scan
 
         def done(scan):
-            if scan is None or not scan.obdb_commands or self.car is not None:
+            if scan is None or self.car is not None:
+                return
+            if not scan.obdb_commands and car_bus.pick(scan.report.vin_info) is None:
                 return
             self.car = scan
             self._car_extended()
-            self.toast(f"Extended live data: {scan.report.extended} (from the VIN)")
+            what = [scan.report.extended] if scan.obdb_commands else []
+            what += [f"{self.obd_live.bus.name} bus values"] if self.obd_live.bus is not None else []
+            self.toast(f"Extended live data: {', '.join(what)} (from the VIN)")
         return self.run_job("Reading the VIN", work, done)
 
     # --- clearing codes (changes the vehicle: screens confirm first, default No) ---
@@ -1334,10 +1339,27 @@ class DeviceContext:
             self.toast(self.car_report.extended_why.split("; ")[1] if "; " in self.car_report.extended_why
                        else self.car_report.extended_why)
 
+    def car_set_listen(self, on: bool):
+        """Show the values a known model broadcasts in Live (``core.car_bus``), or not."""
+        self.settings.set("car.listen", bool(on))
+        if self.car is not None:
+            self._car_extended()
+
     def _car_extended(self):
         """An installed OBDb signalset's values: decoded in Live, asked for while streaming."""
         cmds = list(self.car.obdb_commands) if self.car is not None else []
         self.obd_live.use_obdb(self.car.obdb_decoder() if cmds else None)
+        from ..core import car_bus, carscan
+        listen = self.car is not None and self.settings.get("car.listen")
+        bus = car_bus.pick(self.car.report.vin_info) if listen else None
+        hear = getattr(self.session.backend, "listen", None) if self.session is not None else None
+        self.obd_live.use_bus(bus)
+        if self.obd_streamer is not None:
+            self.obd_streamer.listen = hear if bus is not None else None    # (a CAN adapter hears it all anyway)
+        if bus is not None:
+            self.car_steps.append(carscan.Step(time.time(), carscan.NOTE, f"Live data also shows what this car "
+                                               f"broadcasts: {bus.name}, {len(bus.values)} values",
+                                               "listened to between questions, nothing sent for it"))
         if self.obd_streamer is not None:
             self.obd_streamer.extra = cmds
             mem = self._car_memory()

@@ -86,6 +86,7 @@ SECOND_BUS_LISTEN, SECOND_BUS_ASK = "STP51", "STP53"
 SECOND_BUS_RATES = (500000, 125000)
 SECOND_BUS_HEARD = 5        # whole frames heard in half a second: a live bus at that speed
 SLOW_SERVICES = {0x04, 0x08, 0x11, 0x14, 0x31}
+RECONNECT_REST = 1.5        # an adapter just disconnected from resets the next connection for about a second
 SEARCH_RETRY = 5.0          # after a failed protocol search (key off), don't search again this soon
 TRACE_ENV = "CANOPENER_ELM_TRACE"   # a file: every command and reply line goes there (for debugging)
 
@@ -257,13 +258,18 @@ class RfcommStream(SocketStream):
     def open(self):
         if not bluetooth_supported():
             raise ElmError(NO_BT_SOCKETS)
-        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
-        s.settimeout(CONNECT_TIMEOUT)
-        try:
-            s.connect((self.address, self.channel))
-        except OSError as e:
-            s.close()
-            raise OSError(e.errno, _rfcomm_problem(e, self.address)) from e
+        for tries_left in (1, 0):
+            s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+            s.settimeout(CONNECT_TIMEOUT)
+            try:
+                s.connect((self.address, self.channel))
+                break
+            except OSError as e:
+                s.close()
+                if tries_left and isinstance(e, ConnectionResetError):
+                    time.sleep(RECONNECT_REST)      # it was only just let go of (a vLinker MC+ needs a second)
+                    continue
+                raise OSError(e.errno, _rfcomm_problem(e, self.address)) from e
         s.settimeout(None)
         self.sock = s
 
@@ -523,6 +529,7 @@ class ElmBackend(CanBackend):
         self._fc: int | None = None         # the flow-control header set with ATFCSH (None: automatic)
         self.second_ids: set[int] = set()   # request IDs that live on the connector's second CAN bus
         self.second_rate: int | None = None  # its bitrate, once listened for (0: nothing heard there)
+        self._silent_set = False            # ATCSM1 sent on this connection
         self._on_second = False             # the adapter is on it right now
         self.home_protocol = ""             # the protocol the vehicle answered OBD-II on (before any switch)
         self._search_failed = 0.0           # when the last protocol search found no vehicle
@@ -602,6 +609,7 @@ class ElmBackend(CanBackend):
             self._apply_bus(self.bus)
         self._at(f"ATSP{self.protocol_choice}")
         self._header, self._filter, self._fc = None, None, None
+        self._on_second = self._silent_set = False
         if self.protocol_choice == J1939_PROTOCOL:
             self._init_j1939()
         elif self.protocol_choice == "0":
@@ -945,6 +953,50 @@ class ElmBackend(CanBackend):
                     self._at("ATCAF1")
                     self._second(False)
         return self.second_rate
+
+    def listen(self, seconds: float) -> int:
+        """Hear the OBD-II bus for a moment between questions: every frame on it is delivered like an
+        answer. The adapter stays silent. Returns how many frames came."""
+        if self.noncan or self.j1939 or not self.protocol:
+            return 0
+        with self._lock:
+            if not self.is_open:
+                return 0
+            if self._on_second:
+                self._second(False)
+            if self._filter:
+                self._at("ATAR")
+                self._filter = ""
+                self._header = None
+            if not self._silent_set:
+                self.command("ATCSM1")              # (the default; an adapter without it only listens anyway)
+                self._silent_set = True
+            self._at("ATCAF0")
+            n = 0
+            try:
+                self._drain()
+                self.stream.write(b"ATMA\r")
+                buf, end = b"", time.time() + seconds
+                while time.time() < end and PROMPT not in buf:
+                    got = self.stream.read_some(min(0.05, max(0.0, end - time.time())))
+                    now = time.time()
+                    *done, buf = (buf + (got or b"")).replace(b"\n", b"\r").split(b"\r")
+                    for raw in done:
+                        parsed = parse_frame_line(raw.decode("ascii", "replace").strip(), self.extended)
+                        if parsed is not None:
+                            n += 1
+                            self._queue.put(CanFrame(parsed[0], parsed[1], self.extended, now))
+                if PROMPT not in buf:               # (else it stopped by itself: BUFFER FULL)
+                    self.stream.write(b"\r")
+                    self._read_raw_until_prompt(1.0)
+            except OSError as e:
+                self.link_error = str(e) or "connection to the OBD adapter lost"
+                self.is_open = False
+                raise OSError(self.link_error) from e
+            finally:
+                if self.is_open:
+                    self._at("ATCAF1")
+            return n
 
     def _second(self, on: bool):
         """Move the adapter to the second bus, or back to the vehicle's OBD-II protocol."""

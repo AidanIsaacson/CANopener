@@ -173,6 +173,11 @@ def _egt(pid: int, bank: int) -> Pid:
         (f"sensor {s + 1}", "°C", _bit(0, s, lambda d, s=s: _u16(d, 1 + 2 * s) / 10 - 40)) for s in range(4)))
 
 
+def _loop(status: int) -> str:
+    """A boost / vane control status (2 bits): whether the engine is steering by its sensor."""
+    return {1: "open loop", 2: "closed loop", 3: "fault"}.get(status & 3, "off")
+
+
 def _nte(pid: int, what: str) -> Pid:
     # One status byte: bit 0 inside the not-to-exceed control area, bit 1 outside it. On a 2019 F-550
     # (2026-12-14): 01 at higher load (median 51 %, highway), 02 everywhere else, idle included.
@@ -208,9 +213,9 @@ _NAMED = {
     0x75: "Turbocharger A temperatures", 0x76: "Turbocharger B temperatures",
     0x7D: "NOx not-to-exceed area status", 0x7E: "PM not-to-exceed area status",
     0x81: "Emission control device run time (AECD 1-5)", 0x82: "Emission control device run time (AECD 6-10)",
-    0x86: "Particulate matter sensor", 0x88: "SCR inducement system",
+    0x86: "Particulate matter sensor",
     0x89: "Emission control device run time (AECD 11-15)", 0x8A: "Emission control device run time (AECD 16-20)",
-    0x8C: "Wide-range O2 sensors", 0x8F: "PM sensors, banks 1 and 2", 0x90: "WWH-OBD system information",
+    0x8C: "Wide-range O2 sensors", 0x90: "WWH-OBD system information",
     0x91: "WWH-OBD system information (2)", 0x92: "Fuel system control", 0x93: "WWH-OBD counters supported",
     0x94: "NOx warning and inducement system", 0x98: "Exhaust gas temp sensors bank 1 (more)",
     0x99: "Exhaust gas temp sensors bank 2 (more)", 0x9A: "Hybrid / EV battery voltage", 0x9C: "O2 sensor data",
@@ -314,7 +319,12 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("error B", "%", _bit(0, 5, _trim(6))))),
     _each(0x6A, "Diesel intake air flow control", ("commanded A", "position A", "commanded B", "position B"), "%",
           lambda d, n: d[1 + n] * 100 / 255),
-    _each(0x6B, "EGR temp", _B1B2, "°C", lambda d, n: d[1 + n] - 40.0),
+    # Support bits 0-3: the four sensors at 1 °C a step; 4-7: the same four on a wide range, 4 °C a step (our
+    # 2019 F-550, 30 xx xx, 2026-12-28: x4 - 40 follows its EGR cooler inlet and outlet sensors, Ford's
+    # 22 0569 and 22 055D, within a few °C from 100 to 400 °C).
+    Pid(0x6B, "EGR temp", 5, fields=tuple(
+        (label, "°C", lambda d, n=n: d[1 + n] * 4 - 40.0 if d[0] & (0x10 << n) else
+         d[1 + n] - 40.0 if d[0] & (1 << n) else None) for n, label in enumerate(_B1B2))),
     _each(0x6C, "Throttle actuator control", ("commanded A", "position A", "commanded B", "position B"), "%",
           lambda d, n: d[1 + n] * 100 / 255),
     Pid(0x6D, "Fuel pressure control", 11, fields=(
@@ -326,15 +336,22 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
         ("rail temp B", "°C", _bit(0, 5, _temp(10))))),
     _each(0x6F, "Turbocharger compressor inlet pressure", ("sensor A", "sensor B"), "kPa",
           lambda d, n: float(d[1 + n])),
-    _each(0x70, "Boost pressure", ("commanded A", "sensor A", "commanded B", "sensor B"), "kPa",
-          lambda d, n: _u16(d, 1 + 2 * n) / 32, nbytes=10, bits=(0, 1, 3, 4)),
+    Pid(0x70, "Boost pressure", 10, fields=(
+        ("commanded A", "kPa", _bit(0, 0, lambda d: _u16(d, 1) / 32)),
+        ("sensor A", "kPa", _bit(0, 1, lambda d: _u16(d, 3) / 32)),
+        ("control A ?", "", _bit(0, 2, lambda d: _loop(d[9]))),
+        ("commanded B", "kPa", _bit(0, 3, lambda d: _u16(d, 5) / 32)),
+        ("sensor B", "kPa", _bit(0, 4, lambda d: _u16(d, 7) / 32)),
+        ("control B ?", "", _bit(0, 5, lambda d: _loop(d[9] >> 2))))),
     # VGT: support bits in A, then commanded and actual vane position for turbo A and B (the J1979 layout,
     # like 0x69 / 0x6C). Our 2019 F-550 6.7 diesel's recordings (2026-12-14, 286 answers, all 07 xx 06 00 00 02):
     # commanded A averages 82 % at idle and 41-49 % above 1500 rpm, as a VGT's vanes do; position A never moved
-    # off 2.4 %, so it's marked ?, and turbo B (not supported there) too. The status byte (F) isn't decoded.
+    # off 2.4 %, so it's marked ?, and turbo B (not supported there) too. The status byte (F), like boost's (70),
+    # was 1 at idle and with the pedal up, 2 under load (2026-12-28, 28 rounds, the two always alike but once).
     Pid(0x71, "Variable geometry turbo", 6, fields=(
         ("commanded A", "%", _bit(0, 0, lambda d: d[1] * 100 / 255)),
         ("position A ?", "%", _bit(0, 1, lambda d: d[2] * 100 / 255)),
+        ("control A ?", "", _bit(0, 2, lambda d: _loop(d[5]))),
         ("commanded B ?", "%", _bit(0, 3, lambda d: d[3] * 100 / 255)),
         ("position B ?", "%", _bit(0, 4, lambda d: d[4] * 100 / 255)))),
     _each(0x73, "Exhaust pressure", ("bank 1", "bank 2"), "kPa", lambda d, n: _u16(d, 1 + 2 * n) / 100, nbytes=5),
@@ -367,12 +384,36 @@ PIDS: dict[int, Pid] = {p.pid: p for p in [
     Pid(0x9D, "Fuel rate (mass)", 4, fields=(
         ("engine", "g/s", lambda d: _u16(d) / 50), ("vehicle", "g/s", lambda d: _u16(d, 2) / 50))),
     Pid(0x9E, "Engine exhaust flow rate", 2, "kg/h", lambda d: _u16(d) / 5),
-    Pid(0x9B, "DEF sensor", 4, fields=(("tank level", "%", lambda d: d[3] * 100 / 255),)),
+    # Support bits, concentration, temperature, level. F-550 (2026-12-28): 3F 7F 34 FF and 3F 80 34 FF: 31.75 -
+    # 32 % at 0.25 a step (DEF is 32.5 % urea) and 12 °C with 11-12 °C outside; both marked ? until seen to move.
+    Pid(0x9B, "DEF sensor", 4, fields=(
+        ("concentration ?", "%", lambda d: d[1] / 4 if d[0] & 0x3F == 0x3F else None),
+        ("temperature ?", "°C", lambda d: d[2] - 40.0 if d[0] & 0x3F == 0x3F else None),
+        ("tank level", "%", lambda d: d[3] * 100 / 255))),
+    # Bytes F-G tick once a kilometre with the odometer (F-550, 2026-12-28: 2001 -> 2012 as it went
+    # 262042 -> 262053): the distance into the present 10,000 km block. The rest of the block counters
+    # are shown when they aren't 0; the state byte raw.
+    Pid(0x88, "SCR inducement", 13, fields=(
+        ("state ?", "", lambda d: "off" if d[0] == 0 else f"0x{d[0]:02X}"),
+        ("distance in this 10,000 km block", "km", lambda d: float(_u16(d, 5))),
+        *((f"counter {n} ?", "km", lambda d, i=i: float(_u16(d, i)) or None)
+          for n, i in ((1, 1), (2, 3), (4, 7), (5, 9), (6, 11))))),
+    # Support bits, then per bank a status byte and a sensor reading (0.01 % a step). F-550: status 1 most of
+    # the time, 2 now and then for a while (the sensor burning itself clean, most likely), reading 0.
+    Pid(0x8F, "PM sensor", 7, fields=tuple(
+        f for b in (1, 2) for f in (
+            (f"bank {b} ?", "", _bit(0, 2 * b - 2, lambda d, i=3 * b - 2: ("measuring" if d[i] & 1 else
+                                                                             "regenerating" if d[i] & 2 else "off"))),
+            (f"bank {b} output ?", "%", _bit(0, 2 * b - 1, lambda d, i=3 * b - 1: _s16(d, i) / 100))))),
     Pid(0xA2, "Cylinder fuel rate", 2, "mg/stroke", lambda d: _u16(d) / 32),
     Pid(0xA4, "Transmission gear", 4, fields=(
         ("actual gear", "", _bit(0, 0, lambda d: float(d[1] >> 4))),
         ("gear ratio", "", _bit(0, 1, lambda d: _u16(d, 2) / 1000)))),
-    Pid(0xA5, "DEF dosing", 4, fields=(("commanded", "%", _bit(0, 0, lambda d: d[1] / 2)),)),
+    # The second value only climbs, with the dosing, and starts over with each drive (F-550, 2026-12-28): the DEF
+    # used so far. At 0.5 mL a step it came to 1.4 % of the fuel burnt meanwhile, about right: marked ?.
+    Pid(0xA5, "DEF dosing", 4, fields=(
+        ("commanded", "%", _bit(0, 0, lambda d: d[1] / 2)),
+        ("used this drive ?", "mL", _bit(0, 1, lambda d: _u16(d, 2) / 2)))),
     Pid(0xA6, "Odometer", 4, "km", lambda d: int.from_bytes(d[:4], "big") / 10),
     # Support bits, then PTO / automatic transmission / manual transmission / glow plug lamp states.
     # F-550 (2026-12-14): 0F 00 only standing at idle, 0F 02 whenever moving: bit 1 = in drive.

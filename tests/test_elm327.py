@@ -2,6 +2,7 @@
 what it refuses, and the OBD-II / UDS clients running through it unchanged."""
 
 import os
+import threading
 import time
 
 import pytest
@@ -595,3 +596,106 @@ def test_a_silent_address_doesnt_wait_out_the_clients_timeout(elm):
     assert time.time() - t0 < 1.5 and elm.session.backend.no_answer
     assert probe(elm.session, Target(0x7E0, 0x7E8), timeout=3.0)          # the engine still answers
     assert not elm.session.backend.no_answer
+
+
+# --- a second CAN bus on pins 3 and 11, and other testers on the bus (2019 F-550, 2026-12-28) ---------------
+def test_modules_on_the_connectors_second_bus_are_reached(elm):
+    """The bus is found by listening (never by asking at a guessed speed); a module known to be there is
+    asked there, everything else on the first bus, back and forth."""
+    from canopener.core.uds import probe
+    from canopener.uds.target import Target
+    b, sim = elm.session.backend, elm.simulator.adapter
+    ipc, ecm = Target(0x720, 0x728), Target(0x7E0, 0x7E8)
+    assert b.find_second_bus() == 0                                 # not an STN chip: not even tried
+    assert "STP51" not in sim.commands
+    b.stn, b.second_rate = "STN1151 v4.3.2", None
+    sim.second = {"rate": 500000, "answers": {(0x720, "3E00"): "027E00"}}
+    sim.commands.clear()
+    assert b.find_second_bus() == 500000 and b.find_second_bus() == 500000
+    assert sim.commands.count("STP51") == 1 and "ATCSM1" in sim.commands
+    assert not [c for c in sim.commands if c[:2] not in ("AT", "ST")]       # nothing was sent on it
+    assert probe(elm.session, ipc) == b""                           # on the first bus it's silent
+    b.second_ids.add(0x720)
+    assert probe(elm.session, ipc)[:1] == b"\x7e"
+    assert probe(elm.session, ecm) and not b._on_second             # and back for the engine
+    assert probe(elm.session, ipc)[:1] == b"\x7e" and b._on_second
+    sim.second["rate"] = 125000                                     # the usual MS-CAN speed is found too
+    b.second_rate = None
+    assert b.find_second_bus() == 125000
+    sim.second["rate"] = 83333                                      # traffic at a speed we don't know: left alone
+    b.second_rate = None
+    assert b.find_second_bus() == 0 and probe(elm.session, ecm)
+
+
+def test_a_car_scan_asks_the_silent_addresses_on_the_second_bus(elm):
+    from canopener.core import car_memory, carscan
+    b, sim = elm.session.backend, elm.simulator.adapter
+    b.stn = "STN1151 v4.3.2"
+    sim.second = {"rate": 500000, "answers": {(0x720, "3E00"): "027E00"}}
+    scan = carscan.CarScan(elm.session, read_codes=False)
+    scan.report.vin = "1FDUF5GT3KDA00001"
+    from canopener.uds.target import Target
+    n = scan._find_second_bus([(Target(0x720, 0x728), "OBDb signalset", None), (Target(0x760, 0x768), "x", None)])
+    m = scan.report.modules
+    assert n == 1 and [x.where() for x in m] == ["720"] and m[0].second_bus
+    assert b.second_ids == {0x720}                                  # the silent one isn't sent there again
+    scan._remember_found()
+    b.second_ids, b.second_rate = set(), None                       # the next connection, before any scan
+    assert car_memory.route(scan.report.vin, b) == 1 and b.second_ids == {0x720}
+
+
+def test_listening_between_questions_delivers_the_broadcasts(elm):
+    b, sim = elm.session.backend, elm.simulator.adapter
+    before = elm.session.frame_count
+    stop = threading.Event()
+
+    def talk():
+        while not stop.is_set():
+            sim.car.backend.send(CanFrame(0x204, bytes(8), False))
+            time.sleep(0.01)
+    t = threading.Thread(target=talk, daemon=True)
+    t.start()
+    try:
+        assert b.listen(0.4) > 5
+    finally:
+        stop.set()
+        t.join()
+    time.sleep(0.3)
+    assert elm.session.frame_count > before
+    assert sim.caf and b.command("010D1")[0].startswith("7E8")      # formatting is back on for questions
+
+
+def test_another_testers_answer_in_place_of_ours_is_noticed(elm, monkeypatch):
+    """With the count digit the adapter stops at the first answer on 7E8, which may be the one a dash cam
+    asked for: ask again without the digit."""
+    b = elm.session.backend
+    real, sent = b.command, []
+
+    def command(cmd, *a, **k):
+        sent.append(cmd)
+        return ["7E803410D5D"] if cmd == "01051" else real(cmd, *a, **k)
+    monkeypatch.setattr(b, "command", command)
+    b.send(CanFrame(0x7E0, bytes.fromhex("0201050000000000"), False))
+    assert sent[-2:] == ["01051", "0105"] and b.other_tester == 1
+    b.send(CanFrame(0x7E0, bytes.fromhex("02010D0000000000"), False))
+    assert sent[-1] == "010D1" and b.other_tester == 1
+
+
+def test_an_adapter_just_let_go_of_is_tried_once_more(monkeypatch):
+    calls = []
+
+    class Sock:
+        def __init__(self, *a): pass
+        def settimeout(self, t): pass
+        def close(self): pass
+        def connect(self, where):
+            calls.append(where)
+            if len(calls) < 2:
+                raise ConnectionResetError(104, "Connection reset by peer")
+    monkeypatch.setattr(elm327, "bluetooth_supported", lambda: True)
+    monkeypatch.setattr(elm327.socket, "AF_BLUETOOTH", 31, raising=False)
+    monkeypatch.setattr(elm327.socket, "BTPROTO_RFCOMM", 3, raising=False)
+    monkeypatch.setattr(elm327.socket, "socket", Sock)
+    monkeypatch.setattr(elm327, "RECONNECT_REST", 0)
+    elm327.RfcommStream("AA:BB:CC:DD:EE:FF").open()
+    assert len(calls) == 2

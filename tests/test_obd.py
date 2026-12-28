@@ -132,8 +132,21 @@ def test_diesel_and_aftertreatment_pids():
     assert PIDS[0x8D].values(b"\xff") == [("Throttle position G", 100.0, "%")]
     assert len(PIDS) >= 165
     # the F-550's VGT answers (2026-12-14): commanded A at idle and higher up, position A that never moved (?)
-    assert vals(0x71, bytes.fromhex("07D806000002")) == {"commanded A": 84.7059, "position A ?": 2.3529}
+    assert vals(0x71, bytes.fromhex("07D806000002")) == {"commanded A": 84.7059, "position A ?": 2.3529,
+                                                          "control A ?": "closed loop"}
     assert vals(0x71, bytes.fromhex("077406000002"))["commanded A"] == 45.4902
+    # ... and from its drive of 2026-12-28, each checked against something else on the truck (pids.py says what)
+    assert vals(0x6B, bytes.fromhex("3087250000")) == {"bank 1 sensor 1": 500.0, "bank 1 sensor 2": 108.0}
+    boost = vals(0x70, bytes.fromhex("070c900d19000000000100"))
+    assert boost["commanded A"] == 100.5 and boost["control A ?"] == "open loop"
+    assert vals(0x9B, bytes.fromhex("3f7f34ff")) == {
+        "concentration ?": 31.75, "temperature ?": 12.0, "tank level": 100.0}
+    assert vals(0x9B, bytes.fromhex("08000080")) == {"tank level": 50.1961}
+    assert vals(0x88, bytes.fromhex("000000000007d40000000000dc0000000000")) == {
+        "state ?": "off", "distance in this 10,000 km block": 2004.0, "counter 6 ?": 220.0}
+    assert vals(0x8F, bytes.fromhex("0301000000000000000000")) == {"bank 1 ?": "measuring", "bank 1 output ?": 0.0}
+    assert vals(0x8F, bytes.fromhex("0302000000"))["bank 1 ?"] == "regenerating"
+    assert vals(0xA5, bytes.fromhex("0303002f")) == {"commanded": 1.5, "used this drive ?": 23.5}
     # named but not decoded: the car's own bytes, said to be raw
     assert PIDS[0x72].values(bytes.fromhex("0102")) == [("Wastegate control", "01 02", "raw")]
     assert vals(0xA9, [1, 1, 0, 0]) == {"state": "on"} and vals(0xA9, [0, 1, 0, 0]) == {}

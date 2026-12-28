@@ -246,10 +246,15 @@ class ScanPage(Screen):
                 self.extended()
             elif what == "unconfirmed":
                 self.unconfirmed()
+            elif what == "listen":
+                self.listen()
             elif what == "forget":
                 self.ctx.car_forget()
         opts = [("Every step the scan took", "steps"), ("About the vehicle", "vehicle"),
                 ("Extended live data...", "extended"), ("OBDb values still being checked...", "unconfirmed")]
+        from ...core import car_bus
+        if self.ctx.car is not None and car_bus.pick(self.ctx.car.report.vin_info) is not None:
+            opts.append(("What this car broadcasts by itself...", "listen"))
         if self.ctx.car_report is not None:
             opts.append(("Save the report", "save"))
         if self.ctx.obd_streamer is not None and self.ctx.obd_streamer.not_asked():
@@ -269,6 +274,13 @@ class ScanPage(Screen):
         cur = bool(self.ctx.settings.get("car.extended_unconfirmed"))
         choose(self.app, "OBDb values still being checked", [("Leave them out", False), ("Show them, marked ?", True)],
                cur, self.ctx.car_set_unconfirmed)
+
+    def listen(self):
+        """Whether Live also shows what a known model broadcasts (``core.car_bus``)."""
+        from .base import choose
+        choose(self.app, "Values the car broadcasts",
+               [("Show them (heard between questions)", True), ("Leave them out", False)],
+               bool(self.ctx.settings.get("car.listen")), self.ctx.car_set_listen)
 
     def steps(self):
         lines = [s.line() for s in self.ctx.car_steps] or ["Nothing yet."]

@@ -23,6 +23,7 @@ from ..canopen import cob
 from ..j1939.ids import parse_id
 from ..j1939.signals import Signal, all_signals, id_signals
 from .canopen import id_src, node_src, source_name
+from .car_bus import HEARD
 
 HISTORY_SECONDS = 600
 RECENT_TEXTS = 8                # a text signal keeps the last few different messages it showed
@@ -331,6 +332,7 @@ class ObdLiveData(LiveData):
         self._seq = 0
         self.obdb = None                # core.obdb.Decoder: an installed signalset's values, when one is in use
         self._obdb_sigs: dict[str, ObdbSignal] = {}
+        self.bus = None                 # core.car_bus.CarBus: what this model broadcasts, when we know it
         self.place = None               # a connection's own name for a module: response ID -> text, '' for none
 
     def clear(self):
@@ -343,6 +345,10 @@ class ObdLiveData(LiveData):
     def use_obdb(self, decoder):
         """Decode an OBDb signalset's answers too (``core.obdb.Decoder``), or stop (None)."""
         self.obdb = decoder
+
+    def use_bus(self, bus):
+        """Show what the car broadcasts too (``core.car_bus.CarBus``), or stop (None)."""
+        self.bus = bus
 
     def _obdb_feed(self, fr):
         for ecu, sdef, value in self.obdb.feed(fr.can_id, fr.extended, bytes(fr.data), fr.timestamp):
@@ -368,6 +374,11 @@ class ObdLiveData(LiveData):
         for fr in frames:
             if fr.error:
                 continue
+            if self.bus is not None:
+                for sig, value in self.bus.feed(fr):
+                    row = self._row(sig, HEARD, value)
+                    if row is not None:
+                        row._update(fr.timestamp, value)
             if self.obdb is not None:
                 self._obdb_feed(fr)
             for ecu, r in self.sniffer.feed(fr.can_id, fr.extended, bytes(fr.data), fr.timestamp):
@@ -404,9 +415,13 @@ class ObdLiveData(LiveData):
     def source_label(self, ecu: int) -> str:
         """The module's name and CAN ID; on a car from before CAN, where the ID is only a stand-in,
         what it really is: 'engine (0x10)' (``ElmBackend.module_label``, given as ``place``)."""
+        if ecu == HEARD:
+            return "Heard on the bus"
         return (self.place(ecu) if self.place else "") or self.sniffer.label(ecu)
 
     def ids(self, row: LiveRow) -> tuple[str, str]:
+        if row.sa == HEARD:
+            return "Bus", f"{row.sig.can_id:03X}"
         if row.sig.pid is None:         # an OBDb value: its module's answer ID
             return "OBDb", f"{row.sa:X}"
         return f"{row.sig.pid:02X}", ""
