@@ -148,6 +148,7 @@ class Module:
     obd_ecu: int | None = None  # its OBD-II answer ID, when it's an emissions module
     probe_reply: bytes = b""
     snapshots: dict = field(default_factory=dict)     # code -> snapshot lines, once read
+    second_bus: bool = False    # it answers on the connector's second CAN bus (pins 3 and 11), not the first
     place: str = ""             # its address in words, where the CAN ID is only a stand-in (a non-CAN car)
 
     def title(self) -> str:
@@ -311,7 +312,7 @@ class CarScan:
                     break
                 self._examine(m)
             r.modules.sort(key=self._order)
-            if self.full and not self.stopping:
+            if not self.stopping and (self.full or any(m.second_bus for m in r.modules)):
                 self._remember_found()
             self.use_extended(self.extended_choice)
             if self.stopping:
@@ -495,16 +496,19 @@ class CarScan:
                 for m in car_memory.modules(vin)]
 
     def _remember_found(self):
-        """After a full scan: keep the modules it found by sweeping, so a quick scan asks them next time."""
+        """Keep the modules only a full scan's sweep found, so a quick scan asks them next time, and those on
+        the second bus, so their live values are asked there without a scan."""
         from . import car_memory
         r = self.report
         found = [{"request": m.target.request_id, "response": m.target.response_id, "extended": m.target.extended,
-                  "address": m.target.address, "title": m.title(), "found": time.strftime("%Y-%m-%d")}
-                 for m in r.modules if m.found_by == "sweep"]
+                  "address": m.target.address, "title": m.title(), "found": time.strftime("%Y-%m-%d"),
+                  "second_bus": getattr(self.session.backend, "second_rate", 0) if m.second_bus else 0}
+                 for m in r.modules if m.found_by == "sweep" or m.second_bus]
         if r.vin and found:
             try:
                 if car_memory.remember_modules(r.vin, found):
-                    self.step(NOTE, f"Kept {len(found)} module(s) only a full scan found, for this car's quick scans",
+                    self.step(NOTE, f"Kept {len(found)} module(s) " + ("only a full scan found, for this car's quick scans" if not any(
+                            m["second_bus"] for m in found) else "for this car, with the bus they're on"),
                               ", ".join(m["title"] or f"{m['request']:X}" for m in found))
             except OSError as e:
                 self.step(WARN, "Couldn't keep the modules this scan found", str(e))
@@ -516,6 +520,9 @@ class CarScan:
             r.gaps.append("ABS, airbags and the rest: this car is from before CAN, and those modules only "
                           "speak the maker's own protocol")
             return
+        if r.vin:
+            from . import car_memory
+            car_memory.route(r.vin, self.session.backend)       # known to be on the second CAN bus
         plan = self._plan()
         if not plan:
             return
@@ -530,7 +537,8 @@ class CarScan:
             if not reply:
                 continue
             hits += 1
-            m = Module(t, "", why, probe_reply=reply)
+            m = Module(t, "", why, probe_reply=reply,
+                       second_bus=t.request_id in getattr(self.session.backend, "second_ids", ()))
             if hint is not None:
                 m.kind, m.kind_why = hint.kind, hint.why(self.maker.make if self.maker else "")
                 m.protocol = hint.protocol
@@ -538,10 +546,45 @@ class CarScan:
                     m.name = hint.name
             r.modules.append(m)
             self.step(FOUND, f"A module answers at {t.label()}", m.kind_why or why)
+        hits += self._find_second_bus([p for i, p in enumerate(plan) if not replies.get(i)])
         if not self.full:
             r.gaps.append("quick scan: only the OBD-II modules and known addresses were asked (a full scan asks "
                           "every address)")
         self.step(NOTE, f"{hits} more module(s) found" if hits else "No other module answered at those addresses")
+
+    def _find_second_bus(self, silent: list) -> int:
+        """The addresses that stayed silent, asked again on the connector's second CAN bus (pins 3 and
+        11) when there's traffic on it: listened for first, nothing sent to find out."""
+        find = getattr(self.session.backend, "find_second_bus", None)
+        silent = [p for p in silent if not p[0].extended and p[0].address is None]
+        if find is None or not silent or self.stopping:
+            return 0
+        rate = find()
+        if not rate:
+            return 0
+        backend = self.session.backend
+        self.step(FOUND, f"A second CAN bus on the connector's pins 3 and 11 ({rate // 1000}k)",
+                  "heard by listening, nothing sent")
+        self.step(ASK, f"Asking the {len(silent)} silent address(es) there too", "UDS TesterPresent again")
+        known, hits = set(backend.second_ids), 0
+        ids = {t.request_id for t, _why, _hint in silent}
+        backend.second_ids |= ids
+        try:
+            replies = self._probe(silent)
+        finally:
+            backend.second_ids -= ids - known
+        for i, (t, why, hint) in enumerate(silent):
+            if not replies.get(i):
+                continue
+            hits += 1
+            backend.second_ids.add(t.request_id)
+            m = Module(t, "", why, probe_reply=replies[i], second_bus=True)
+            if hint is not None:
+                m.kind, m.kind_why = hint.kind, hint.why(self.maker.make if self.maker else "")
+                m.protocol, m.name = hint.protocol, hint.name or m.name
+            self.report.modules.append(m)
+            self.step(FOUND, f"A module answers at {t.label()} on the second bus", m.kind_why or why)
+        return hits
 
     def _probe(self, plan) -> dict[int, bytes]:
         """Ask each planned address 'are you there'. A CAN adapter hears everything, so the probes

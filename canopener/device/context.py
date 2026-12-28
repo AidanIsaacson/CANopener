@@ -1049,7 +1049,7 @@ class DeviceContext:
         """After connecting to a car, before any scan: its VIN picks the OBDb signalset, so the
         maker's own values are in Live straight away (they only came with a Scan before). Reads the
         VIN only (one Mode 09 request)."""
-        from ..core import carscan
+        from ..core import car_memory, carscan
         if self.car is not None or self.obd_client is None or not self.obd_client.available \
                 or self.protocol != profiles.OBD2 or self.settings.get("car.extended") == "-":
             return False
@@ -1059,6 +1059,7 @@ class DeviceContext:
             vin = client.read_vin()
             if not vin or len(carscan.vinlib.clean(vin)) < 11:
                 return None
+            car_memory.route(carscan.vinlib.clean(vin), session.backend)     # modules on a second bus
             scan = carscan.CarScan(session, obd_client=client,
                                    extended_choice=self.settings.get("car.extended") or "",
                                    extended_unconfirmed=bool(self.settings.get("car.extended_unconfirmed")))

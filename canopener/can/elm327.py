@@ -80,6 +80,11 @@ TP_FLOW_CONTROL = {0x11, 0x13, 0xFF}        # TP.CM CTS, end-of-message ACK, abo
 # Requests modules often answer 'response pending' (7F xx 78) to before the real answer: clear codes,
 # on-board tests, UDS clear / reset / routines. The adapter's timeout goes to its maximum (~1 s)
 # for these so it keeps listening.
+# The second CAN bus on pins 3 and 11, on an adapter with an STN chip (STN1100 family reference manual):
+# protocol 51 is that pair raw, 53 with ISO 15765 framing; both start at 125k and take STPBR.
+SECOND_BUS_LISTEN, SECOND_BUS_ASK = "STP51", "STP53"
+SECOND_BUS_RATES = (500000, 125000)
+SECOND_BUS_HEARD = 5        # whole frames heard in half a second: a live bus at that speed
 SLOW_SERVICES = {0x04, 0x08, 0x11, 0x14, 0x31}
 SEARCH_RETRY = 5.0          # after a failed protocol search (key off), don't search again this soon
 TRACE_ENV = "CANOPENER_ELM_TRACE"   # a file: every command and reply line goes there (for debugging)
@@ -386,6 +391,18 @@ def frames_needed(lines: list[str], extended: bool) -> int:
     return most
 
 
+def answers_pid(lines: list[str], pid: int | None, extended: bool) -> bool:
+    """Is there a Mode 01 answer for ``pid`` (None: for any PID) among the frames in ``lines``?"""
+    for line in lines:
+        parsed = parse_frame_line(line, extended)
+        if parsed is None or not parsed[1]:
+            continue
+        data = parsed[1][2:] if parsed[1][0] >> 4 == 1 else parsed[1][1:]
+        if parsed[1][0] >> 4 <= 1 and data[:1] == b"\x41" and (pid is None or data[1:2] == bytes([pid])):
+            return True
+    return False
+
+
 def _count_digit(count: int) -> str:
     """The ELM327 response-count digit (1-F); none for an answer longer than that."""
     return f"{count:X}" if count <= 15 else ""
@@ -497,12 +514,16 @@ class ElmBackend(CanBackend):
         self.last_round_trip = 0.0  # seconds, the last request's
         self.fast_single = True     # append the 'expect one answer' digit to single-PID requests
         self.frames_for = {}        # (header, request) -> frames its answer takes, for the digit
+        self.other_tester = 0       # times another tester's answer came in place of ours
         self.no_answer = False      # the last request: the adapter said NO DATA and nothing came
         self._header: tuple | None = None   # (can_id, extended) currently set with ATSH
         self._filter: str | None = None     # ATCRA argument currently set ("" = automatic)
         self._answers: dict[tuple, int] = {}    # (request id, extended) -> the ID its answer comes on
         self._own_fc: set = set()               # (request id, extended): we set the flow control (OBDb 'fcm1')
         self._fc: int | None = None         # the flow-control header set with ATFCSH (None: automatic)
+        self.second_ids: set[int] = set()   # request IDs that live on the connector's second CAN bus
+        self.second_rate: int | None = None  # its bitrate, once listened for (0: nothing heard there)
+        self._on_second = False             # the adapter is on it right now
         self.home_protocol = ""             # the protocol the vehicle answered OBD-II on (before any switch)
         self._search_failed = 0.0           # when the last protocol search found no vehicle
         self.noncan = False                 # J1850 / ISO 9141 / KWP: answers go through obd.noncan
@@ -898,6 +919,43 @@ class ElmBackend(CanBackend):
         self.extended, self.bitrate = CAN_PROTOCOLS[partner]
         self._header, self._filter = None, None
 
+    # --- the second CAN bus (pins 3 and 11) ---
+    def find_second_bus(self) -> int:
+        """The bitrate of a second CAN bus on the OBD connector's pins 3 and 11, or 0. Ford puts modules
+        there that never answer on pins 6 and 14 (a 2019 F-550: cluster, ABS, gateway, airbags; at
+        500k, where the usual "MS-CAN" is 125k). Only listens, with the adapter silent (it doesn't even
+        acknowledge): a request at the wrong speed would disturb a live bus. Needs an STN chip."""
+        if self.second_rate is not None:
+            return self.second_rate
+        if not self.stn or self.protocol != "6" or self.noncan or self.j1939:
+            return 0
+        self.second_rate = 0
+        with self._lock:
+            try:
+                for rate in SECOND_BUS_RATES:
+                    setup = ("ATCAF0", "ATCSM1", SECOND_BUS_LISTEN, "STCMM0", f"STPBR{rate}")
+                    if any(classify(self.command(c)) == "?" for c in setup):
+                        break                   # no second CAN pair on this adapter
+                    heard = self.monitor("STMA", 0.5, max_lines=80)
+                    if sum(parse_frame_line(x, False) is not None for x in heard) >= SECOND_BUS_HEARD:
+                        self.second_rate = rate
+                        break
+            finally:
+                if self.is_open:
+                    self._at("ATCAF1")
+                    self._second(False)
+        return self.second_rate
+
+    def _second(self, on: bool):
+        """Move the adapter to the second bus, or back to the vehicle's OBD-II protocol."""
+        if on:
+            self._at(SECOND_BUS_ASK)
+            self._at(f"STPBR{self.second_rate}")
+        else:
+            self._at(f"ATSP{self.protocol}")
+        self._on_second = on
+        self._header, self._filter, self._fc = None, None, None
+
     def _set_header(self, can_id: int, extended: bool):
         if self._header == (can_id, extended):
             return
@@ -963,7 +1021,12 @@ class ElmBackend(CanBackend):
             if self.noncan:
                 return self._send_noncan(frame, payload)
             if frame.extended != self.extended:
+                if self._on_second:
+                    self._second(False)
                 self._switch_width(frame.extended)
+            second = not frame.extended and frame.can_id in self.second_ids and bool(self.second_rate)
+            if second != self._on_second:
+                self._second(second)
             self._set_header(frame.can_id, frame.extended)
             cmd = payload.hex().upper()
             single = (self.fast_single and payload[0] == 0x01 and len(payload) == 2
@@ -983,7 +1046,12 @@ class ElmBackend(CanBackend):
                     # The digit counts frames: a longer answer (diesel PIDs 6D, 71, 8B ...) stopped
                     # after its first frame. Ask again for all of it, and remember for next time.
                     need = frames_needed(lines, self.extended)
-                    if need > count:
+                    if not answers_pid(lines, payload[1], self.extended) and answers_pid(lines, None, self.extended):
+                        # Another tester on the bus (a dash cam, a tracker) asked something at the same
+                        # moment, and its answer was the one the digit counted: ask without it.
+                        self.other_tester += 1
+                        lines = self.command(cmd, REQUEST_TIMEOUT)
+                    elif need > count:
                         self.frames_for[key] = need
                         lines = self.command(cmd + _count_digit(need), REQUEST_TIMEOUT)
             finally:

@@ -100,10 +100,22 @@ def modules(vin: str) -> list[dict]:
             out.append({"request": int(m["request"]), "response": int(m["response"]),
                         "extended": bool(m.get("extended")),
                         "address": None if m.get("address") is None else int(m["address"]),
-                        "title": str(m.get("title") or ""), "found": str(m.get("found") or "")})
+                        "title": str(m.get("title") or ""), "found": str(m.get("found") or ""),
+                        "second_bus": int(m.get("second_bus") or 0)})
         except (KeyError, TypeError, ValueError):
             continue
     return out
+
+
+def route(vin: str, backend) -> int:
+    """Tell a Bluetooth adapter which of this car's modules are on the connector's second CAN bus, as an
+    earlier scan found: how many. It listens there first and asks only if the bus is still alive."""
+    ids = {m["request"] for m in modules(vin) if m["second_bus"]}
+    find = getattr(backend, "find_second_bus", None)
+    if not ids or find is None or not find():
+        return 0
+    backend.second_ids |= ids
+    return len(ids)
 
 
 def remember_modules(vin: str, found: list[dict]) -> bool:

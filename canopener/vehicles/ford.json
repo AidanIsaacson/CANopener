@@ -111,6 +111,38 @@
    "name": "Powertrain Control Module",
    "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/values.py (extra_ecus)",
    "sure": false
+  },
+  {
+   "tx": "716",
+   "rx": "71E",
+   "kind": "gateway",
+   "name": "Gateway Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": false
+  },
+  {
+   "tx": "720",
+   "rx": "728",
+   "kind": "cluster",
+   "name": "Instrument Cluster",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14; gives the odometer (22 404C) the dash shows",
+   "sure": true
+  },
+  {
+   "tx": "737",
+   "rx": "73F",
+   "kind": "airbag",
+   "name": "Restraints Control Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": false
+  },
+  {
+   "tx": "7A5",
+   "rx": "7AD",
+   "kind": "infotainment",
+   "name": "Front Controls Interface Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": false
   }
  ]
 }
