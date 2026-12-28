@@ -24,11 +24,11 @@ vehicle. Fix the code (and the simulator, so the tests keep it fixed) when it's 
 | 6 | **Freeze frame, Mode 08 (EVAP test) on non-CAN cars**: passed through unchanged | A non-CAN car with a stored code. | **freeze frame checked, 2026-11-28** (BMW 328i, stored P0412): `02 00 00` answers `42 00 00` + mask, `02 02 00` the code that stored it, each PID `42 pid 00 value`: the CAN shape with the frame byte, as expected. The same on the ISO 9141-2 van (2026-12-09, P0135 stored): `486B104202000135`, then 10 values that fit the drive (101 km/h, 2,268 rpm, 80 °C). Mode 08 not checked (it changes things) |
 | 7 | **J1939 through the adapter** (protocol A): monitoring with `ATMA` keeps up or reports BUFFER FULL; `ATJHF0` / `ATCSM1` accepted; requests sent raw (`ATCAF0`) reach the modules and their answers arrive | A truck or machine with a 16-to-9-pin Deutsch cable: `canopener-cli bluetooth probe --listen 5 --j1939`, then `canopener-cli scan --elm --listen-only` and `canopener-cli scan --elm --full`. Watch `monitor_restarts` (frames lost to BUFFER FULL). | not checked |
 | 8 | **J1939 multi-packet answers to us** (RTS/CTS): our CTS goes out between monitoring sessions; may be too slow on a real adapter | A Full Scan through the adapter; compare Component ID / VIN with a wired scan of the same machine. | not checked |
-| 9 | **User protocols B / C** (`ATPB`): the backend assumes the data sheet defaults (11-bit, 125k / 50k), whatever ATPB sets | Only matters for plugin bus setups (Ford MS-CAN). Check with the adapter's own `ATDP` after switching. | not checked |
+| 9 | **User protocols B / C** (`ATPB`): the backend assumes the data sheet defaults (11-bit, 125k / 50k), whatever ATPB sets | Only matters for plugin bus setups (Ford MS-CAN). Check with the adapter's own `ATDP` after switching. | not needed for Ford: an STN chip reaches that bus with its own commands ([below](#the-connectors-second-can-bus)) |
 | 10 | **Battery voltage accuracy** (`ATRV`): adapters are often +/- 0.1-0.2 V | Compare with a meter at the battery, key on and engine running. | not checked |
 | 11 | **Python's Bluetooth sockets on the Pi** (`socket.AF_BLUETOOTH`): Pi OS's python3 should have them; the fallback is `/dev/rfcomm0` | `python3 -c "import socket; print(socket.AF_BLUETOOTH)"` in the Pi's venv. | not checked |
 | 12 | **Pairing through `bluetoothctl`** on a real Pi 5 and laptop (the PIN prompt, a dual-mode adapter listed twice) | Pair / Manage Adapters → Scan → Pair. | not checked |
-| 13 | **The vLinker MC+'s own commands** (Ford MS-CAN switching, the STN commands its manual mentions) | Private plugin: its `docs/ford-ms-can.md`, "Gaps to fill". | not started |
+| 13 | **The vLinker MC+'s own commands** (Ford MS-CAN switching, the STN commands its manual mentions) | Private plugin: its `docs/ford-ms-can.md`, "Gaps to fill". | **mostly done, 2026-12-28:** the public STN commands do it ([below](#the-connectors-second-can-bus)). `VTI` and `VTVERS` give the vLinker's own version; `VTP1` is refused |
 | 14 | **Multi-PID requests** (up to 6 values per request on CAN) would roughly quadruple live data over an adapter, and help wired too | Needs `obd.decode` and the passive decoder to take multi-PID answers. Decide after gap 2's numbers. | not done |
 | 15 | **Switching between 11- and 29-bit** for the vehicle scan: the backend moves to the partner protocol (`ATSP` 6<->7, 8<->9) when a module needs the other ID width, and back | A vehicle scan through the adapter on a car with 29-bit modules (GM, or the Duramax's), with `CANOPENER_ELM_TRACE` set: the trace should show the `ATSP` switch and answers on both widths. | not checked |
 | 16 | **Flow control for modules that answer on their own ID** (not request + 8, e.g. GM's 0x241 -> 0x641): the backend sets `ATFCSH` / `ATFCSD300000` / `ATFCSM1` so multi-frame answers (module names, code lists) arrive | A vehicle scan on the Duramax; compare each module's name and codes with a wired scan. If the adapter refuses `ATFCSH` (older clones), note which. | not checked |
@@ -123,6 +123,23 @@ transcript (`kline_probe.txt`) has every command, how long it took, and each rep
 adapter printed it, 'BUS INIT' lines included. What a maker's identification, codes or data blocks
 mean is not in this repository: that goes in a profile or the plugin, from our own captures.
 
+## The connector's second CAN bus
+
+An OBD connector can carry a second CAN pair on pins 3 and 11. Ford uses it: older cars have the
+"MS-CAN" there at 125k, and our 2019 F-550 (2026-12-28) a full 500k bus with the cluster (`720`), ABS
+(`760`), gateway (`716`), airbags (`737`) and front controls (`7A5`), none of which answer on pins 6
+and 14. Broadcasts there are mostly copies of the first bus's.
+
+An STN chip (vLinker MC+ / MC-IOS, OBDLink MX+) switches with documented commands: `STP 51` is the pair
+raw, `STP 53` with ISO 15765 framing, and `STPBR` sets the bitrate (both start at 125k).
+`ElmBackend.find_second_bus()` listens at 500k, then 125k, with the adapter silent (`ATCSM1`,
+`STCMM 0`), and only a speed it hears whole frames at is used: a request at the wrong speed would
+disturb a live bus. `second_ids` lists the modules to ask there; a car scan fills it
+(`CarScan._find_second_bus`), and `core.car_memory` keeps it by VIN.
+
+`ElmBackend.listen()` hears the first bus for a moment between questions (`ATCAF0`, `ATMA`): about
+2,000 frames a second came through Bluetooth without a loss. `core/car_bus.py` decodes them.
+
 ## Adapters tried
 
 Paste `canopener-cli bluetooth probe --protocols` output (or **Test** in Pair / Manage Adapters,
@@ -132,7 +149,7 @@ which has a Copy button) and the bench numbers here, one section per adapter.
 |---|---|---|---|
 | (simulated) | ELM327 v2.1 | | `sim/elm.py`: everything answers; not a real reference |
 | vLinker MC+ | ELM327 v2.2 (STN1151 v4.3.2) | 2026-11-28 | 2000 BMW 328i, ISO 9141-2: about 0.3 s per request (3 a second). Accepts `ATIB96` (9600 baud on the K-line) and `ATBI` (no wake-up). Also answers Mode 05 (oxygen sensor tests, `05 TID sensor`; `05 00 01` gives the supported mask) |
-| vLinker MC-IOS | ELM327 v2.2 (STN1151 v4.3.2) | 2026-12-14 | 2019 Ford F-550 (6.7 diesel), CAN 11-bit 500k: about 14 requests a second streaming, median 40 ms; the response-count digit counts frames; full scan of every address about 7.5 min (about 3 now that NO DATA ends the wait). ISO 9141-2 van 2026-12-09: 184-199 ms a value. |
+| vLinker MC-IOS | ELM327 v2.2 (STN1151 v4.3.2; `STDI` says *vLinker MC r2*) | 2026-12-14, 2026-12-28 | 2019 Ford F-550 (6.7 diesel), CAN 11-bit 500k: about 14 requests a second streaming, median 40 ms; the response-count digit counts frames; full scan of every address about 7.5 min (about 3 now that NO DATA ends the wait). ISO 9141-2 van 2026-12-09: 184-199 ms a value. |
 
 ## Testing it yourself
 

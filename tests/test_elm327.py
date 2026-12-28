@@ -699,3 +699,28 @@ def test_an_adapter_just_let_go_of_is_tried_once_more(monkeypatch):
     monkeypatch.setattr(elm327, "RECONNECT_REST", 0)
     elm327.RfcommStream("AA:BB:CC:DD:EE:FF").open()
     assert len(calls) == 2
+
+
+def test_an_identifier_is_asked_with_its_answers_length_once_known(elm, monkeypatch):
+    """UDS 22: 220 ms a value on the F-550 (the adapter waiting for more), 40 with the count digit."""
+    b = elm.session.backend
+    real, sent = b.command, []
+    say = {"22F40C": ["7E80562F40C1AF8"], "22F40C1": ["7E80562F40C1AF8"], "220579": ["7E8037F2278", "7E8056205790050"],
+           "22F478": ["7E8100C62F4780F0C28", "7E8210C180BA90A34AA"], "22F4782": ["7E803410D5D"]}
+
+    def command(cmd, *a, **k):
+        sent.append(cmd)
+        return say[cmd] if cmd in say else real(cmd, *a, **k)
+    monkeypatch.setattr(b, "command", command)
+
+    def ask(hexs):
+        sent.clear()
+        data = bytes.fromhex(hexs)
+        b.send(CanFrame(0x7E0, bytes([len(data)]) + data.ljust(7, b"\0"), False))
+        return [c for c in sent if c[:2] == "22"]
+    assert ask("22F40C") == ["22F40C"] and ask("22F40C") == ["22F40C1"]
+    assert ask("220579") == ["220579"] and ask("220579") == ["220579"]      # answers "wait" first: never cut short
+    assert ask("22F478") == ["22F478"]
+    assert ask("22F478") == ["22F4782", "22F478"] and b.other_tester == 1   # the dash cam's answer: asked again
+    b.fast_single = False
+    assert ask("22F40C") == ["22F40C"]

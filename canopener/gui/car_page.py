@@ -242,9 +242,16 @@ class CarPage(QtWidgets.QWidget):
         """The Live Data page decodes the signalset's values, and Stream asks for them."""
         cmds = self.obdb_commands
         self.tab.model.use_obdb(self.scan.obdb_decoder() if cmds and self.scan is not None else None)
+        from ..core import car_bus
+        bus = car_bus.pick(self.scan.report.vin_info) if self.scan is not None else None
+        self.tab.model.use_bus(bus)             # what this model broadcasts, heard between questions
+        if bus is not None:
+            self.steps.addItem(f"   Live Data also shows what this car broadcasts: {bus.name}, "
+                               f"{len(bus.values)} values (nothing is sent for them)")
         st = self.tab._streamer
         if st is not None:
             st.extra = cmds
+            st.listen = self.tab.bus_listener()
             self.tab.recall_car()
         r = self.report
         if r is not None:
@@ -298,6 +305,7 @@ class CarPage(QtWidgets.QWidget):
         self.identity.setText("")
         self._fill_extended()
         self.tab.model.use_obdb(None)
+        self.tab.model.use_bus(None)
         self.summary.setText("Press Scan vehicle: it finds the modules and reads their codes. Nothing is changed.")
         self.update_enabled()
 

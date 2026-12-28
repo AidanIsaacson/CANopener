@@ -5,6 +5,30 @@ on an older one, `git checkout v0.3.2` in its checkout.
 
 ## Unreleased
 
+From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
+
+- **Modules on the connector's second CAN bus.** Ford puts the cluster, ABS, gateway, airbags and front
+  controls on pins 3 and 11 of the OBD connector, where a scan never looked: our truck showed four
+  modules and now shows nine. With an adapter that can switch to those pins (an STN chip: vLinker MC+,
+  OBDLink MX+), a car scan listens there first, sending nothing, and asks only once it has heard
+  traffic and knows its speed. Codes, identity and the maker's live values then work there as
+  anywhere, and the car is remembered, so later connections need no scan.
+- **What the car says by itself.** The modules tell each other far more than OBD-II asks for. On a
+  2017-2019 Ford Super Duty, Live has a new heading, **Heard on the bus**: 29 values (engine and road
+  speed, gear, four wheel speeds, oil, coolant and transmission temperatures, boost, battery, DEF,
+  odometer, and whether the DPF is regenerating), heard in a quarter-second pause between questions.
+  Nothing is sent for them. Each was checked against the truck's own answers; the ones nothing could
+  confirm are marked *?*. **Scan > More > What this car broadcasts by itself** leaves them out.
+- **More diesel PIDs decoded:** EGR temperatures on the wide range (6B, blank before on this truck),
+  boost and turbo vane control as open or closed loop (70, 71), DEF concentration and temperature (9B)
+  and how much was used this drive (A5), the PM sensor's state (8F) and the SCR counters (88).
+  **DPF regeneration** (8B) is confirmed: we watched one start.
+- **40 of Ford's own values confirmed** for the 2019 F-350 / F-550, so they show without *?*, and
+  three that read a constant wrong number corrected (EGR and exhaust temperatures, regeneration).
+- **A dash cam or tracker on the same bus.** Its answers could take the place of ours now and then
+  (about 1 in 100 on our truck); the app notices and asks again.
+- **Reconnecting to a Bluetooth adapter** straight after disconnecting no longer fails with
+  *Connection reset by peer*: it waits a moment and tries once more.
 - **A home screen with CAN and Car big.** On the handheld, **System > Display > Home screen** can give
   the **CAN** and **Car** tiles most of the screen, with **Meter**, **Data log**, **Other** and
   **Settings** in a row under them; every other tile moves into **Other**. The big tiles say what's

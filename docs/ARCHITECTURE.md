@@ -206,6 +206,13 @@ commands our captures checked, so `is_debug()` is false for those years (`Comman
 `source`. These are our findings (our captures, worded by us), not OBDb data, so they ship in this
 repo; being in OBDb's format, they can be offered upstream as they are.
 
+**What a car broadcasts** (`core/car_bus.py`, `canopener/car_bus/*.json`): values on the car's CAN bus
+that nobody has to ask for, for models we've worked out ourselves; the VIN picks the file, and each
+value names what it was checked against. `ObdLiveData.use_bus` shows them under *Heard on the bus*; an
+OBD adapter hears them in short slots between questions (`ObdStreamer.listen`, `ElmBackend.listen`),
+a CAN adapter hears them anyway. To add a model: record its bus beside its own OBD-II answers, and
+keep only what agrees.
+
 **Streaming them** (`core/obd_stream.py`): a signalset covers a model's whole run of years and
 engines, so most cars refuse much of it. A command refused as not supported (7F 11 / 12 / 31) is
 dropped; one unanswered three times running is asked once a minute; a module that answers nothing
@@ -637,9 +644,9 @@ in order within each group. Other docs refer to these by name.
   bitrate, units, profile and so on in `QSettings`; moving them over (reading the old values once
   to migrate) is the remaining step.
 * **The rest of SAE J1979.** *Partly done:* `obd/pids.py` decodes most Mode 01 PIDs, several
-  worked out from a 2019 F-550's own answers (65, 71, 7D, 7E, the AECD counters, A1; 8C as a marked
-  guess). 25 more (`_NAMED` without a decoder: wastegate, turbo temperatures, PM sensors, SCR
-  inducement, WWH-OBD ...) are named from the public PID list but shown raw, because their layouts
+  worked out from a 2019 F-550's own answers (65, 6B's wide range, 70 / 71's control state, 7D, 7E, 88,
+  8F, 9B, A5, the AECD counters, A1; 8C as a marked guess). 23 more (`_NAMED` without a decoder:
+  wastegate, turbo temperatures, WWH-OBD ...) are named from the public PID list but shown raw, because their layouts
   aren't public in a form we can use. Decode each one when a recording confirms its layout (a car's
   answer with the dash or a gauge to compare) and test it with those bytes; a decoder in `PIDS`
   takes over from the name. PIDs B0-BF and C1-C2 aren't in the public list at all yet; Mode 06's

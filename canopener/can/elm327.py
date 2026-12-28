@@ -397,16 +397,26 @@ def frames_needed(lines: list[str], extended: bool) -> int:
     return most
 
 
-def answers_pid(lines: list[str], pid: int | None, extended: bool) -> bool:
-    """Is there a Mode 01 answer for ``pid`` (None: for any PID) among the frames in ``lines``?"""
+def answer_starts(lines: list[str], extended: bool) -> list[bytes]:
+    """The first bytes of each answer in ``lines``, without the length byte(s) (single and first frames)."""
+    out = []
     for line in lines:
         parsed = parse_frame_line(line, extended)
-        if parsed is None or not parsed[1]:
-            continue
-        data = parsed[1][2:] if parsed[1][0] >> 4 == 1 else parsed[1][1:]
-        if parsed[1][0] >> 4 <= 1 and data[:1] == b"\x41" and (pid is None or data[1:2] == bytes([pid])):
-            return True
-    return False
+        if parsed is not None and parsed[1] and parsed[1][0] >> 4 <= 1:
+            out.append(parsed[1][2:] if parsed[1][0] >> 4 == 1 else parsed[1][1:])
+    return out
+
+
+def whose_answer(lines: list[str], request: bytes, extended: bool) -> str:
+    """What came back for a single read (Mode 01 PID, UDS 22 identifier): "ours", "pending" (the module
+    needs longer), "other" (an answer to another tester's question), or "" (nothing)."""
+    starts = answer_starts(lines, extended)
+    if any(a.startswith(bytes([request[0] + 0x40]) + request[1:]) for a in starts):
+        return "ours"
+    mine = [a for a in starts if a[:2] == bytes([0x7F, request[0]])]
+    if mine:
+        return "pending" if all(a[2:3] == b"\x78" for a in mine) else "ours"
+    return "other" if starts else ""
 
 
 def _count_digit(count: int) -> str:
@@ -1081,31 +1091,38 @@ class ElmBackend(CanBackend):
                 self._second(second)
             self._set_header(frame.can_id, frame.extended)
             cmd = payload.hex().upper()
-            single = (self.fast_single and payload[0] == 0x01 and len(payload) == 2
-                      and is_physical(frame.can_id, frame.extended))
+            key = (frame.can_id, cmd)
+            # The response-count digit ends the wait as soon as the answer is in (40 ms instead of the 200 it
+            # takes the adapter to give up on more). A PID is asked for one frame at first; an identifier
+            # (UDS 22) without the digit, until its answer has shown how many frames it takes.
+            single = self.fast_single and is_physical(frame.can_id, frame.extended) and (
+                (payload[0] == 0x01 and len(payload) == 2) or (payload[0] == 0x22 and len(payload) == 3))
+            count = self.frames_for.get(key, 1 if payload[0] == 0x01 else 0) if single else 0
             slow = payload[0] in SLOW_SERVICES
             if slow:
                 self._at("ATSTFF")
             t0 = time.time()
             try:
-                key = (frame.can_id, cmd)
-                count = self.frames_for.get(key, 1)
-                lines = self.command(cmd + (_count_digit(count) if single else ""), REQUEST_TIMEOUT)
-                if single and classify(lines) == "?":
+                lines = self.command(cmd + (_count_digit(count) if count else ""), REQUEST_TIMEOUT)
+                if count and classify(lines) == "?":
                     self.fast_single = False        # an adapter without the response-count digit
                     lines = self.command(cmd, REQUEST_TIMEOUT)
                 elif single:
                     # The digit counts frames: a longer answer (diesel PIDs 6D, 71, 8B ...) stopped
                     # after its first frame. Ask again for all of it, and remember for next time.
-                    need = frames_needed(lines, self.extended)
-                    if not answers_pid(lines, payload[1], self.extended) and answers_pid(lines, None, self.extended):
+                    need, whose = frames_needed(lines, self.extended), whose_answer(lines, payload, self.extended)
+                    if whose in ("other", "pending") and count:
                         # Another tester on the bus (a dash cam, a tracker) asked something at the same
-                        # moment, and its answer was the one the digit counted: ask without it.
-                        self.other_tester += 1
+                        # moment, and its answer was the one the digit counted; or the module said it
+                        # needs longer. Ask without the digit, and learn its length again.
+                        self.other_tester += whose == "other"
+                        self.frames_for.pop(key, None)
                         lines = self.command(cmd, REQUEST_TIMEOUT)
-                    elif need > count:
+                    elif count and need > count:
                         self.frames_for[key] = need
                         lines = self.command(cmd + _count_digit(need), REQUEST_TIMEOUT)
+                    elif not count and whose == "ours" and len(answer_starts(lines, self.extended)) == 1:
+                        self.frames_for[key] = need
             finally:
                 if slow and self.is_open:
                     self._at("ATST32")              # back to the default (adaptive timing tunes it)

@@ -662,10 +662,17 @@ class ObdTab(QtWidgets.QWidget):
         self.stream_btn.setText("■ Stop")
         self._streamer = ObdStreamer(self.client, POLL_GAP)
         self._streamer.extra = list(self.car.obdb_commands)
+        self._streamer.listen = self.bus_listener()
         self._streamer.background = self._poll_background
         self.recall_car()
         self._streamer.start(self._poll)
         self._update_enabled()
+
+    def bus_listener(self):
+        """How the streamer hears the car's broadcasts through an OBD adapter (``core.car_bus``); None when the
+        car isn't a model we know, or a CAN adapter hears everything anyway."""
+        s = self.ctx.session
+        return getattr(s.backend, "listen", None) if s is not None and self.model.bus is not None else None
 
     def _start_pending(self):
         if self._stream_pending and self.model.order:

@@ -165,7 +165,8 @@ renaming a heading means fixing its links.
     tables (that would be an adaptation, which has to be CC BY-SA or GPLv3); what we add or correct
     goes in files of our own, in OBDb's format, so it can also be offered upstream:
     `canopener/obdb_ours/<signalset name>.json` (`core/obdb.py`, `apply_ours`), each command with
-    the years it's for and its `source` (our capture). The sim profile is explicitly marked as simulated.
+    the years it's for and its `source` (our capture). What a car broadcasts unasked goes in
+    `canopener/car_bus/*.json` (`core/car_bus.py`), each value with the `evidence` from our own capture. The sim profile is explicitly marked as simulated.
 * **License: GPL-2.0-or-later.** Anything copied in must be GPL-2.0-compatible; keep attribution
   (README "License" and the copied file's header).
 * The simulators' fault codes (J1939 `sim/machine.py`, CANopen `sim/canopen.py`, the car's modules
