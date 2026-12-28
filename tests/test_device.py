@@ -239,6 +239,8 @@ def tap(app, pos):
 
 def test_home_tiles_keys_and_soft_keys(app_for):
     app = app_for()
+    from canopener import __version__
+    assert app.breadcrumb() == f"CANopener {__version__}"      # the version is in the status strip
     titles = [m.title for m in __import__("canopener.device.modes", fromlist=["modes"]).modes()]
     assert titles[:6] == ["CAN", "Car", "Meter", "Data log", "System", "Profile builder"]
     assert [k.label for k in app.softkey_slots()[:4]] == ["CAN", "Car", "Meter", "Start log"]
@@ -1899,6 +1901,7 @@ def test_home_tiles_are_moved_with_a_long_press_and_drag(app_for):
     clock[0] += HOLD_S + 0.05
     app.step([])
     assert home.drag is not None and home.drag.mode_id == before[0]
+    assert app.breadcrumb() == "Let go to put it here"
     touch(app, "move", slots[2].center)             # ... carry it to the third place ...
     assert [m.id for m in home._order(modes.shown(app.ctx))][2] == before[0]     # the others make room
     app.step([])

@@ -10,7 +10,8 @@ on an older one, `git checkout v0.3.2` in its checkout.
   **Settings** in a row under them; every other tile moves into **Other**. The big tiles say what's
   going on: the worst code, lamps, modules, the values ticked on Live (or engine speed, coolant and
   voltage), the battery and VIN on a car, and the adapter and last car when nothing is connected.
-  Equal tiles stay the default.
+  Equal tiles stay the default. Either way the version is now in the status strip (*CANopener
+  0.6.2*) instead of on a line of its own, so the tiles are taller.
 
 ## 0.6.2 (2026-12-27)
 

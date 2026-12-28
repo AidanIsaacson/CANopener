@@ -248,8 +248,11 @@ class DeviceApp:
         self.push(m.factory(self))
 
     def breadcrumb(self) -> str:
+        """The status strip's text: where you are; on Home, the app and its version."""
+        if getattr(self.top, "drag", None) is not None:
+            return "Let go to put it here"          # (a tile being carried)
         titles = [s.title for s in self.stack[1:] if s.title and not s.modal]
-        return " › ".join(titles) if titles else "CANopener"
+        return " › ".join(titles) if titles else f"CANopener {__version__}"
 
     # ------------------------------------------------------------------
     # input

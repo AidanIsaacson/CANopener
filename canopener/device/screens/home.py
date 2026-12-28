@@ -12,7 +12,6 @@ from dataclasses import replace
 
 import pygame
 
-from ... import __version__
 from .. import input as inp
 from .. import modes
 from ..ui import GridView, icon_other
@@ -225,11 +224,9 @@ class HomeScreen(Screen):
     def draw(self, ui, rect):
         t = ui.theme
         ms = self._modes()
-        foot = round(t.touch * .5)
-        area = pygame.Rect(rect.x, rect.y + t.pad, rect.w, rect.h - foot - t.pad)
+        area = pygame.Rect(rect.x, rect.y + t.pad, rect.w, rect.h - 2 * t.pad)
         if self.big and type(self) is HomeScreen:
             self._draw_big(ui, area)
-            ui.text(f"CANopener {__version__}", (rect.right, rect.bottom - foot // 2), "small", "faint", align="right")
             return
         tiles = self._tiles(area, len(ms), ui)
         self._slots = tiles
@@ -247,9 +244,6 @@ class HomeScreen(Screen):
             r = pygame.Rect(d.pos[0] - d.grab[0], d.pos[1] - d.grab[1], *d.rect.size)
             self._tile(ui, carried, r, True, carried=True)
             ui.fill(r, "accent", t.radius * 2, max(3, t.pad // 2))      # lifted: drawn ringed
-        if self.drag is not None:
-            ui.text("Let go to put it here", (rect.x, rect.bottom - foot // 2), "small", "accent")
-        ui.text(f"CANopener {__version__}", (rect.right, rect.bottom - foot // 2), "small", "faint", align="right")
 
     def _tile(self, ui, m, r, focused, carried=False):
         t = ui.theme
