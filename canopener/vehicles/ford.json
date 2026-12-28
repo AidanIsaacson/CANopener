@@ -74,7 +74,7 @@
     "Ranger MK2"
    ],
    "source": "opendbc (github.com/commaai/opendbc, MIT, (c) comma.ai), ford/fingerprints.py",
-   "sure": false
+   "sure": true
   },
   {
    "tx": "764",
@@ -118,7 +118,7 @@
    "kind": "gateway",
    "name": "Gateway Module",
    "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
-   "sure": false
+   "sure": true
   },
   {
    "tx": "720",
@@ -134,7 +134,7 @@
    "kind": "airbag",
    "name": "Restraints Control Module",
    "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
-   "sure": false
+   "sure": true
   },
   {
    "tx": "7A5",
@@ -142,7 +142,165 @@
    "kind": "infotainment",
    "name": "Front Controls Interface Module",
    "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "701",
+   "rx": "709",
+   "kind": "",
+   "name": "GPS Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "724",
+   "rx": "72C",
+   "kind": "",
+   "name": "Steering Column Control Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "727",
+   "rx": "72F",
+   "kind": "",
+   "name": "Audio Control Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "740",
+   "rx": "748",
+   "kind": "",
+   "name": "Driver's Door Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "741",
+   "rx": "749",
+   "kind": "",
+   "name": "Passenger's Door Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "751",
+   "rx": "759",
+   "kind": "",
+   "name": "Radio Transceiver Module (key fobs)",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "757",
+   "rx": "75F",
+   "kind": "",
+   "name": "Trailer Brake Control Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "791",
+   "rx": "799",
+   "kind": "",
+   "name": "Trailer Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": true
+  },
+  {
+   "tx": "7A7",
+   "rx": "7AF",
+   "kind": "",
+   "name": "Module 7A7 (part 18E243)",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
    "sure": false
+  },
+  {
+   "tx": "7B7",
+   "rx": "7BF",
+   "kind": "",
+   "name": "Module 7B7 (part 14D628)",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers TesterPresent on the OBD connector's second CAN bus (pins 3 and 11, 500k), never on pins 6 and 14",
+   "sure": false
+  },
+  {
+   "tx": "723",
+   "rx": "72B",
+   "kind": "",
+   "name": "Module 723 (part 14G490)",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers on pins 6 and 14",
+   "sure": false
+  },
+  {
+   "tx": "726",
+   "rx": "72E",
+   "kind": "body",
+   "name": "Body Control Module",
+   "source": "our capture, 2019 Ford F-550 6.7 diesel, 2026-12-28: answers on pins 6 and 14, part number 14B476",
+   "sure": true
   }
- ]
+ ],
+ "part_did": "F113",
+ "parts": {
+  "12A650": {
+   "name": "Powertrain Control Module",
+   "kind": "engine"
+  },
+  "12B565": {
+   "name": "Transmission Control Module",
+   "kind": "transmission"
+  },
+  "2C219": {
+   "name": "Anti-lock Brake Module",
+   "kind": "abs"
+  },
+  "14B321": {
+   "name": "Restraints Control Module",
+   "kind": "airbag"
+  },
+  "14B476": {
+   "name": "Body Control Module",
+   "kind": "body"
+  },
+  "10849": {
+   "name": "Instrument Cluster",
+   "kind": "cluster"
+  },
+  "14F642": {
+   "name": "Gateway Module",
+   "kind": "gateway"
+  },
+  "14B531": {
+   "name": "Driver's Door Module"
+  },
+  "14B533": {
+   "name": "Passenger's Door Module"
+  },
+  "3F944": {
+   "name": "Steering Column Control Module"
+  },
+  "19H463": {
+   "name": "GPS Module"
+  },
+  "18D818": {
+   "name": "Audio Control Module"
+  },
+  "15K619": {
+   "name": "Radio Transceiver Module (key fobs)"
+  },
+  "2C006": {
+   "name": "Trailer Brake Control Module"
+  },
+  "19H517": {
+   "name": "Trailer Module"
+  },
+  "18B955": {
+   "name": "Front Controls Interface Module"
+  },
+  "14D212": {
+   "name": "Accessory Protocol Interface Module (SYNC)"
+  }
+ },
+ "parts_source": "The part numbers are what our 2019 F-550's modules answered to 22 F113 (2026-12-28); what each base number is comes from the names Ford's parts catalogue sells them under."
 }

@@ -686,3 +686,26 @@ def test_what_live_data_teaches_keeps_the_modules_a_full_scan_found():
     assert car_memory.recall(vin, "Ford-F-550")["answered"] == ["22DD01"]
     assert car_memory.forget(vin)                       # what it refused goes; the modules found stay
     assert not car_memory.recall(vin, "Ford-F-550") and [x["request"] for x in car_memory.modules(vin)] == [0x726]
+
+
+def test_a_ford_module_is_named_by_the_part_number_it_gives():
+    """2019 F-550, 2026-12-28: 22 F113 answers 'JC3T-14B531-BA', a driver's door module, at any address."""
+    from types import SimpleNamespace
+
+    from canopener.core import vehicles
+    ford = vehicles.for_make("Ford")
+    assert ford.part_did == 0xF113 and ford.part("JC3T-14B531-BA")["name"] == "Driver's Door Module"
+    assert ford.part("KC3C-2C219-AA")["kind"] == "abs"
+    assert ford.part("KC3T-99999-AA") == ford.part("") == ford.part("14B531") == {}
+    scan = carscan.CarScan(None)
+    scan.maker = ford
+    say = {}
+    client = SimpleNamespace(read_identification=lambda dids: [],
+                             read_data_by_identifier=lambda did: say[did].ljust(24, b"\0"))
+    for number, title in ((b"JC3T-14B531-BA", "Driver's Door Module"), (b"KC3C-2C219-AA", "ABS / stability control"),
+                          (b"HC3T-14D628-BB", "Module 7B0")):
+        say[0xF113] = number
+        m = carscan.Module(Target(0x7B0, 0x7B8), "uds")
+        scan._identify(m, client)
+        scan._guess_kind(m)
+        assert m.title() == title and ("Ford part number", number.decode()) in m.identity

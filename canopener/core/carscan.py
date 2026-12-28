@@ -742,9 +742,26 @@ class CarScan:
                 m.identity.append((name, text))
                 if did == 0xF197 and text and not m.name:
                     m.name = text
+            if self.maker is not None and self.maker.part_did:
+                self._part_number(m, client)
+
+    def _part_number(self, m: Module, client):
+        """The part number the maker's modules give, and what that says the module is."""
+        try:
+            number = uds.did_text(client.read_data_by_identifier(self.maker.part_did)).strip()
+        except (uds.UdsError, OSError):
+            return
+        if not number:
+            return
+        m.identity.append((f"{self.maker.make} part number", number))
+        part = self.maker.part(number)
+        if part:
+            m.name = part.get("name") or m.name
+            m.kind, m.kind_sure = part.get("kind", ""), bool(part.get("kind"))
+            m.kind_why = f"its part number, {number}"
 
     def _guess_kind(self, m: Module):
-        if m.kind_sure:
+        if m.kind_sure or m.kind_why.startswith("its part number"):
             return
         for label, text in [("", m.name)] + list(m.identity):
             kind, word = kind_from_text(text)

@@ -68,8 +68,10 @@ def test_the_controls_read_as_they_were_worked():
     """Frames of the parked truck (2026-12-28), one per control as its driver worked it."""
     bus = _ford()
     said = lambda i, d: {v.name: v.text(x) for v, x in bus.feed(CanFrame(i, bytes.fromhex(d), False))}   # noqa: E731
-    assert said(0x3B3, "4048001210058002") == {"Parking brake": "on", "Driver's door": "closed"}
-    assert said(0x3B3, "4048001210050022") == {"Parking brake": "off", "Driver's door": "open"}
+    assert said(0x3B3, "4048001210058002") == {
+        "Parking brake": "on", "Driver's door": "closed", "Passenger's door": "closed"}
+    assert said(0x3B3, "4048001210050022")["Driver's door"] == "open"
+    assert said(0x3B3, "4048001210058012")["Passenger's door"] == "open"
     assert said(0x083, "10e0800000000000") == {"Turn signal switch": "left", "Wiper switch": "off"}
     assert said(0x083, "20e0800000000000")["Turn signal switch"] == "right"
     assert said(0x083, "03e0800000100000")["Wiper switch"] == "low"

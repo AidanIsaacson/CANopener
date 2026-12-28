@@ -9,7 +9,8 @@ Every entry names its ``source``; ``"sure": false`` marks a fact not yet confirm
 ours. The built-in entries come from opendbc (``scripts/gen_vehicles.py``).
 
 A maker's own trouble codes and data identifiers can go here too (``codes``: {"C1234": "text"},
-``dids``: {"F40C": {"name": ..., "len": 2}}), each from a public source or our own captures.
+``dids``: {"F40C": {"name": ..., "len": 2}}), each from a public source or our own captures. ``part_did``
+and ``parts`` name a module by the part number it gives, at any address (``Maker.part``).
 """
 
 import glob
@@ -55,6 +56,14 @@ class Maker:
     dids: dict = field(default_factory=dict)         # data identifier (int) -> {"name", "len", ...}
     source: str = ""
     files: list = field(default_factory=list)
+    part_did: int = 0                                # where a module gives its assembly part number (Ford: F113)
+    parts: dict = field(default_factory=dict)        # that number's middle ("14B531") -> {"name", "kind"}
+
+    def part(self, number: str) -> dict:
+        """What a module is by its part number: 'JC3T-14B531-BA' is a driver's door module, whatever
+        its address and whatever the model. {} when it isn't one we know."""
+        bits = (number or "").strip().upper().split("-")
+        return self.parts.get(bits[1], {}) if len(bits) >= 3 else {}
 
     def covers(self, make: str) -> bool:
         m = (make or "").strip().lower()
@@ -101,6 +110,9 @@ def load(dirs: list[str] | None = None) -> list[Maker]:
                 if h is None:
                     continue
                 m.hints = [x for x in m.hints if not (x.target == h.target)] + [h]
+            if doc.get("part_did"):
+                m.part_did = int(doc["part_did"], 16)
+            m.parts.update({k.upper(): v for k, v in (doc.get("parts") or {}).items() if isinstance(v, dict)})
             m.codes.update({k.upper(): v for k, v in (doc.get("codes") or {}).items()})
             for k, v in (doc.get("dids") or {}).items():
                 try:

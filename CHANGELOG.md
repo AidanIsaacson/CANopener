@@ -9,15 +9,18 @@ From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
 
 - **Modules on the connector's second CAN bus.** Ford puts the cluster, ABS, gateway, airbags and front
   controls on pins 3 and 11 of the OBD connector, where a scan never looked: our truck showed four
-  modules and now shows nine. With an adapter that can switch to those pins (an STN chip: vLinker MC+,
+  modules and now shows twenty. With an adapter that can switch to those pins (an STN chip: vLinker MC+,
   OBDLink MX+), a car scan listens there first, sending nothing, and asks only once it has heard
   traffic and knows its speed. Codes, identity and the maker's live values then work there as
   anywhere, and the car is remembered, so later connections need no scan.
+- **Ford modules named by their part number.** Each says its own (*JC3T-14B531-BA*), and the middle of it
+  is what the part is, so a scan names the door, steering column, trailer brake, GPS, audio and other
+  modules on any Ford that gives one, whatever the address, and lists the number.
 - **What the car says by itself.** The modules tell each other far more than OBD-II asks for. On a
-  2017-2019 Ford Super Duty, Live has a new heading, **Heard on the bus**: 40 values (engine and road
+  2017-2019 Ford Super Duty, Live has a new heading, **Heard on the bus**: 41 values (engine and road
   speed, gear, four wheel speeds, oil, coolant and transmission temperatures, boost, battery, DEF,
   odometer, whether the DPF is regenerating, and the gear lever, parking brake, lights, turn signals,
-  door, seat belt and wipers as you work them), heard in a quarter-second pause between questions.
+  doors, seat belt and wipers as you work them), heard in a quarter-second pause between questions.
   Nothing is sent for them. Each was checked against the truck's own answers; the ones nothing could
   confirm are marked *?*. **Scan > More > What this car broadcasts by itself** leaves them out.
 - **More diesel PIDs decoded:** EGR temperatures on the wide range (6B, blank before on this truck),

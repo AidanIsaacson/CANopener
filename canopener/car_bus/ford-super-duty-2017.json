@@ -461,6 +461,22 @@
    "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: went on and off with the lever or pedal, once each, with nothing else"
   },
   {
+   "id": "3B3",
+   "byte": 7,
+   "bit": 4,
+   "bits": 1,
+   "name": "Passenger's door",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Vehicle",
+   "enum": {
+    "0": "closed",
+    "1": "open"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: left ajar, the only bit of the message (the parking brake's aside) that differed from when it was shut"
+  },
+  {
    "id": "085",
    "byte": 0,
    "bit": 7,
