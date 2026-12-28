@@ -244,6 +244,7 @@ class CarPage(QtWidgets.QWidget):
         self.tab.model.use_obdb(self.scan.obdb_decoder() if cmds and self.scan is not None else None)
         from ..core import car_bus
         bus = car_bus.pick(self.scan.report.vin_info) if self.scan is not None else None
+        self.tab.model.titles = self.scan.titles() if self.scan is not None else {}
         self.tab.model.use_bus(bus)             # what this model broadcasts, heard between questions
         if bus is not None:
             self.steps.addItem(f"   Live Data also shows what this car broadcasts: {bus.name}, "

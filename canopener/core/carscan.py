@@ -486,6 +486,15 @@ class CarScan:
                 out.setdefault((t.request_id, t.extended, t.address), t)
         return list(out.values())
 
+    def titles(self) -> dict[int, str]:
+        """Answer ID -> what the module is, for this scan's modules, else as an earlier scan of the car left it."""
+        from . import car_memory
+        out = {m["response"]: m["title"] for m in (car_memory.modules(self.report.vin) if self.report.vin else [])
+               if m["title"]}
+        out.update({m.target.response_id: m.title() for m in self.report.modules
+                    if m.target.address is None and not m.title().startswith("Module ")})
+        return out
+
     def _remembered_targets(self) -> list:
         """The modules earlier full scans of this car (by VIN) found (``core.car_memory``)."""
         from . import car_memory

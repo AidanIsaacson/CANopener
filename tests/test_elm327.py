@@ -640,6 +640,7 @@ def test_a_car_scan_asks_the_silent_addresses_on_the_second_bus(elm):
     assert n == 1 and [x.where() for x in m] == ["720"] and m[0].second_bus
     assert b.second_ids == {0x720}                                  # the silent one isn't sent there again
     scan._remember_found()
+    assert carscan.CarScan(elm.session).titles() == {}              # (another car)
     b.second_ids, b.second_rate = set(), None                       # the next connection, before any scan
     assert car_memory.route(scan.report.vin, b) == 1 and b.second_ids == {0x720}
 

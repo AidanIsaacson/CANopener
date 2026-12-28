@@ -97,12 +97,15 @@ def test_the_handheld_hears_the_car_once_its_vin_is_known():
     from canopener.device.context import DeviceContext
     ctx = DeviceContext(Settings())
     try:
-        ctx.car = SimpleNamespace(obdb_commands=[], obdb_decoder=lambda: None, report=SimpleNamespace(
-            vin=F550, vin_info=vin.decode(F550), extended="", modules=[]))
+        report = SimpleNamespace(vin=F550, vin_info=vin.decode(F550), extended="", modules=[])
+        ctx.car = SimpleNamespace(obdb_commands=[], titles=lambda: {0x728: "Instrument cluster"},
+                                  obdb_decoder=lambda: None, report=report)
         ctx.session = SimpleNamespace(backend=SimpleNamespace(listen=lambda s: 0))
         ctx.obd_streamer = SimpleNamespace(listen=None, extra=None, recall=lambda m: None)
         ctx._car_extended()
         assert ctx.obd_live.bus.name == "Ford Super Duty" and ctx.obd_streamer.listen is not None
+        assert ctx.obd_live.source_label(0x728) == "Instrument cluster (728)"
+        assert ctx.obd_live.source_label(0x768) == "ECU 768"
         assert "broadcasts: Ford Super Duty" in ctx.car_steps[-1].text
         ctx.car_set_listen(False)
         assert ctx.obd_live.bus is None and ctx.obd_streamer.listen is None

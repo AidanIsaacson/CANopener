@@ -646,6 +646,7 @@ class DeviceContext:
         self.car, self.car_report, self.car_steps = None, None, []
         self.obd_live.use_obdb(None)
         self.obd_live.use_bus(None)
+        self.obd_live.titles = {}
         self.obd_live.place = getattr(conn.session.backend, "module_label", None)
         self.j1939_live.clear()
         self.obd_live.clear()
@@ -1354,6 +1355,7 @@ class DeviceContext:
         bus = car_bus.pick(self.car.report.vin_info) if listen else None
         hear = getattr(self.session.backend, "listen", None) if self.session is not None else None
         self.obd_live.use_bus(bus)
+        self.obd_live.titles = self.car.titles() if self.car is not None else {}
         if self.obd_streamer is not None:
             self.obd_streamer.listen = hear if bus is not None else None    # (a CAN adapter hears it all anyway)
         if bus is not None:

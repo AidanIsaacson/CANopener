@@ -333,6 +333,7 @@ class ObdLiveData(LiveData):
         self.obdb = None                # core.obdb.Decoder: an installed signalset's values, when one is in use
         self._obdb_sigs: dict[str, ObdbSignal] = {}
         self.bus = None                 # core.car_bus.CarBus: what this model broadcasts, when we know it
+        self.titles: dict[int, str] = {}    # answer ID -> what the car scan found that module to be ("Gateway")
         self.place = None               # a connection's own name for a module: response ID -> text, '' for none
 
     def clear(self):
@@ -417,7 +418,9 @@ class ObdLiveData(LiveData):
         what it really is: 'engine (0x10)' (``ElmBackend.module_label``, given as ``place``)."""
         if ecu == HEARD:
             return "Heard on the bus"
-        return (self.place(ecu) if self.place else "") or self.sniffer.label(ecu)
+        place = self.place(ecu) if self.place else ""
+        title = "" if ecu in self.sniffer.names else self.titles.get(ecu, "")    # (its own name comes first)
+        return place or (f"{title} ({ecu:X})" if title else self.sniffer.label(ecu))
 
     def ids(self, row: LiveRow) -> tuple[str, str]:
         if row.sa == HEARD:
