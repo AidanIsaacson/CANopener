@@ -14,9 +14,10 @@ From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
   traffic and knows its speed. Codes, identity and the maker's live values then work there as
   anywhere, and the car is remembered, so later connections need no scan.
 - **What the car says by itself.** The modules tell each other far more than OBD-II asks for. On a
-  2017-2019 Ford Super Duty, Live has a new heading, **Heard on the bus**: 29 values (engine and road
+  2017-2019 Ford Super Duty, Live has a new heading, **Heard on the bus**: 40 values (engine and road
   speed, gear, four wheel speeds, oil, coolant and transmission temperatures, boost, battery, DEF,
-  odometer, and whether the DPF is regenerating), heard in a quarter-second pause between questions.
+  odometer, whether the DPF is regenerating, and the gear lever, parking brake, lights, turn signals,
+  door, seat belt and wipers as you work them), heard in a quarter-second pause between questions.
   Nothing is sent for them. Each was checked against the truck's own answers; the ones nothing could
   confirm are marked *?*. **Scan > More > What this car broadcasts by itself** leaves them out.
 - **More diesel PIDs decoded:** EGR temperatures on the wide range (6B, blank before on this truck),

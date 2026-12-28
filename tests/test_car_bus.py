@@ -64,6 +64,23 @@ def test_frames_of_the_truck_decode():
     assert len(live.rows) == n
 
 
+def test_the_controls_read_as_they_were_worked():
+    """Frames of the parked truck (2026-12-28), one per control as its driver worked it."""
+    bus = _ford()
+    said = lambda i, d: {v.name: v.text(x) for v, x in bus.feed(CanFrame(i, bytes.fromhex(d), False))}   # noqa: E731
+    assert said(0x3B3, "4048001210058002") == {"Parking brake": "on", "Driver's door": "closed"}
+    assert said(0x3B3, "4048001210050022") == {"Parking brake": "off", "Driver's door": "open"}
+    assert said(0x083, "10e0800000000000") == {"Turn signal switch": "left", "Wiper switch": "off"}
+    assert said(0x083, "20e0800000000000")["Turn signal switch"] == "right"
+    assert said(0x083, "03e0800000100000")["Wiper switch"] == "low"
+    lights = said(0x3C3, "5c8c000000000000")
+    assert lights["Headlight switch"] == "on" and lights["High beams"] == "off"
+    assert said(0x3C3, "420c000000000000")["High beams"] == "on"
+    assert said(0x3C3, "700f000000008000")["Reverse lights"] == "on"
+    assert said(0x04C, "306fff8000000000")["Driver's seat belt"] == "buckled"
+    assert said(0x230, "e00200009b138800")["Gear lever"] == "R" and said(0x230, "100600009b138800")["Gear lever"] == "D"
+
+
 def test_all_ones_is_no_value_and_enums_read_as_words():
     v = car_bus.BusValue(0x100, 0, 7, 8, "x")
     assert v.decode(b"\xff") is None and v.decode(b"\x10") == 16 and v.decode(b"") is None

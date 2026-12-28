@@ -24,6 +24,22 @@
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: r 0.994 against 01 0B less the 98 kPa outside"
   },
   {
+   "id": "326",
+   "byte": 0,
+   "bit": 7,
+   "bits": 1,
+   "name": "A/C asked for",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Climate",
+   "enum": {
+    "0": "no",
+    "1": "yes"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: followed the A/C being switched off and on"
+  },
+  {
    "id": "421",
    "byte": 6,
    "bit": 7,
@@ -185,6 +201,88 @@
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: the same as 22 054B"
   },
   {
+   "id": "3C3",
+   "byte": 1,
+   "bit": 0,
+   "bits": 1,
+   "name": "Brake lights",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Lights",
+   "enum": {
+    "0": "off",
+    "1": "on"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: with the brake pedal, each time"
+  },
+  {
+   "id": "3C3",
+   "byte": 1,
+   "bit": 7,
+   "bits": 2,
+   "name": "Headlight switch",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Lights",
+   "enum": {
+    "0": "off",
+    "2": "on",
+    "3": "auto"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: turned from auto to on to off"
+  },
+  {
+   "id": "3C3",
+   "byte": 0,
+   "bit": 1,
+   "bits": 1,
+   "name": "High beams",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Lights",
+   "enum": {
+    "0": "off",
+    "1": "on"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: on and off with the stalk"
+  },
+  {
+   "id": "3C3",
+   "byte": 1,
+   "bit": 1,
+   "bits": 1,
+   "name": "Reverse lights",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Lights",
+   "enum": {
+    "0": "off",
+    "1": "on"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: on in R only, both times"
+  },
+  {
+   "id": "083",
+   "byte": 0,
+   "bit": 5,
+   "bits": 2,
+   "name": "Turn signal switch",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Lights",
+   "enum": {
+    "0": "off",
+    "1": "left",
+    "2": "right"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: left, then right, as they were switched"
+  },
+  {
    "id": "171",
    "byte": 0,
    "bit": 7,
@@ -195,6 +293,24 @@
    "offset": 0.0,
    "group": "Transmission",
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: the same as 22 1E12 every time, 1 to 6"
+  },
+  {
+   "id": "230",
+   "byte": 1,
+   "bit": 4,
+   "bits": 4,
+   "name": "Gear lever",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Transmission",
+   "enum": {
+    "0": "P",
+    "1": "R",
+    "2": "N",
+    "3": "D"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: moved P R N D N R P and read just that"
   },
   {
    "id": "14A",
@@ -273,6 +389,38 @@
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: 1 with the pedal up, 2 when the brake torque asked for is above 0"
   },
   {
+   "id": "3B3",
+   "byte": 7,
+   "bit": 5,
+   "bits": 1,
+   "name": "Driver's door",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Vehicle",
+   "enum": {
+    "0": "closed",
+    "1": "open"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: opened and closed once"
+  },
+  {
+   "id": "04C",
+   "byte": 1,
+   "bit": 7,
+   "bits": 2,
+   "name": "Driver's seat belt",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Vehicle",
+   "enum": {
+    "1": "buckled",
+    "2": "unbuckled"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: buckled for 7 s, then unbuckled"
+  },
+  {
    "id": "434",
    "byte": 0,
    "bit": 1,
@@ -295,6 +443,22 @@
    "offset": 0.0,
    "group": "Vehicle",
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: the same as 22 DD01 every time"
+  },
+  {
+   "id": "3B3",
+   "byte": 6,
+   "bit": 7,
+   "bits": 1,
+   "name": "Parking brake",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Vehicle",
+   "enum": {
+    "0": "off",
+    "1": "on"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: went on and off with the lever or pedal, once each, with nothing else"
   },
   {
    "id": "085",
@@ -367,6 +531,22 @@
    "offset": 0.0,
    "group": "Vehicle",
    "evidence": "our 2019 F-550 6.7 diesel, drive of 2026-12-28: r 0.9998 or better against road speed (tyres 2.44 m round)"
+  },
+  {
+   "id": "083",
+   "byte": 5,
+   "bit": 7,
+   "bits": 4,
+   "name": "Wiper switch",
+   "unit": "",
+   "scale": 1,
+   "offset": 0,
+   "group": "Vehicle",
+   "enum": {
+    "0": "off",
+    "1": "low"
+   },
+   "evidence": "our 2019 F-550 6.7 diesel, parked, 2026-12-28: low, then off; the faster steps not tried"
   }
  ]
 }
