@@ -124,6 +124,17 @@ def remember_modules(vin: str, found: list[dict]) -> bool:
     return True
 
 
+def latest() -> tuple[str, float] | None:
+    """(VIN, when) of the car remembered last, or None."""
+    try:
+        with os.scandir(folder()) as it:
+            cars = [(e.stat().st_mtime, e.name[:-5]) for e in it if e.name.endswith(".json")]
+    except OSError:
+        return None
+    cars = [(t, vin) for t, vin in cars if VIN_RE.match(vin)]
+    return (max(cars)[1], max(cars)[0]) if cars else None
+
+
 def forget(vin: str) -> bool:
     """Forget what the car's live data taught (its refusals, silent modules, answers): everything is
     asked again. The modules a full scan found are kept: they're still there."""

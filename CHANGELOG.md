@@ -3,6 +3,15 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+- **A home screen with CAN and Car big.** On the handheld, **System > Display > Home screen** can give
+  the **CAN** and **Car** tiles most of the screen, with **Meter**, **Data log**, **Other** and
+  **Settings** in a row under them; every other tile moves into **Other**. The big tiles say what's
+  going on: the worst code, lamps, modules, the values ticked on Live (or engine speed, coolant and
+  voltage), the battery and VIN on a car, and the adapter and last car when nothing is connected.
+  Equal tiles stay the default.
+
 ## 0.6.2 (2026-12-27)
 
 - **Clearing a controller's error history its maker's way.** Where the device library knows how a

@@ -1921,6 +1921,100 @@ def test_home_tiles_are_moved_with_a_long_press_and_drag(app_for):
     assert [m.id for m in modes.shown(app.ctx)] == after + ["games"]
 
 
+def test_the_big_home_layout_and_its_other_screen(app_for):
+    """System > Display > Home screen: CAN and Car 2 x 2, then Meter, Data log, Other and Settings; the
+    rest are in Other, on the same 4 x 3 grid; Back from one of those goes to Other, not Home."""
+    from canopener.device import modes
+    from canopener.device.app import HOLD_S
+    from canopener.device.screens.home import OtherScreen
+    app = app_for(size=(1024, 600), device__games=True)
+    ctx = app.ctx
+    assert system_row(app, "Home screen").value_text() == "Equal tiles"
+    ctx.settings.set("device.home", "big")
+    app.home()
+    app.step([])
+    home = app.top
+    can, car, *row = home._slots
+    assert can.size == car.size and abs(can.w - (2 * row[0].w)) < 30 and abs(can.h - 2 * row[0].h) < 30
+    assert len(row) == 4 and len({r.y for r in row}) == 1 and row[0].y > can.bottom
+    assert not any(a.colliderect(b) for i, a in enumerate(home._slots) for b in home._slots[i + 1:])
+    assert [m.title for m in home._main_modes()] == ["CAN", "Car", "Meter", "Data log", "Other", "Settings"]
+    assert not app.ui.holds                                 # nothing to drag there
+    walk = []                                               # the d-pad goes where the tiles are
+    for k in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_UP, pygame.K_DOWN):
+        press(app, k)
+        walk.append(modes.MAIN[home._main])
+    assert walk == ["car", "other", "log", "can", "meter"]
+    app.step([pygame.event.Event(pygame.MOUSEWHEEL, x=0, y=-2)])     # the encoder in reading order
+    assert modes.MAIN[home._main] == "other"
+    press(app, pygame.K_RETURN)
+    other = app.top
+    app.step([])
+    assert isinstance(other, OtherScreen) and [m.id for m in other._modes()] == ["builder", "controls", "games"]
+    assert abs(other._slots[0].w - row[0].w) < 12 and len(other._slots) == 3       # tiles don't stretch
+    press(app, pygame.K_RIGHT)
+    press(app, pygame.K_RETURN)
+    assert app.top.title == "Control mapping"
+    app.pop()
+    assert app.top is other and other.grid.focus == 1
+    clock = [1000.0]
+    app.now = lambda: clock[0]
+    app.step([])
+    slots = list(other._slots)
+    touch(app, "down", slots[2].center)                     # they're still dragged into another order there
+    clock[0] += HOLD_S + 0.05
+    app.step([])
+    touch(app, "move", slots[0].center)
+    touch(app, "up", slots[0].center)
+    assert [m.id for m in modes.others(ctx)] == ["games", "builder", "controls"]
+    assert [m.id for m in modes.shown(ctx)][:5] == ["can", "car", "meter", "log", "settings"]
+    app.home()
+    app.step([])
+    tap(app, home._slots[5].center)
+    assert app.top.title == "System"
+    for w, h in ((480, 800), (800, 480)):                   # a tall screen: 2 x 4
+        got = home.big_slots((0, 0, w, h), 8)
+        assert len(got) == 6 and all(pygame.Rect(0, 0, w, h).inflate(2, 2).contains(r) for r in got)
+
+
+def test_the_big_tiles_say_whats_going_on(app_for, monkeypatch):
+    """home_info: codes, lamps, modules and live values (the ticked ones first) for the tile whose
+    connection it is; settings and the last car otherwise. A value that stopped arriving is left out."""
+    from canopener.core import car_memory
+    from canopener.device.screens import home_info
+    home_info._last_car.clear()
+    app = app_for(size=(1024, 600), device__home="big")
+    ctx = app.ctx
+    labels = lambda which: [r[0] for r in home_info.info(ctx, which)[1]]      # noqa: E731
+    assert "Bitrate" in labels("can") and labels("car") == ["Bluetooth adapter"]
+    vin = "1FDUF5HT0KDA00001"
+    car_memory.remember_modules(vin, [{"request": 0x726, "response": 0x72E, "extended": False, "address": None}])
+    assert car_memory.latest()[0] == vin
+    home_info._last_car.clear()
+    assert "2019 Ford" in dict((r[0], r[1]) for r in home_info.info(ctx, "car")[1])["Last car"]
+    ctx.connect("sim")
+    assert ctx.wait_idle()
+    ctx.read_codes("full")
+    assert ctx.wait_idle(20)
+    for _ in range(20):
+        app.step([])
+        time.sleep(0.03)
+    _status, rows, badge = home_info.info(ctx, "can")
+    got = {r[0]: r for r in rows}
+    assert badge[1] == "bad" and got["Codes"][2] == "bad" and "Lamps on" in got and got["Modules"][1].startswith("2")
+    assert "Engine speed" in got and got["Engine speed"][1].endswith("rpm")
+    status, rows, badge = home_info.info(ctx, "car")
+    assert status == "In use on a machine" and badge is None
+    m = ctx.j1939_live
+    pick = next(k for k in m.order if m.rows[k].sig.spn == 100)               # ticked: that one instead
+    m.select(pick)
+    names = labels("can")
+    assert m.rows[pick].sig.name in names and "Engine speed" not in names
+    now = time.time()
+    monkeypatch.setattr(home_info.time, "time", lambda: now + 60)
+    assert "Live values" in labels("can") and m.rows[pick].sig.name not in labels("can")
+
+
 def live_page(app):
     app.open_mode("can")
     can = app.top

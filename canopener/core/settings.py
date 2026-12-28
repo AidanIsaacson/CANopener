@@ -100,6 +100,7 @@ DEFAULTS: dict = {
     "battery.cells": 5,                 # Li-ion cells in series (a 20V MAX pack: 5)
     "battery.power_off": True,          # power off when the pack is flat (packs don't all cut off themselves)
     "device.games": False,              # Games on the home screen (System > About, seven times)
+    "device.home": "grid",              # home screen: "grid" (equal tiles) or "big" (CAN and Car big, home.py)
     "device.tile_order": [],            # home tiles as dragged into place (mode ids; device/modes.py)
     "device.live_view": {},             # CAN > Live: picks, grid, the enlarged value (device/screens/live.py)
     "device.live_group": "",            # CAN > Live's Group row: none / source / group headings (core.live.sections)

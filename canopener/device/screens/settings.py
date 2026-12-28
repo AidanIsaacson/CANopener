@@ -25,6 +25,7 @@ def status(ctx) -> str:
 
 ROTATIONS = [("0° (as mounted)", 0), ("90°", 90), ("180° (upside down)", 180), ("270°", 270)]
 DIAGONALS = [(f'{d:g}"', d) for d in (5.0, 7.0, 8.0, 10.1, 13.3)]
+HOMES = [("Equal tiles", "grid"), ("CAN and Car big", "big")]
 EDGES = [("Top", "top"), ("Bottom", "bottom")]
 BUTTONS = [("4", 4), ("5", 5)]
 BUTTON5 = [("Back", "back"), ("Soft key 5 (use with a dedicated Back button)", "soft"), ("Start / stop log", "log"),
@@ -223,6 +224,8 @@ class SettingsScreen(Screen):
                     adjust=lambda d: self._set("device.theme", cycle(themes.available(), s.get("device.theme"), d)),
                     hint=f"add your own in {_home(themes.themes_dir())} (see the manual)"),
                 self._row("Accent colour", "device.accent", themes.ACCENTS),
+                self._row("Home screen", "device.home", HOMES, hint="big: they say what's going on, and tiles "
+                          "past the main ones move into Other"),
                 Row("Screen", kind="header")]
         level = system.brightness()
         if level is not None:

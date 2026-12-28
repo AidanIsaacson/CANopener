@@ -965,6 +965,14 @@ def _modules_line(ui, r, c):
     g.stroke([(10, 17.5), (14, 17.5)])
 
 
+def _other_line(ui, r, c):
+    """Four small tiles: the Other tile."""
+    g = _Grid(ui, r, c)
+    for x, y in ((3.5, 3.5), (13.5, 3.5), (3.5, 13.5), (13.5, 13.5)):
+        g.rect(x, y, x + 7, y + 7, 1.6)
+
+
+icon_other = _icon(_other_line, _other_line)
 icon_car = _icon(_car_line, _car_line)
 icon_modules = _icon(_modules_line, _modules_line)
 icon_builder = _icon(_builder_line, _builder_line)

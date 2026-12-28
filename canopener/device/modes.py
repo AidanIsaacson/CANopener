@@ -43,6 +43,15 @@ def shown(ctx) -> list[Mode]:
     return sorted(ms, key=lambda m: (0, place[m.id]) if m.id in place else (1, 0))
 
 
+HOME = "device.home"                     # "grid": equal tiles; "big": CAN and Car big, a row of four under them
+MAIN = ("can", "car", "meter", "log", "other", "settings")      # the "big" layout, in the encoder's order
+
+
+def others(ctx) -> list[Mode]:
+    """The tiles behind Other in the "big" layout: every one without a place of its own there."""
+    return [m for m in shown(ctx) if m.id not in MAIN]
+
+
 def save_order(ctx, ids: list[str]):
     """Keep the tiles in this order. Ids of modes that aren't shown now keep their place after
     them, so hiding Games (or a plugin) and showing it again doesn't lose where it was."""

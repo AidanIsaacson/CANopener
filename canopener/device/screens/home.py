@@ -2,15 +2,26 @@
 
 Press and hold a tile, then drag it, to move it: the others make room as it goes, and the order is
 kept (``modes.ORDER`` in settings.json).
+
+In the "big" layout (``modes.HOME``) CAN and Car take most of the screen and say what's going on
+(``home_info``), with Meter, Data log, Other and Settings in a row under them; ``OtherScreen`` holds
+the rest.
 """
+
+from dataclasses import replace
 
 import pygame
 
 from ... import __version__
 from .. import input as inp
 from .. import modes
-from ..ui import GridView
+from ..ui import GridView, icon_other
+from . import home_info
 from .base import Screen, SoftKey, log_key
+
+
+def tile_gap(ui) -> int:
+    return max(4, round(ui.theme.touch * 3.2) // 12)
 
 
 class TileDrag:
@@ -41,6 +52,20 @@ class HomeScreen(Screen):
         self.grid = GridView()
         self.drag: TileDrag | None = None
         self._slots: list[pygame.Rect] = []
+        self._main = 0                      # the "big" layout's focused tile
+
+    def _modes(self) -> list:
+        return modes.shown(self.ctx)
+
+    @property
+    def big(self) -> bool:
+        return self.ctx.settings.get(modes.HOME) == "big"
+
+    def _open(self, mode_id: str):
+        if mode_id == "other":
+            self.app.push(OtherScreen(self.app))
+        else:
+            self.app.open_mode(mode_id)
 
     def _order(self, ms) -> list:
         """The tiles as they're drawn: while one is carried, it sits in the slot nearest the finger."""
@@ -57,11 +82,12 @@ class HomeScreen(Screen):
         return rest[:to] + [carried] + rest[to:]
 
     def drop(self, d: TileDrag):
-        order = self._order(modes.shown(self.ctx))
+        order = self._order(self._modes())
         self.drag = None
         ids = [m.id for m in order]
-        if ids != [m.id for m in modes.shown(self.ctx)]:
-            modes.save_order(self.ctx, ids)
+        if ids != [m.id for m in self._modes()]:
+            moved = iter(ids)               # (tiles that aren't on this screen keep their places)
+            modes.save_order(self.ctx, [next(moved) if m.id in ids else m.id for m in modes.shown(self.ctx)])
         self.grid.focus = ids.index(d.mode_id) if d.mode_id in ids else self.grid.focus
 
     def on_leave(self):
@@ -79,6 +105,8 @@ class HomeScreen(Screen):
         return self.softkeys()[:3] + [SoftKey("Data log", lambda: self.app.open_mode("log")), log_key(self.ctx)]
 
     def on_action(self, action, n=1):
+        if self.big and type(self) is HomeScreen:
+            return self._big_action(action, n)
         g = self.grid
         if action == inp.ROTATE:
             g.move(n)
@@ -87,19 +115,123 @@ class HomeScreen(Screen):
         elif action in (inp.UP, inp.DOWN):
             g.move2d(0, -1 if action == inp.UP else 1)
         elif action == inp.SELECT:
-            ms = modes.shown(self.ctx)
+            ms = self._modes()
             if ms:
-                self.app.open_mode(ms[g.focus].id)
+                self._open(ms[g.focus].id)
         else:
             return False
         return True
 
+    # --- the "big" layout ---
+    @staticmethod
+    def big_slots(area, gap: int) -> list[pygame.Rect]:
+        """``modes.MAIN``'s tiles on a 4 x 3 grid: two of 2 x 2, then four in a row. On a tall screen
+        2 x 4: the big ones full width, one over the other, then 2 x 2."""
+        area = pygame.Rect(area)
+        wide = area.w >= area.h
+        cols, rows = (4, 3) if wide else (2, 4)
+        cells = [(0, 0, 2, 2), (2, 0, 2, 2)] + [(i, 2, 1, 1) for i in range(4)] if wide else \
+            [(0, 0, 2, 1), (0, 1, 2, 1)] + [(i % 2, 2 + i // 2, 1, 1) for i in range(4)]
+        w, h = (area.w - gap * (cols - 1)) / cols, (area.h - gap * (rows - 1)) / rows
+        return [pygame.Rect(round(area.x + c * (w + gap)), round(area.y + r * (h + gap)),
+                            round(cw * w + (cw - 1) * gap), round(ch * h + (ch - 1) * gap)) for c, r, cw, ch in cells]
+
+    def _main_modes(self) -> list:
+        """The six tiles: Other stands for the rest (their names, and a code count one of them has)."""
+        rest = modes.others(self.ctx)
+
+        def badge(ctx):
+            got = [b for b in (m.badge(ctx) for m in rest if m.badge) if b is not None]
+            return next((b for b in got if b[1] == "bad"), None)
+        out = []
+        for mode_id in modes.MAIN:
+            m = modes.get(mode_id)
+            if mode_id == "other":
+                m = modes.Mode("other", "Other", icon_other, None, lambda ctx: ", ".join(x.title for x in rest),
+                               badge=badge)
+            elif mode_id == "settings" and m is not None:
+                m = replace(m, title="Settings")
+            out.append(m)
+        return out
+
+    def _big_action(self, action, n) -> bool:
+        if action == inp.ROTATE:
+            self._main = max(0, min(len(modes.MAIN) - 1, self._main + n))
+        elif action in (inp.LEFT, inp.RIGHT, inp.UP, inp.DOWN):
+            dx, dy = {inp.LEFT: (-1, 0), inp.RIGHT: (1, 0), inp.UP: (0, -1), inp.DOWN: (0, 1)}[action]
+            if self._slots:
+                at = self._slots[self._main]
+                ahead = [i for i, r in enumerate(self._slots)       # wholly past this one's edge that way
+                         if (dx and (r.centerx - at.centerx) * dx > 0 and r.top < at.bottom and at.top < r.bottom)
+                         or (dy and (r.centery - at.centery) * dy > 0 and r.left < at.right and at.left < r.right)]
+                if ahead:
+                    self._main = min(ahead, key=lambda i: (abs(self._slots[i].centerx - at.centerx)
+                                                           + abs(self._slots[i].centery - at.centery), i))
+        elif action == inp.SELECT:
+            self._open(modes.MAIN[self._main])
+        else:
+            return False
+        return True
+
+    def _draw_big(self, ui, area):
+        self._slots = self.big_slots(area, tile_gap(ui))
+        for i, (m, r) in enumerate(zip(self._main_modes(), self._slots)):
+            if m is None:
+                continue
+            if m.id in ("can", "car"):
+                self._info_tile(ui, m, r, i == self._main)
+            else:
+                self._tile(ui, m, r, i == self._main)
+
+    def _info_tile(self, ui, m, r, focused):
+        """CAN or Car, big: icon, title and status across the top, then rows of what's known."""
+        t = ui.theme
+        status, rows, badge = home_info.info(self.ctx, m.id)
+        ui.card(r, "panel_hi" if focused else "panel", t.radius * 2)
+        if focused:
+            ui.fill(r, "focus", t.radius * 2, max(3, t.pad // 2))
+        pad = round(t.pad * 1.6)
+        size = round(min(r.h * .3, t.touch * 1.1))
+        box = pygame.Rect(r.x + pad, r.y + pad, size, size)
+        ui.fill(box, "accent" if focused else "accent_dim", t.radius * 2)
+        m.icon(ui, box.inflate(-size * .4, -size * .4), ui.color("on_accent" if focused else "accent"))
+        x = box.right + pad
+        room = r.right - pad - x - (round(t.touch * .9) if badge is not None else 0)
+        ui.text(m.title, (x, box.y + size * .3), "big", "text", max_w=room)
+        ui.text(status, (x, box.y + size * .78), "small", "dim", max_w=room)
+        top = box.bottom + round(pad * .6)
+        body = t.font("body").get_linesize()
+        avail = r.bottom - pad // 2 - top
+        line = max(round(body * 1.2), min(round(body * 2.3), avail // max(1, len(rows))))    # they fill the tile
+        fits = max(0, avail // line)
+        roomy = line >= t.font("big").get_linesize() * 1.25
+        for i, (label, value, color) in enumerate(rows[:fits]):
+            cy = top + line * i + line // 2
+            if i:
+                y = cy - line // 2
+                pygame.draw.line(ui.surface, ui.color("line"), (r.x + pad, y), (r.right - pad, y))
+            inner = r.w - 2 * pad
+            # the value first (it's what's read), then the label in what's left of the line
+            v = ui.text(value, (r.right - pad, cy), "big" if roomy else "body", color, align="right",
+                        max_w=round(inner * .66))
+            ui.text(label, (r.x + pad, cy), "body" if roomy else "small", "dim", max_w=v.left - r.x - 2 * pad)
+        if badge is not None:
+            self._badge(ui, r, *badge)
+        ui.hit(r, lambda: self._open(m.id))
+
+    def _tiles(self, area, count: int, ui) -> list[pygame.Rect]:
+        return self.grid.layout(area, count, round(ui.theme.touch * 3.2), round(ui.theme.touch * 2.4))
+
     def draw(self, ui, rect):
         t = ui.theme
-        ms = modes.shown(self.ctx)
+        ms = self._modes()
         foot = round(t.touch * .5)
         area = pygame.Rect(rect.x, rect.y + t.pad, rect.w, rect.h - foot - t.pad)
-        tiles = self.grid.layout(area, len(ms), round(t.touch * 3.2), round(t.touch * 2.4))
+        if self.big and type(self) is HomeScreen:
+            self._draw_big(ui, area)
+            ui.text(f"CANopener {__version__}", (rect.right, rect.bottom - foot // 2), "small", "faint", align="right")
+            return
+        tiles = self._tiles(area, len(ms), ui)
         self._slots = tiles
         ms = self._order(ms)
         carried = None
@@ -167,7 +299,7 @@ class HomeScreen(Screen):
             ui.text(status, (r.centerx, below + t.touch * .95), "small", "dim", align="center",
                     max_w=r.w - 2 * t.pad)
         if not carried:
-            ui.hit(r, lambda m=m: self.app.open_mode(m.id))
+            ui.hit(r, lambda m=m: self._open(m.id))
 
     def _chip_tile(self, ui, m, r, focused, carried=False):
         """A tile with its icon on a rounded square at the top left, the title and status under it."""
@@ -188,4 +320,28 @@ class HomeScreen(Screen):
         if status:
             ui.text(status, (r.x + pad, y + big), "small", "dim", valign="top", max_w=r.w - 2 * pad)
         if not carried:
-            ui.hit(r, lambda m=m: self.app.open_mode(m.id))
+            ui.hit(r, lambda m=m: self._open(m.id))
+
+
+class OtherScreen(HomeScreen):
+    """Other, in the "big" layout: the tiles without a place on Home, on the same 4 x 3 grid the equal
+    tiles use, however few there are. Back from one of them comes back here."""
+
+    title = "Other"
+
+    def _modes(self) -> list:
+        return modes.others(self.ctx)
+
+    def _open(self, mode_id: str):
+        m = modes.get(mode_id)
+        if m is not None:
+            self.app.push(m.factory(self.app))
+
+    def _tiles(self, area, count: int, ui) -> list[pygame.Rect]:
+        g = self.grid
+        g.cols, g.count, g.focus = (4 if area.w >= area.h else 2), count, max(0, min(g.focus, count - 1))
+        gap = tile_gap(ui)
+        rows = max(12 // g.cols, -(-count // g.cols))           # (more than twelve: lower tiles)
+        w, h = (area.w - gap * (g.cols - 1)) / g.cols, (area.h - gap * (rows - 1)) / rows
+        return [pygame.Rect(round(area.x + i % g.cols * (w + gap)), round(area.y + i // g.cols * (h + gap)),
+                            round(w), round(h)) for i in range(count)]

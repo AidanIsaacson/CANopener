@@ -66,6 +66,14 @@ read, the CAN tile shows how many in its corner (a tick for none), and says what
   **Press and hold a tile, then drag it** to move it: the others make room as it goes, and the
   order is kept, through restarts too. A tile that appears later (Games, a plugin's) goes after
   the ones you've arranged.
+  **System > Display > Home screen: CAN and Car big** gives those two most of the screen, with
+  **Meter**, **Data log**, **Other** and **Settings** (System) in a row under them, and every other
+  tile in **Other**, where they can still be dragged into order; Back from one of them returns to
+  Other. The big tiles say what's going on: the worst code and how many more, lamps on, modules
+  (and any missing), the values ticked on Live (else engine speed, coolant, voltage ...), and on
+  the Car tile the battery and VIN. Not connected: the adapter, the settings Connect will use, and
+  the last car. They only show what the app already has: nothing is asked for them, and a value that
+  stops arriving goes.
 * **Naming a value** (one nothing names yet, or one whose name you'd put differently): on Live, put
   the cursor on it, press **Group** (button 5) and pick **Name '...'**, then type it on the
   keyboard. It's saved in the profile in use (a built-in one gets a profile of your own on top, so it
