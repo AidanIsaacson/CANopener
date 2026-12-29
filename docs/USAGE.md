@@ -293,7 +293,14 @@ one at a time in the background.
 A profile names a specific machine's modules and adds its own parameters. The **Profile** box (top
 right) picks one; CANopener recognises a machine from the modules it hears and offers its profile.
 
-* **Profiles → Manage profiles…** hides ones you don't use and sets the order.
+With **Auto** ticked beside the box (the default; on the handheld it's the first choice in the list), the profile is
+picked for each machine you connect to: one of your own made for it, or the one Auto makes from what the modules
+answer. Choosing one from the list unticks **Auto** and keeps that one for every machine.
+
+* **Profiles → Manage profiles…** hides ones you don't use and sets the order. **Rename…** and **Delete…** are for your
+  own and Auto's; **Tidy up…** puts away older copies Auto made of a machine. A deleted profile's file is kept in the
+  profile folder's `older`. One that other profiles are built on can't be deleted before they are. On the handheld:
+  **Edit this list** at the end of the profile list ([DEVICE.md](DEVICE.md#connecting)).
 * **Profiles → Save profile as…** copies the one in use under a new name (one per machine).
 * **Profiles → Import profile…** loads one someone exported.
 
@@ -391,7 +398,8 @@ the machine tell you. It works on any J1939 or CANopen bus and needs no document
    switched on at once: Live Data shows them, and so does every log from then on. Do it again
    another day and add to the same profile.
 
-**Or let it lead:** the **Profile builder** tile on the handheld's home screen first asks what
+**Or let it lead:** the **Profile builder** tile on the handheld's home screen, or **Profiles → Profile builder
+(guided)…** on the desktop, first asks what
 the machine is (IC forklift, sit-down electric forklift, electric stand-up, telehandler, golf
 cart, pallet jack, car or truck), what an engine runs on (LP, petrol, diesel) and whether a diesel has
 aftertreatment, whether its hydraulic levers are electronic or move the valve themselves, and

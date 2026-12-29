@@ -2145,29 +2145,25 @@ class DeviceContext:
             self.apply_profile(profiles.GENERIC[profiles.J1939_CANOPEN])
 
     def _profile_for(self, ident):
-        """The profile for the machine this bus is: one of yours made for it (most of its own messages are
-        here), else the generic one for what it speaks, which Auto then fills in. One that was made for another
-        machine doesn't stay: its names would sit on the wrong values. A pinned profile is only spoken about."""
-        p, present = profiles.active(), profiles.present_pgns(self.session)
-        here, own = profile_match.presence(p, present) if p is not None else (0, 0)
-        stranger = own >= profile_match.MIN_MATCHED and here < profile_match.STRANGER * own
-        if not self.profile_auto:
-            if stranger:
-                self.toast(f"{p.name} is pinned, but it's for another machine ({here} of its {own} messages are "
-                           "here). Profile > Auto picks one for each machine")
-            return
-        mine = [m for m in profile_match.similar(self._candidates(), present)
-                if m.share >= profile_match.GOOD_SHARE and not m.profile.by_auto and not m.profile.builtin]
-        if mine:
-            if p is None or mine[0].profile.id != p.id:
-                self.apply_profile(mine[0].profile.id)
-                self.toast(f"Using {self.profile_name()}: it was made for this machine")
-            return
-        generic = profiles.GENERIC[ident.protocol]
-        if p is None or stranger or p.protocol != ident.protocol and p.id != generic:
-            self.apply_profile(generic)
-            if stranger:
-                self.toast(f"{p.name} is for another machine ({here} of its {own} messages are here): not used")
+        """The profile for the machine this bus is (``machine_profiles.choose``)."""
+        got = machine_profiles.choose(ident.protocol, self._candidates(), profiles.present_pgns(self.session),
+                                      profiles.active(), self.profile_auto)
+        if got.pid is not None:
+            self.apply_profile(got.pid)
+        if got.text:
+            self.toast(got.text)
+
+    def remove_profile(self, p) -> bool:
+        """Delete one of your own; if it was in use, the profile goes back to Auto."""
+        in_use = self.settings.get("profile") == p.id
+        if not machine_profiles.remove(p):
+            self.toast(machine_profiles.why_not_removed(p))
+            return False
+        if in_use:
+            self.apply_profile(profiles.GENERIC.get(self.protocol, profiles.GENERIC[profiles.J1939_CANOPEN]))
+            self.set_profile_auto(True)
+        self.toast(f"{p.name} deleted (its file is in the profile folder's 'older')")
+        return True
 
     def _try_obd(self):
         """Ask Mode 01 PID 00 on the bus we're on: does a car answer? (A standard OBD-II read.)"""

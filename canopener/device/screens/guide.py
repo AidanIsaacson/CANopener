@@ -396,40 +396,12 @@ class GuideScreen(Screen):
             return
         machine = dict(c.machine)
         active = profiles.active()
-        base = f", built on {active.name}" if active is not None and active.id not in profiles.GENERIC.values() else ""
-        opts = []
-        target = observed.in_use_target(active)
-        if target is not None:
-            opts.append((target.label, ("in_use", "")))
-        label = " ".join(str(machine.get(k, "")) for k in ("make", "model", "serial")).strip()
-        if label:
-            opts.append((f"New profile: {label}{base}", ("new", label)))
-        stamp = time.strftime("%Y-%m-%d %H%M")
-        opts.append((f"New profile: {self.script} {stamp}{base}", ("new", f"{self.script} {stamp}")))
-        folder = profiles.user_dir()
-        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
-            path = os.path.join(folder, name)
-            doc = observed.load_doc(path)
-            if doc and (target is None or os.path.abspath(path) != os.path.abspath(target.path)):
-                opts.append((f"Add to: {doc['name']}", ("add", path)))
+        opts = guide.save_choices(self.script, active, machine)
 
         def go(what):
-            how, value = what
-            proto = ctx.protocol if ctx.protocol in profiles.GENERIC else profiles.J1939
-            source = f"guided profile builder ({self.script}), log {os.path.basename(c.folder or '')}"
             bus = observed.bus_fingerprint([k for k, _n, _r in ctx.fieldwatch.streams()])
-            emcy = g.emcy_names(known=set(active.emcy) if active is not None else set())
             try:
-                if how == "add":
-                    path = observed.save_profile(observed.build_profile("", g.entries(), proto, source, machine,
-                                                                        base=observed.load_doc(value), bus=bus,
-                                                                        emcy=emcy), value)
-                elif how == "in_use":
-                    path = observed.save_entries(g.entries(), active, protocol=proto, source=source, machine=machine,
-                                                 bus=bus, emcy=emcy)
-                else:
-                    path = observed.save_entries(g.entries(), active, new_name=value, protocol=proto, source=source,
-                                                 machine=machine, bus=bus, emcy=emcy)
+                path = guide.save(g, what, active, ctx.protocol, machine, bus, os.path.basename(c.folder or ""))
             except (OSError, profiles.ProfileError) as e:
                 ctx.toast(f"Couldn't save the profile: {e}")
                 return

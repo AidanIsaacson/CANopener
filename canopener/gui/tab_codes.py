@@ -293,7 +293,8 @@ class CodesTab(QtWidgets.QWidget):
             t.insertRow(i)
             reg = "" if c.register is None else f"{c.register:02X}"
             meaning = c.register_text.split(" ", 1)[1].strip("()") if c.register is not None else ""
-            self._fill(i, [c.status, canopen.source_name(c.src), c.label, c.text, reg, meaning,
+            text = c.text + (" (read earlier: it doesn't answer now)" if c.earlier else "")
+            self._fill(i, [c.status, canopen.source_name(c.src), c.label, text, reg, meaning,
                            str(c.seen) if c.last else c.how_often, "", _clock(c.last) if c.last else ""], c.status)
         for q in quiet:
             i = t.rowCount()
@@ -308,12 +309,13 @@ class CodesTab(QtWidgets.QWidget):
         else:
             n_act = sum(1 for r in rows if r.status in ("Active", "Emis. active")) + \
                 sum(1 for c in co if c.status == "Active")
-            self.summary.setText(f"{res.title}: {len(rows) + len(co)} code(s), {n_act} active"
+            self.summary.setText(f"{res.title}: codes not known" if res.unsure and not rows and not co else
+                                 f"{res.title}: {len(rows) + len(co)} code(s), {n_act} active"
                                  + ("  (listen-only)" if res.listen_only and not res.offline else ""))
         if not rows and not quiet and not co and res is not None:
             t.insertRow(0)
-            t.setItem(0, 3, item("No DM responses received" if j1939 and not res.j1939_skipped else
-                                 "No errors reported"))
+            t.setItem(0, 3, item(res.unsure or ("No DM responses received" if j1939 and not res.j1939_skipped else
+                                                "No errors reported")))
         for i, r in enumerate(self._items):            # keep the user's selection across refreshes
             if self._key(r) == prev_key:
                 t.selectRow(i)

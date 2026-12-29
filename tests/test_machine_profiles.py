@@ -103,3 +103,40 @@ def test_the_list_to_pick_from_is_short(folder):
     assert [p.id for p in top[:2]] == [mine.id, fits[0].profile.id] and len(autos) == 4
     assert not any(p.id.startswith("sim-") for p in top + autos)
     assert any(p.id.startswith("sim-") for p in machine_profiles.picker(found, simulator=True)[0])
+
+
+def test_renaming_sticks_when_auto_runs_again(folder):
+    path = machine_profiles.save(_machine())
+    pid = os.path.splitext(os.path.basename(path))[0]
+    assert machine_profiles.rename(profiles.find(pid), " Bay 4 rider ")
+    assert machine_profiles.save(_machine()) == path
+    assert profiles.find(pid).name == "Bay 4 rider" and profiles.find(pid).by_auto
+    assert not machine_profiles.rename(profiles.find("generic"), "x")       # the app's own
+
+
+def test_deleting_keeps_the_file_and_refuses_what_another_one_needs(folder):
+    base = machine_profiles.save(_machine())
+    pid = os.path.splitext(os.path.basename(base))[0]
+    mine = observed.save_profile({"name": "Mine", "extends": pid, "signals": []})
+    p = profiles.find(pid)
+    assert "Mine is built on it" in machine_profiles.why_not_removed(p) and not machine_profiles.remove(p)
+    assert "hidden, not deleted" in machine_profiles.why_not_removed(profiles.find("generic"))
+    assert machine_profiles.remove(profiles.find(os.path.splitext(os.path.basename(mine))[0]))
+    assert machine_profiles.remove(p) and not _files(folder) and len(list((folder / "older").iterdir())) == 2
+
+
+def test_the_order_is_yours_once_you_change_it(folder, monkeypatch):
+    monkeypatch.setattr(profiles, "_list_path", lambda: str(folder / "list.cfg"))
+    monkeypatch.setattr(profiles.config, "config_dir", lambda: str(folder))
+    observed.save_profile({"name": "B", "protocol": "canopen", "signals": []})
+    found = lambda: profiles.available_profiles()[0]  # noqa: E731
+    assert machine_profiles.picker(found())[0][0].name == "B"       # yours before the built-in ones
+    first = profiles.arrange(found(), include_disabled=True)[0].id
+    assert not machine_profiles.move(found(), first, -1) and machine_profiles.move(found(), first, 1)
+    assert profiles.arrange(found())[1].id == first
+    listed = profiles.arrange(found())
+    assert [p.id for p in machine_profiles.picker(listed, simulator=True)[0]] == [p.id for p in listed]
+    machine_profiles.hide("obd2")
+    assert "obd2" not in {p.id for p in profiles.arrange(found())}
+    machine_profiles.hide("obd2", False)
+    assert "obd2" in {p.id for p in profiles.arrange(found())}

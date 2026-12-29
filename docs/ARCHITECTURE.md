@@ -289,7 +289,7 @@ exercise the real backend.
   and gives the bits, and numbers, that were one thing in every rest and another in every hold. Chance is the
   enemy: on a parked F-550 with nobody touching anything about 27 bits differ between any 3 s and the next 4;
   0.01 follow two cued rounds that include letting go. `positions` does it for a switch with several.
-* **Guided Profile Builder** (`core/guide.py`, `device/screens/guide.py`): a state machine over a
+* **Guided Profile Builder** (`core/guide.py`, `device/screens/guide.py`, `gui/guide_dialog.py`): a state machine over a
   script of `Step`s (waiting / quiet / rest / do / letgo / look / result), fed frames by a session
   listener and time by the screen. A control is asked for `ROUNDS` times (`ROUNDS_MOST` while that still narrows it
   down); after each let-go `follow.judge` runs over the `FieldWatch`'s samples (`_round_over`), and `_followers`
@@ -383,7 +383,9 @@ exercise the real backend.
 * **Auto's own profiles** (`core/machine_profiles.py`): `save` writes one per machine, told by its modules
   (`fingerprint`: node, vendor, product, hardware; `SAME` of them), and merges a run that got fewer answers into what was
   known. `older_copies` / `tidy` put away the ones from when every run added one; `picker` is what a profile list shows. The
-  handheld picks the profile per machine unless one is pinned (`profile.auto`, `DeviceContext._profile_for`).
+  profile is picked per machine unless one is pinned (`profile.auto`): `choose` decides, for the handheld
+  (`DeviceContext._profile_for`) and the desktop (`MainWindow._auto_finished`). `rename`, `move`, `hide` and `remove` (to
+  `older/`, never deleted; `why_not_removed`) are behind `device/screens/profiles.py` and `gui/profiles_dialog.py`.
 * **Which profile fits** (`core/profile_match.py`): `similar` ranks profiles by how many of their
   own proprietary messages (J1939 0xFF00-0xFFFF and Proprietary A, 11-bit IDs) and recorded
   streams are on the bus; the handheld checks once a few seconds into a connection
@@ -746,7 +748,7 @@ in order within each group. Other docs refer to these by name.
     input, and scale suggestions from a meter channel (battery voltage, a pressure gauge).
   * *Done:* remote help through the upload server, and the SSH tunnel beside it. Still open: the
     deep probe and the value recorder as remote actions, and the same page on the desktop app.
-  * *Done:* the guided Profile Builder (handheld), with questions that build the script
+  * *Done:* the guided Profile Builder (handheld and desktop), with questions that build the script
     (`guide.QUESTIONS`, `build_script`); after its first real run (an H80UT, 2026-11-17: five of
     seven kept values were noise) the live pick, the hands-off filtering, saving on top of the
     profile in use, profile matching and the bus explorer. After the second (a Yale NR045 reach

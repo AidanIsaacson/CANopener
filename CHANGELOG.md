@@ -3,7 +3,7 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.3 (2026-12-29)
 
 From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
 
@@ -39,7 +39,7 @@ From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
   going on: the worst code, lamps, modules, the values ticked on Live (or engine speed, coolant and
   voltage), the battery and VIN on a car, and the adapter and last car when nothing is connected.
   Equal tiles stay the default. Either way the version is now in the status strip (*CANopener
-  0.6.2*) instead of on a line of its own, so the tiles are taller.
+  0.6.3*) instead of on a line of its own, so the tiles are taller.
 
 From a Hyster-Yale electric rider (2026-12-29), a truck that sends no heartbeats:
 
@@ -67,6 +67,9 @@ From a Hyster-Yale electric rider (2026-12-29), a truck that sends no heartbeats
   each run brings up to date. The profile list shows the one in use, the ones that fit this bus, your own and the
   built-in ones; what Auto made is behind one line, with **Tidy up** to put the older copies away (into the profile
   folder's *older*: nothing is deleted).
+- **Rename, reorder, hide and delete profiles on the handheld:** **Edit this list** at the end of the profile list. A
+  deleted profile's file is kept in the profile folder's *older*. One that others are built on, or that came with the
+  app, can't be deleted. A name you give one of Auto's profiles stays when Auto runs again.
 - **A way out of "couldn't connect".** **Start over** and **Back** lead to the first screen, and it isn't still there when you
   come back. On the CAN tile the question for a car (OBD-II) comes last, and the Car tile no longer leaves CAN on
   the OBD-II profile.
@@ -89,6 +92,16 @@ The **Profile builder**:
   Auto only has an object number for (*5005:01*) are offered, no longer passed over as already named.
 - **Numbers that don't fill their bytes** (13 bits of engine speed, 7 bits beside a flag) are found, shown and saved as one
   value. A profile signal can be a bit field with the high byte first (`"order": "big"` with `"bit"` / `"bits"`).
+
+On the **desktop app**, the same:
+
+- **Auto** beside the **Profile** box picks the profile for each machine, one of your own first; choosing from the list
+  unticks it. What Auto made is at the end of the list, one per machine.
+- **Profiles > Manage profiles** renames, deletes and tidies up as well as ordering and hiding.
+- **Profiles > Profile builder (guided)** is the handheld's walk-through in a window: the same questions, each control
+  asked for twice, a log recorded meanwhile, and the same choices for saving. Tried on simulated traffic only so far.
+- **Fault Codes** says **codes not known** when no module answered, and marks codes read earlier from a module that
+  doesn't answer now.
 
 ## 0.6.2 (2026-12-27)
 

@@ -2053,3 +2053,117 @@ def test_status_messages_are_kept_to_read_again(app, tmp_path, monkeypatch):
     pump(app, 0.5)
     assert w.messages[-2][1] == "Counting…" and w.messages[-1][1].startswith("Counting: done (")
     w.close()
+
+
+def _own_window(tmp_path, monkeypatch):
+    """A main window with a settings file, a log folder and a profile folder of its own."""
+    from canopener.core import config, profiles
+    from canopener.gui.main_window import MainWindow
+    qt.QtCore.QSettings.setDefaultFormat(qt.QtCore.QSettings.Format.IniFormat)
+    qt.QtCore.QSettings.setPath(qt.QtCore.QSettings.Format.IniFormat, qt.QtCore.QSettings.Scope.UserScope,
+                                str(tmp_path))
+    folder = tmp_path / "profiles"
+    folder.mkdir()
+    monkeypatch.setattr(config, "logs_dir", lambda: str(tmp_path / "logs"))
+    monkeypatch.setattr(profiles, "user_dir", lambda: str(folder))
+    return MainWindow()
+
+
+def test_guided_builder_on_the_desktop(app, tmp_path, monkeypatch):
+    from canopener.can.frame import CanFrame
+    from canopener.core import connection, guide, profiles
+    from canopener.gui.guide_dialog import GuideDialog
+    w = _own_window(tmp_path, monkeypatch)
+    w.show()
+    pump(app, 1.0)                                                      # (the start-up checks first)
+    w.source.setCurrentIndex(w.source.findData(connection.CANOPEN_SIM))
+    w.connect()
+    monkeypatch.setattr(guide, "build_script", lambda answers: (
+        "Something else", [guide.Step("Lift", "Raise the forks", "Hydraulics")]))
+    monkeypatch.setattr(guide, "LETGO_SECONDS", 0.6)
+    d = GuideDialog(w.ctx, w, w)
+    d.show()
+    # only what applies is asked: a pallet jack has no engine to fuel
+    d.boxes["machine"].setCurrentIndex(d.boxes["machine"].findData("ic"))
+    assert {"fuel", "monotrol"} <= set(d.answers())
+    d.boxes["machine"].setCurrentIndex(d.boxes["machine"].findData("pallet"))
+    assert set(d.answers()) == {"machine"} and not d.boxes["fuel"].isVisible()
+    d.start()
+    assert w.log_panel.recording and d.pages.currentIndex() == 1        # it records meanwhile
+    g = d.g
+    g.quiet, g.rest, g.do = 0.4, 0.4, 0.6
+    w.ctx.session.remove_listener(d.watch.feed)                         # only the frames fed below
+    w.ctx.session.remove_listener(g.feed)
+    d.btns["Start"].click()
+    end = time.time() + 20
+    while g.state != guide.RESULT and time.time() < end:
+        lift = g.state == guide.DO
+        fr = CanFrame(0x288, bytes([0, 4 if lift else 0, 0, 0, 0, 0, 0, 0]), False, time.time())
+        g.feed(fr)
+        d.watch.feed(fr)
+        app.processEvents()
+        time.sleep(0.01)
+    d.tick()
+    assert [o.key for o in g.offers] == ["ID 288 b1.2"] and d.offers.topLevelItemCount() == 1
+    row = d.offers.topLevelItem(0)
+    assert row.checkState(0) == qt.Qt.CheckState.Checked and "followed you 2 of 2 times" in row.text(2)
+    row.setCheckState(0, qt.Qt.CheckState.Unchecked)                    # by hand, off and on
+    assert not g.offers[0].keep and (d.tick() or d.btns["Keep, next"].text() == "Next")
+    row.setCheckState(0, qt.Qt.CheckState.Checked)
+    d.btns["Keep, next"].click()
+    assert g.state == guide.DONE and d.btns["Save…"].isEnabled() and "Lift" in d.kept.text()
+    new = next(what for label, what in guide.save_choices(g.title, None) if what[0] == "new")
+    d.save_to(new)
+    assert not d.isVisible() and not w.log_panel.recording
+    assert any(m.label == "Lift: again" for m in w.log_panel.capture.markers)
+    p = profiles.active()
+    assert p.name.startswith("Something else") and [s.name for s in p.signals if s.can_id == 0x288] == ["Lift"]
+    assert w.profile.currentData() == p.id
+    assert w.log_panel.capture.state == "saved"
+    w.disconnect()
+    w.close()
+    profiles.apply(None)
+
+
+def test_auto_profile_and_editing_profiles_on_the_desktop(app, tmp_path, monkeypatch):
+    from canopener.can.frame import CanFrame
+    from canopener.core import auto, observed, profiles
+    from canopener.core.session import Session
+    from canopener.gui.profiles_dialog import ProfilesDialog
+    truck = {"name": "Truck 7", "protocol": "canopen", "signals": [
+        {"name": f"V{i:X}", "id": f"0x{i:03X}", "start": 0, "length": 1} for i in (0x181, 0x281, 0x381)]}
+    w = _own_window(tmp_path, monkeypatch)
+    observed.save_profile(truck)
+    other = observed.save_profile({**truck, "name": "Truck 9", "signals": [
+        {"name": f"V{i:X}", "id": f"0x{i:03X}", "start": 0, "length": 1} for i in (0x190, 0x290, 0x390)]})
+    w._load_profiles(preferred="observed-truck-9", quiet=True)
+    assert w.profile_auto.isChecked() and profiles.active().name == "Truck 9"
+    s = w.ctx.session = Session(None)
+    for can_id in (0x181, 0x281, 0x381):
+        s.feed(CanFrame(can_id, bytes(8), False, time.time()))
+    m = auto.Machine()
+    m.protocol, m.protocol_text = profiles.CANOPEN, "CANopen machine"
+    w._auto_finished(m)
+    assert profiles.active().name == "Truck 7"                          # the one made for this machine
+    # picked by hand: pinned, whatever is on the bus
+    w.profile.setCurrentIndex(w.profile.findData("observed-truck-9"))
+    w.profile.activated.emit(w.profile.currentIndex())
+    assert not w.profile_auto.isChecked()
+    w._auto_finished(m)
+    assert profiles.active().name == "Truck 9"
+    w.ctx.session = None
+    # rename and delete
+    dlg = ProfilesDialog(w._all_profiles, "", w)
+    dlg.list.setCurrentRow(dlg.order().index("generic"))
+    assert not dlg.buttons["Delete…"].isEnabled()
+    dlg.list.setCurrentRow(dlg.order().index("observed-truck-9"))
+    dlg.rename("Bay 4")
+    assert profiles.find("observed-truck-9").name == "Bay 4"
+    monkeypatch.setattr(qt.QtWidgets.QMessageBox, "question",
+                        lambda *a, **k: qt.QtWidgets.QMessageBox.StandardButton.Yes)
+    dlg.delete()
+    assert "observed-truck-9" not in dlg.order() and profiles.find("observed-truck-9") is None
+    assert (tmp_path / "profiles" / "older" / "observed-truck-9.json").exists() and other.endswith("9.json")
+    w.profile_auto.setChecked(True)
+    w.close()
+    profiles.apply(None)

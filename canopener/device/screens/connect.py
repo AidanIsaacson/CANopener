@@ -82,7 +82,8 @@ def fd_label(b: int) -> str:
     return f"{b / 1e6:g}M" if b else "Off (classic CAN)"
 
 
-AUTO_PICK, AUTO_ONES, TIDY = "\0pick", "\0auto", "\0tidy"      # choices in the profile list that aren't profiles
+# choices in the profile list that aren't profiles
+AUTO_PICK, AUTO_ONES, TIDY, EDIT = "\0pick", "\0auto", "\0tidy", "\0edit"
 
 
 def pick_profile(app):
@@ -100,6 +101,9 @@ def pick_profile(app):
         if pid == AUTO_PICK:
             ctx.set_profile_auto(True)
             ctx.toast("Profile: Auto. The protocol and the profile are picked for each machine")
+        elif pid == EDIT:
+            from .profiles import ProfilesScreen
+            app.push(ProfilesScreen(app))
         elif pid == AUTO_ONES:
             old = machine_profiles.older_copies()
             opts = [(p.name.removeprefix("Auto: "), p.id) for p in autos]
@@ -116,6 +120,7 @@ def pick_profile(app):
     opts = [("Auto: pick the protocol and profile for each machine", AUTO_PICK)] + [(p.name, p.id) for p in top]
     if autos:
         opts.append((f"Machines Auto worked out ({len(autos)})...", AUTO_ONES))
+    opts.append(("Edit this list: rename, reorder, delete...", EDIT))
     choose(app, "Machine profile", opts, current, picked)
 
 

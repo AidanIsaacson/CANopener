@@ -51,6 +51,7 @@ pick list holds still under a finger). ``entries()`` are the profile signals to 
 (``core.observed``). No Qt, no Pygame.
 """
 
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -58,7 +59,7 @@ from dataclasses import dataclass, field
 from ..canopen import emcy as canopen_emcy
 from ..j1939.dtc import decode_dm
 from ..j1939.ids import parse_id
-from . import changes, fieldwatch, follow, observed, places
+from . import changes, fieldwatch, follow, observed, places, profiles
 
 DM1 = 0xFECA
 # Protocol housekeeping, never a control's own signal: NMT, SYNC / EMCY, SDO, heartbeat (CANopen);
@@ -1269,3 +1270,41 @@ class Guide:
                     o.keep = o.auto = False
             if clear and not top.keep:
                 top.keep = top.auto = True
+
+
+# --- saving ---------------------------------------------------------------------------------------
+def save_choices(script: str, active, machine: dict | None = None) -> list[tuple[str, tuple]]:
+    """[(label, what)]: where the named values can go. ``what`` is for ``save``: the profile in use (or one on top of
+    it), a new one named for the machine or for the script and the time, or another of your own."""
+    machine = machine or {}
+    base = f", built on {active.name}" if active is not None and active.id not in profiles.GENERIC.values() else ""
+    opts, target = [], observed.in_use_target(active)
+    if target is not None:
+        opts.append((target.label, ("in_use", "")))
+    label = " ".join(str(machine.get(k, "")) for k in ("make", "model", "serial")).strip()
+    if label:
+        opts.append((f"New profile: {label}{base}", ("new", label)))
+    stamp = time.strftime("%Y-%m-%d %H%M")
+    opts.append((f"New profile: {script} {stamp}{base}", ("new", f"{script} {stamp}")))
+    folder = profiles.user_dir()
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        path = os.path.join(folder, name)
+        doc = observed.load_doc(path)
+        if doc and (target is None or os.path.abspath(path) != os.path.abspath(target.path)):
+            opts.append((f"Add to: {doc['name']}", ("add", path)))
+    return opts
+
+
+def save(g: Guide, what: tuple, active, protocol: str, machine: dict | None = None, bus: list | None = None,
+         log: str = "") -> str:
+    """Write what was named where ``save_choices`` said. Returns the profile's path; raises ``OSError`` or
+    ``profiles.ProfileError``."""
+    how, value = what
+    proto = protocol if protocol in profiles.GENERIC else profiles.J1939
+    source = f"guided profile builder ({g.title})" + (f", log {log}" if log else "")
+    emcy = g.emcy_names(known=set(active.emcy) if active is not None else set())
+    if how == "add":
+        return observed.save_profile(observed.build_profile("", g.entries(), proto, source, machine,
+                                                            base=observed.load_doc(value), bus=bus, emcy=emcy), value)
+    return observed.save_entries(g.entries(), active, new_name="" if how == "in_use" else value, protocol=proto,
+                                 source=source, machine=machine, bus=bus, emcy=emcy)

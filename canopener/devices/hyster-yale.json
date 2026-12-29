@@ -1,7 +1,7 @@
 {
  "vendor": "0x00504943",
  "maker": "Hyster-Yale",
- "source": "Our own capture of a Hyster-Yale electric rider (nmhg-20261229, 2026-12-29): its supervisor (node 03) gives the vendor ID 0x00504943 and the product code 0x31. Its CANopen error codes are the numbers the truck shows: 0x232C while the truck showed 9004, 0x8103 with 33027; its history (0x1003) holds the number and, in the top byte, a count (9004 went from 8 to 12). 0x5012 sub 2 counts seconds from 2000-01-01 (it read 11:19 when the time was 10:20). 0x5012 sub 1 goes up by one every 28.1 s while the truck is awake, 1/128 of an hour: hours in 128ths (capture 20261229_110740; not compared with the truck's meter yet).",
+ "source": "Our own capture of a Hyster-Yale electric rider (2026-12-29): its supervisor (node 03) gives the vendor ID 0x00504943 and the product code 0x31. Its CANopen error codes are the numbers the truck shows: 0x232C while the truck showed 9004, 0x8103 with 33027; its history (0x1003) holds the number and, in the top byte, a count (9004 went from 8 to 12). 0x5012 sub 2 counts seconds from 2000-01-01 (it read 11:19 when the time was 10:20). 0x5012 sub 1 goes up by one every 28.1 s while the truck is awake, 1/128 of an hour: hours in 128ths (capture 20261229_110740; not compared with the truck's meter yet).",
  "devices": [
   {
    "id": "hyster-yale-vsm",

@@ -25,6 +25,7 @@ from ..core import units
 from ..core.live import ObdLiveData
 from ..core.obd import CLEAR_WARNING, ObdClient
 from ..core.obd_stream import LOG_CODES_EVERY, ObdStreamer, plan
+from ..j1939.signals import id_signals
 from . import themes
 from .car_page import CarPage, code_help_html
 from .qt import Qt, QtCore, QtWidgets, Signal
@@ -670,9 +671,11 @@ class ObdTab(QtWidgets.QWidget):
 
     def bus_listener(self):
         """How the streamer hears the car's broadcasts through an OBD adapter (``core.car_bus``); None when the
-        car isn't a model we know, or a CAN adapter hears everything anyway."""
+        car isn't a model we know and the profile in use names nothing on its bus (as the Profile builder's do), or a
+        CAN adapter hears everything anyway."""
         s = self.ctx.session
-        return getattr(s.backend, "listen", None) if s is not None and self.model.bus is not None else None
+        wanted = self.model.bus is not None or bool(id_signals())
+        return getattr(s.backend, "listen", None) if s is not None and wanted else None
 
     def _start_pending(self):
         if self._stream_pending and self.model.order:

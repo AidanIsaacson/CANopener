@@ -154,7 +154,9 @@ been set by hand in **Connection settings**):
    for another kind of machine (a machine's profile for a car) are never offered. **Profile** is on
    **Auto**: the protocol and the profile are picked for each machine, one of your own that was made for it
    first. Pick one from the list to pin it for every machine, until you pick **Auto** again. The ones Auto
-   made (one per machine) are behind a line of their own, with **Tidy up** for older copies.
+   made (one per machine) are behind a line of their own, with **Tidy up** for older copies. **Edit this list**, at the
+   end, opens them all: **Move up**, **Move down**, **Rename** and **Delete** on the soft keys (**Hide** for one that came
+   with the app), or press Select for the same as a menu. A deleted one's file is kept in the profile folder's `older`.
 4. **Auto works the machine out.** As soon as it's clear what the machine speaks, Auto asks
    the modules themselves, one step at a time, on a card under the machine's name (a spinner and
    the step it's on; **Steps** lists every one as it happens, **Stop** ends it early and keeps what

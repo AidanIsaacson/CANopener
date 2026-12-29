@@ -181,7 +181,7 @@ CANopener recognises the machine next time and offers its profile.
 
 How to use it: [Naming things](USAGE.md#naming-things-canopener-doesnt-know).
 
-On the handheld you don't need a laptop for any of it. The **Profile builder** walks you through
+On the handheld you don't need a laptop for any of it. The **Profile builder** (on the desktop too) walks you through
 the machine one control at a time and asks for each twice: only what moved when you did, and went back
 when you let go, both times, is offered. **Explore the bus** shows every value at
 once, moving ones on top: work a control, see what lights up, name it from a list. Both leave out

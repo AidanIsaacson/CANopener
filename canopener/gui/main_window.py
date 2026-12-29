@@ -148,6 +148,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def __init__(self, ctx: AppContext | None = None):
         super().__init__()
+        from ..core.settings import Settings
+        self.core_settings = Settings()         # what both front-ends share (settings.json)
         self.ctx = ctx or AppContext(self)
         self.ctx.label_target = self.label_target
         self.ctx.labels_saved.connect(self._labels_saved)
@@ -206,8 +208,6 @@ class MainWindow(QtWidgets.QMainWindow):
             lambda on: self.obd.recording_changed(on) if self._protocol == profiles.OBD2 else None)
         self.log_panel.status_extra = lambda: self.obd.log_status() if self._protocol == profiles.OBD2 else ""
         self.log_panel.extra_reports = self._obd_reports
-        from ..core.settings import Settings
-        self.core_settings = Settings()
         self.uploads = upload.UploadQueue(self.core_settings)
         self.log_panel.uploads = self.uploads
         self.log_panel.upload_settings = self.core_settings
@@ -327,7 +327,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self.profile = QtWidgets.QComboBox()
         self.profile.setMinimumWidth(170)
         self.profile.currentIndexChanged.connect(self._profile_changed)
+        self.profile.activated.connect(self._profile_picked)
         tb.addWidget(self.profile)
+        self.profile_auto = QtWidgets.QCheckBox("Auto")
+        self.profile_auto.setToolTip("Pick the protocol and the profile for each machine: one of your own that was "
+                                     "made for it, else what Auto works out. Picking one from the list pins it.")
+        self.profile_auto.setChecked(bool(self.core_settings.get("profile.auto")))
+        self.profile_auto.toggled.connect(lambda on: self.core_settings.set("profile.auto", bool(on)))
+        tb.addWidget(self.profile_auto)
         tb.addWidget(QtWidgets.QLabel(" Units "))
         self.units = QtWidgets.QComboBox()
         self.units.addItem("Metric", units.METRIC)
@@ -437,6 +444,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.handheld_action.toggled.connect(self._switch_to_handheld)
         st.addAction(self.handheld_action)
         p = m.addMenu("&Profiles")
+        self._action(p, "Profile &builder (guided)…", self._guided_builder)
         self._action(p, "Save profile &as…", self._save_profile_as)
         self._action(p, "My &labels…", self._my_labels)
         self._action(p, "&Import profile…", self._import_profile)
@@ -725,8 +733,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.profile.blockSignals(True)
         self.profile.clear()
         self.profile.addItem("(none)", "")
-        for p in self._profiles:
-            self.profile.addItem(p.name + ("" if p.builtin else "  ★"), p.id)
+        own = [p for p in self._profiles if not p.by_auto]
+        autos = [p for p in self._profiles if p.by_auto]
+        for p in own + autos:
+            if autos and p is autos[0]:             # the machines Auto worked out: under a line of their own
+                self.profile.insertSeparator(self.profile.count())
+            self.profile.addItem(p.name + ("" if p.builtin or p.by_auto else "  ★"), p.id)
             self.profile.setItemData(self.profile.count() - 1, p.description, Qt.ItemDataRole.ToolTipRole)
         idx = self.profile.findData(current)
         self.profile.setCurrentIndex(idx if idx >= 0 else 0)
@@ -793,10 +805,29 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._load_profiles(preferred=pid)
 
+    def _profile_picked(self, _i):
+        """Picked from the list by hand: that one from now on, until Auto is ticked again."""
+        if self.profile_auto.isChecked():
+            self.profile_auto.setChecked(False)
+            self.statusBar().showMessage("Profile pinned for every machine: tick Auto to pick one for each", 8000)
+
+    def _guided_builder(self):
+        from .guide_dialog import GuideDialog
+        s = self.ctx.session
+        if s is None or s.offline:
+            QtWidgets.QMessageBox.information(self, "Profile builder", "Connect to the machine's bus first.")
+            return
+        old = getattr(self, "guide_dialog", None)
+        if old is not None and old.isVisible():
+            old.raise_()
+            return
+        self.guide_dialog = GuideDialog(self.ctx, self, self)
+        self.guide_dialog.show()
+
     def _manage_profiles(self):
         from .profiles_dialog import ProfilesDialog
-        if ProfilesDialog(self._all_profiles, self.profile.currentData() or "", self).exec():
-            self._load_profiles()
+        ProfilesDialog(self._all_profiles, self.profile.currentData() or "", self).exec()
+        self._load_profiles()                       # (renaming and deleting count on Cancel too)
 
     def _profile_changed(self, *_):
         pid = self.profile.currentData()
@@ -1089,24 +1120,35 @@ class MainWindow(QtWidgets.QMainWindow):
     def _auto_finished(self, machine):
         """Use the nodes' own PDO layout as the profile when the one in use is a generic one (a
         profile picked for this machine is kept: the layout is in the report)."""
-        from ..core import machine_profiles
-        if self.ctx.session is None:
+        from ..core import autoconnect, machine_profiles
+        session, note = self.ctx.session, self.conn_panel.auto.note
+        if session is None:
             return
-        doc = machine.profile_doc()
-        active = profiles.active()
+        if machine.protocol is not None:            # the profile for this machine, when it isn't pinned
+            kind = autoconnect.same_kind(self._profiles, machine.protocol)
+            got = machine_profiles.choose(machine.protocol, [p for p in kind if not p.id.startswith("sim-")],
+                                          profiles.present_pgns(session), profiles.active(),
+                                          self.profile_auto.isChecked())
+            if got.pid is not None:
+                self._load_profiles(preferred=got.pid, quiet=True)
+            if got.text:
+                note(got.text)
+        doc, active = machine.profile_doc(), profiles.active()
         if doc is None:
-            return
-        if active is not None and not active.replaceable:
-            self.conn_panel.auto.note(f"Kept {active.name} (picked for this machine); the PDO layout is in Details")
             return
         try:
             path = machine_profiles.save(machine)       # one per machine: this run brings it up to date
         except (OSError, profiles.ProfileError) as e:
-            self.conn_panel.auto.note(f"The PDO layout couldn't be saved as a profile: {e}")
+            note(f"The PDO layout couldn't be saved as a profile: {e}")
+            return
+        pid = os.path.splitext(os.path.basename(path))[0]
+        if active is not None and not active.replaceable:
+            self._load_profiles(preferred=active.id, quiet=True)        # (yours may be built on it)
+            note(f"Kept {active.name} (picked for this machine); the PDO layout is in Details")
             return
         self._auto_applied = True
-        self._load_profiles(preferred=os.path.splitext(os.path.basename(path))[0])
-        self.conn_panel.auto.note(f"Using the nodes' own layout: {doc['name']}")
+        self._load_profiles(preferred=pid)
+        note(f"Using the nodes' own layout: {profiles.active().name}")
 
     def _watch_for_suggestions(self, seconds: float = 6.0):
         from ..core.fieldwatch import FieldWatch

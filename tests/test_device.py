@@ -219,6 +219,54 @@ def test_the_car_tile_doesnt_leave_the_can_tile_on_obd2(app_for):
     assert ctx.protocol == profiles.J1939_CANOPEN
 
 
+def test_profiles_are_renamed_reordered_and_deleted_on_the_handheld(app_for):
+    from canopener.core import observed, profiles
+    from canopener.device.screens.connect import EDIT, pick_profile
+    from canopener.device.screens.keyboard import KeyboardScreen
+    from canopener.device.screens.profiles import ProfilesScreen
+    app = app_for()
+    ctx = app.ctx
+    for name in ("Rider A", "Rider B"):
+        observed.save_profile({"name": name, "protocol": "canopen", "signals": []})
+    app.open_mode("can")
+    pick_profile(app)
+    assert app.top.options[-1][1] == EDIT
+    on_pick = app.top.on_pick
+    app.pop()
+    on_pick(EDIT)
+    scr = app.top
+    assert isinstance(scr, ProfilesScreen)
+    app.step([])
+    names = lambda: [p.name for p in scr.found]  # noqa: E731
+    focus = lambda name: setattr(scr.rows.view, "focus", 1 + names().index(name))  # noqa: E731
+    focus("Rider B")
+    was = names().index("Rider B")
+    assert [k.label for k in scr.softkeys()] == ["Move up", "Move down", "Rename", "Delete"]
+    scr.softkeys()[0].fn()
+    assert names().index("Rider B") == was - 1 and scr.current().name == "Rider B"      # the focus goes with it
+    scr.softkeys()[2].fn()
+    assert isinstance(app.top, KeyboardScreen) and app.top.text == "Rider B"
+    kb = app.top
+    app.pop()
+    kb.done("Bay 4")
+    assert "Bay 4" in names() and "Rider B" not in names()
+    focus("Bay 4")
+    scr.menu(scr.current())                                 # the same from Select, for four buttons
+    app.top.on_pick(dict(app.top.options)["Use it"])
+    app.pop()
+    assert ctx.profile_name() == "Bay 4" and not ctx.profile_auto
+    scr.softkeys()[3].fn()
+    assert "goes back to Auto" in app.top.text and "Bay 4" in names()       # it asks first
+    app.action(inp.ROTATE, 1)
+    app.action(inp.SELECT)
+    assert "Bay 4" not in names() and ctx.profile_auto and ctx.profile_name() != "Bay 4"
+    focus(profiles.find("obd2").name)
+    assert not scr.softkeys()[2].enabled and scr.softkeys()[3].label == "Hide"
+    scr.softkeys()[3].fn()
+    app.step([])
+    assert "obd2" not in {p.id for p in profiles.arrange(profiles.available_profiles()[0])}
+
+
 def test_a_profile_from_another_machine_isnt_used_on_this_one(ctx, monkeypatch):
     from canopener.can.frame import CanFrame
     from canopener.core import autoconnect, profiles
