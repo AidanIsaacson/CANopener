@@ -660,6 +660,8 @@ class DeviceContext:
         self._traffic_checked, self.traffic_hint = False, ""
         self.fieldwatch.clear()
         conn.session.add_listener(self.fieldwatch.feed)
+        if self.recording and self.capture.attach(conn.session, self.capture_meta()):
+            self.toast("The log takes in this bus from now on: it was started before connecting")
         self.profile_matches, self._matches_checked = [], False
         self._auto_suggest, self._auto_pending = self._auto_pending, False
         self._auto_wanted = self._auto_suggest

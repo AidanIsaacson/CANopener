@@ -53,7 +53,7 @@ from ..j1939.constants import (
 from ..j1939.dtc import decode_dm19
 from ..j1939.info import decode_ascii_fields
 from ..j1939.info import describe as info_describe
-from . import autoconnect, classify, devices, learn, profiles, roles
+from . import autoconnect, classify, devices, learn, observed, profiles, roles
 from .canopen import CanopenClient, SdoAbort, SdoError, node_concern, node_src, source_name
 from .identity import traffic as identity_traffic
 from .live import UNNAMED
@@ -75,7 +75,7 @@ PDO_LIMIT = 8
 ROUNDS, ROUND_GAP = 3, 0.5  # measurements are asked for this often, this far apart, to compare with the broadcasts
 NOT_ASKED = "11-bit traffic with no CANopen heartbeat: its senders weren't asked"
 _NUMBER_ONLY = re.compile(r"(^|: )[0-9A-F]{4}:[0-9A-F]{2}$")     # "Node 01: 2001:01": mapped, not named
-OBJECT_NUMBER = re.compile(r"\b[0-9A-F]{4}:[0-9A-F]{2}$")      # a value nothing names: "Node 20: 21FB:00"
+OBJECT_NUMBER = observed.OBJECT_NUMBER      # a value nothing names: "Node 20: 21FB:00"
 NO_ANSWER = "didn't answer SDO reads"
 NO_NAME = {"", "NA", "N/A", "-", "?", "NONE"}     # device names that say nothing (Zapi nodes answer "NA")
 
@@ -1177,6 +1177,9 @@ def _history_text(mod: Module, value: int) -> str:
         return text + (f", extra {extra:04X}" if extra else "")
     times = f" ({d.times(extra)}x)" if d.times(extra) else ""
     if d.history == "machine":
+        if d.code_label:
+            name = (d.fault(code) or {}).get("name")
+            return d.label(code) + (f": {name}" if name else "") + times
         return f"{emcy.describe(code)}, from {extra & 0xFF}{times}"
     text = d.fault_detail(code, extra) or emcy.describe(code)
     label = d.label(code, extra)

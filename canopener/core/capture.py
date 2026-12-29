@@ -397,6 +397,19 @@ class Capture:
         self.state = RECORDING
         self._write_state()
 
+    def attach(self, session, meta: dict | None = None) -> bool:
+        """Take a bus in while recording: the log was started before connecting (meters only so far).
+        False when it isn't recording, or has a bus already."""
+        if self.state != RECORDING or self._session is not None or session is None:
+            return False
+        session.start_recording(self.log_path)
+        self._start_trace(session)
+        self._session = session
+        self.meta.update(meta or {})
+        self.meta["bus_joined"] = round(time.time() - (self.started or time.time()), 1)
+        self._write_state()
+        return True
+
     def watch_clock(self, wall: float | None = None, mono: float | None = None) -> float:
         """While recording, notice the wall clock being set: a unit without a battery-backed clock
         boots at the last time it knew, and the network corrects it minutes later, mid-log. Returns

@@ -72,9 +72,9 @@ def housekeeping(stream) -> bool:
     return changes.is_housekeeping(stream.kind, stream.ident, stream.sa, min(stream.rate_by_phase, default=0.0))
 
 REST_SECONDS = 3.0          # hands off before each step
-DO_SECONDS = 4.0            # do it and hold it
-LETGO_SECONDS = 2.5         # let go, before it's asked for again
-AGAIN_SECONDS = 3.0         # do it and hold it, the times after the first
+DO_SECONDS = 4.5            # do it and hold it
+LETGO_SECONDS = 3.5         # let go, before it's asked for again
+AGAIN_SECONDS = 4.0         # do it and hold it, the times after the first
 ROUNDS, ROUNDS_MOST = 2, 3  # times a control is asked for: a third time only while that still narrows it down
 QUIET_SECONDS = 6.0         # the hands-off stretch at the very start
 OFFER = 8                   # candidates shown per step (six fit on the handheld; the rest scroll)
@@ -169,6 +169,10 @@ QUESTIONS = [
     Question("gate", "Is there an operator gate or gate bar (closes the operator compartment)?",
              [("Yes", True), ("No", False), ("Not sure (ask for it)", True)],
              when=lambda a: a.get("machine") == STANDUP),
+    Question("monotrol", "How is the travel direction chosen?",
+             [("A lever or switch, and an ordinary accelerator pedal", False),
+              ("One wide accelerator pedal: its left and right halves (Monotrol)", True)],
+             when=lambda a: a.get("machine") in (IC, ELECTRIC)),
     Question("hydraulics", "How are the hydraulics controlled?",
              [("Electronic: levers or a joystick with sensors (the valve is driven electrically)", ELECTRONIC),
               ("Manual: the levers move the valve themselves", MANUAL),
@@ -194,7 +198,9 @@ def next_question(answers: dict) -> Question | None:
 # How each control is let go of, when that isn't just letting go; and the steps asked for once only: they
 # don't go back by themselves, silence the bus or move too much of the machine to repeat.
 BACK = {"Seat switch": "Sit down again", "Parking brake": "Set the parking brake again",
-        "Forward selected": "Back to neutral", "Reverse selected": "Back to neutral", "Lights": "Lights off again",
+        "Forward selected": "Back to neutral", "Reverse selected": "Back to neutral",
+        "Travel request forward": "Let the pedal up", "Travel request reverse": "Let the pedal up",
+        "Lights": "Lights off again",
         "Gate bar": "Put it back the way it was", "Fuel select switch": "Back to the first fuel",
         "Operator pedal": "Step off", "Operator presence pedal": "Step off", "Brake pedal": "Let the pedal up",
         "Accelerator pedal": "Let the pedal up", "Engine speed": "Back to idle", "Throttle position": "Back to idle",
@@ -412,6 +418,20 @@ def build_script(answers: dict) -> tuple[str, list[Step]]:
     rev = ("Reverse selected", "Select REVERSE with the brake held", "Drive", "", True, "", "Direction", "reverse")
     horn = ("Horn", "Press and hold the horn", "Operator", "", True, "")
     lights = ("Lights", "Switch the lights on", "Operator", "", True, "")
+    if answers.get("monotrol"):
+        half = "Press the {} half of the pedal just enough to click, and hold"
+        fwd = ("Forward selected", half.format("FORWARD"), "Drive", "", True, "", "Direction", "forward")
+        rev = ("Reverse selected", half.format("REVERSE"), "Drive", "", True, "", "Direction", "reverse")
+        pedal = None
+        # its potentiometers only show with somebody aboard: until then the machine asks for no speed at all
+        travel = _axis("Travel request", "", "Drive",
+                       ("Travel request forward", "forward", "Seated, brake released: press the FORWARD half slowly "
+                        "and hold a slow speed"),
+                       ("Travel request reverse", "reverse", "Seated: press the REVERSE half slowly and hold a "
+                        "slow speed"))
+        travel = [(*row[:5], MOVES, *row[6:]) for row in travel]
+    else:
+        travel = []
     if machine in (IC, TELEHANDLER):
         work = [("Engine speed", "Hold the revs up, about half throttle", "Engine", "rpm", False, "")]
         if machine == IC:
@@ -435,9 +455,9 @@ def build_script(answers: dict) -> tuple[str, list[Step]]:
         # (no glow plug step: it needs the key turned off and on mid-run, which silences the bus,
         # and the wait-to-start lamp is a standard J1939 signal that's decoded already)
         power = [("Engine running", "Start the engine and let it idle", "Engine", "", True, "")]
-        steps = (_steps(CONTROLS, seat, pedal, brake, park, fwd, rev, *levers, *_fuel_controls(fuel, after), horn,
-                        lights)
-                 + _steps(POWER, *power) + _steps(WORK, *work))
+        steps = (_steps(CONTROLS, *[x for x in (seat, pedal, brake, park, fwd, rev) if x], *levers,
+                        *_fuel_controls(fuel, after), horn, lights)
+                 + _steps(POWER, *power) + _steps(WORK, *work, *travel))
     elif machine == ELECTRIC:
         work = [("Pump motor", "Raise the forks and hold the lever", "Hydraulics", "", True, MOVES),
                 ("Lower", "Lower the forks and hold the lever", "Hydraulics", "", True, MOVES),
@@ -447,8 +467,8 @@ def build_script(answers: dict) -> tuple[str, list[Step]]:
         work += [("Motor speed", "Drive forward slowly in a clear area (or with the drive wheels off the floor)",
                   "Drive", "rpm", False, MOVES),
                  ("Battery current", "Hold tilt back against its stop for a moment", "Electrical", "A", False, MOVES)]
-        steps = (_steps(CONTROLS, seat, pedal, brake, park, fwd, rev, *levers, horn, lights)
-                 + _steps(WORK, *work)
+        steps = (_steps(CONTROLS, *[x for x in (seat, pedal, brake, park, fwd, rev) if x], *levers, horn, lights)
+                 + _steps(WORK, *work, *travel)
                  + _steps("Charging", ("Charging", "Plug the charger in (skip if it can't be done here)",
                                        "Electrical", "", True, "")))
     elif machine == CART:
@@ -524,6 +544,11 @@ class Offer:
     @property
     def key(self) -> str:
         return self.cand.key
+
+    @property
+    def number(self) -> bool:
+        """A value, not a switch: a whole byte or more, or a field that moves like a number."""
+        return self.cand.field.kind == changes.VALUE or places.parse(self.cand.field.where).bits >= 8
 
     @property
     def text(self) -> str:
@@ -975,7 +1000,7 @@ class Guide:
     def _named(self, f) -> bool:
         """Does a decoder name it already?"""
         st, _f = self.watch.stream_field(f"{fieldwatch.stream_label(f.stream)} {f.where}")
-        return st is not None and bool(observed.known_name(st, changes.Field(f.where, changes.SWITCH, [])))
+        return st is not None and bool(observed.Candidate(st, changes.Field(f.where, changes.SWITCH, []), 0.0).known)
 
     def _by_itself(self, f) -> bool:
         """Part of something that changed in the opening hands-off stretch?"""
@@ -1110,23 +1135,24 @@ class Guide:
                     continue
                 mirror = note.get("step", "")
             elsewhere = max(0, self.watch.ever_moved(key) - self.watch.transitions(key, since=self._t0))
-            if s.switch and elsewhere >= RESTLESS and not mirror:
-                self.hidden += 1                    # it moves all the time: that it fitted was luck
-                continue
+            if s.switch and not mirror and (elsewhere >= RESTLESS or self.wanders(key)):
+                self.hidden += 1                    # it moves with nobody touching anything (a clock's bit can
+                continue                            # keep step with the cues): that it fitted was luck
             out.append(Offer(c, mirror=mirror, hint=tuple(self.hints.get(key, ())), lag=f.lag, elsewhere=elsewhere,
                              **({"values": f.values} if s.positions else
                                 {"rounds": f.rounds, "rest": f.rest, "held": f.held})))
         # a value where the step moves one, a switch where it is one; one that other steps moved too comes last,
         # then the ones that hardly ever move otherwise, then the first to move
-        out.sort(key=lambda o: (not o.mirror, not o.hint, o.cand.field.kind == changes.VALUE if s.switch
-                                else o.cand.field.kind != changes.VALUE,
+        out.sort(key=lambda o: (not o.mirror, not o.hint, o.number == s.switch,
                                 any(n != s.name for n in self.offered_at.get(o.key, [])),
                                 (o.elsewhere + 1).bit_length() if s.switch else 0, round(o.lag, 1),
                                 o.cand.stream.ident, o.key))
         out = out[:OFFER]
         for rank, o in enumerate(out):
             o.rank = rank
-        if out and (out[0].rounds >= ROUNDS or out[0].values or out[0].mirror or out[0].hint):
+        # a pedal or a lever is a number: a bit that follows it is a switch on it, or what a controller makes of it
+        right = s.switch or not out or out[0].number
+        if out and right and (out[0].rounds >= ROUNDS or out[0].values or out[0].mirror or out[0].hint):
             out[0].keep = out[0].auto = True
         return out
 
@@ -1192,6 +1218,10 @@ class Guide:
         top = self.offers[0] if self.offers else None
         if top is not None and top.values:
             return f"This one reads differently in each position.{left}"
+        if top is not None and top.rounds and not s.switch and not top.number:
+            return (f"Only on / off signals followed, and {s.name.lower()} should be a number: these are a switch "
+                    "on it, or a controller answering to it. Some machines send the number only with the "
+                    f"operator in place, or never.{left}")
         if top is not None and top.rounds:
             more = f" {len(self.offers) - 1} more moved with it: the same thing in other messages, or what answers " \
                    "to it." if len(self.offers) > 1 else ""

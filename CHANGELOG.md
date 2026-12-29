@@ -60,6 +60,7 @@ From a Hyster-Yale electric rider (2026-12-29), a truck that sends no heartbeats
   a warning, and a module that only speaks when asked no longer *goes quiet*.
 - **Hyster's own code numbers.** The supervisor's codes show as the truck shows them (*Hyster 9004*, not *EMCY 232C*). More
   Zapi controllers are recognised (ones that spell their maker *Zapi*, and the ACE2's *AE2M* and *AEP2*).
+- **A log started before connecting** takes the bus in once you connect. It used to stay empty, with *REC* on the screen.
 - **Codes** counts active and stored apart, and marks a code from a module that doesn't answer any more as read
   earlier. Values from the simulator's profiles are no longer suggested for a real machine.
 
@@ -72,6 +73,10 @@ The **Profile builder**:
   the positions' names.
 - **Cars and trucks** have a script of their own, it listens through a Bluetooth OBD adapter, and what you keep shows on
   Live. On a car it no longer skips IDs that mean something else on CANopen.
+- **One pedal for both ways (Monotrol)** is asked about, and its two halves are taken as the direction switches, then,
+  seated, as one travel request that goes both ways.
+- **A pedal or lever has to be a number.** When only on / off signals follow one, nothing is ticked and it says why. Values
+  Auto only has an object number for (*5005:01*) are offered, no longer passed over as already named.
 - **Numbers that don't fill their bytes** (13 bits of engine speed, 7 bits beside a flag) are found, shown and saved as one
   value. A profile signal can be a bit field with the high byte first (`"order": "big"` with `"bit"` / `"bits"`).
 

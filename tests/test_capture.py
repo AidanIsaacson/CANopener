@@ -327,3 +327,18 @@ def test_the_summary_says_what_the_watched_second_bus_sent(tmp_path):
     assert "00 Engine #1" in part
     main = text[:i]
     assert "SPN 100" not in main                    # not the main bus's code
+
+
+def test_a_log_started_before_connecting_takes_the_bus_in(bus_and_session, tmp_path):
+    """It used to stay empty: "meters only", with REC on the screen."""
+    from canopener.core.measure import MeasurementHub
+    _bus, _sim, session = bus_and_session
+    c = Capture()
+    c.start(None, str(tmp_path), {"source": "meters only"}, measurements=MeasurementHub())
+    time.sleep(0.2)
+    assert c.attach(session, {"source": "SocketCAN can0"}) and not c.attach(session)
+    time.sleep(0.5)
+    c.stop()
+    assert c.frames > 10 and os.path.getsize(c.log_path) > 100
+    assert c.meta["source"] == "SocketCAN can0" and c.meta["bus_joined"] >= 0.1
+    assert not c.attach(session)                            # only while recording

@@ -23,7 +23,8 @@ from statistics import median
 
 from . import places
 
-REACT = 1.3             # seconds a person may take after a cue before the value has to be there
+REACT = 2.0             # seconds a person may take after a cue before the value has to be there: reading it, moving
+                        # a foot, and the message's own pace took 1.3 s on a real truck
 STEADY = 0.95           # share of a window's frames a bit has to agree in
 GLIDES = 5              # different values a number shows on its way: fewer, and it may as well be flags
 APART = 3.0             # a number has to leave its resting band by this many times the band's own width

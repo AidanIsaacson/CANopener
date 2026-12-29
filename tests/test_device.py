@@ -1761,6 +1761,8 @@ def test_guided_profile_builder_on_the_handheld(app_for, monkeypatch):
     app.action(inp.SELECT)                                  # IC forklift: it goes on to ask about the engine
     assert isinstance(app.top, ChoiceDialog) and "engine run on" in app.top.title
     app.action(inp.SELECT)                                  # LP: no aftertreatment question
+    assert "travel direction" in app.top.title              # a lever or switch
+    app.action(inp.SELECT)
     assert isinstance(app.top, ChoiceDialog) and "hydraulics" in app.top.title
     app.action(inp.SELECT)
     assert "height" in app.top.title

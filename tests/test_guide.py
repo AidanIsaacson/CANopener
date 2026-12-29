@@ -50,10 +50,10 @@ def test_guide_walks_the_steps_names_what_followed_and_ignores_what_drifts():
     assert g.state == guide.DO and g.prompt() == ("Raise the forks", "Hold it there...")
     m.run(3.05, lift=True)
     assert g.state == guide.LETGO and g.prompt()[0] == "Let go"    # once proves nothing: it has to go back,
-    m.run(2.55, lift=False)
+    m.run(3.55, lift=False)
     assert g.state == guide.DO and g.round == 2 and "Again (time 2)" in g.prompt()[1]      # and do it again
     m.run(3.05, lift=True)
-    m.run(2.55, lift=False)
+    m.run(3.55, lift=False)
     assert g.state == guide.RESULT
     o = g.offers[0]
     assert [x.cand.key for x in g.offers] == ["ID 288 b1.2"] and o.rounds == 2 and o.keep and o.auto and not o.again
@@ -68,13 +68,13 @@ def test_guide_walks_the_steps_names_what_followed_and_ignores_what_drifts():
     g.begin(m.t)                                            # the horn: nothing pressed the first time
     m.run(2.05)
     m.run(3.05)
-    m.run(2.55)                                             # (not asked for again: there's nothing to check)
+    m.run(3.55)                                             # (not asked for again: there's nothing to check)
     assert g.state == guide.RESULT and not g.offers and "Nothing followed" in g.message
     for _ in range(2):
         g.again(m.t)
         m.run(2.05)
         m.run(3.05, horn=True)                              # pressed and never let go: that isn't following
-        m.run(2.55)
+        m.run(3.55)
         assert g.state == guide.RESULT and [o.cand.key for o in g.offers] == ["ID 288 b1.0"]
         assert not g.offers[0].rounds and "Nothing moved on cue and went back" in g.message
         m.run(0.5, horn=False)
@@ -85,7 +85,7 @@ def test_guide_walks_the_steps_names_what_followed_and_ignores_what_drifts():
     g.begin(m.t)                                            # a step whose value is already named
     m.run(2.05, horn=False)
     m.run(3.05, rpm=1500)
-    m.run(2.55, rpm=0)
+    m.run(3.55, rpm=0)
     assert not g.offers and "already named" in g.message and "Engine speed" in g.message
     g.skip()
     assert g.state == guide.DONE and g.prompt()[0] == "Finished"
@@ -104,7 +104,7 @@ def test_guide_offers_a_second_thing_that_followed_and_numbers_it():
     m.run(2.05)
     for _ in range(3):                                      # two bits followed, all three times
         m.run(3.05, lift=True, horn=True)
-        m.run(2.55, lift=False, horn=False)
+        m.run(3.55, lift=False, horn=False)
     assert g.state == guide.RESULT and len(g.offers) == 2 and [o.keep for o in g.offers] == [True, False]
     assert "1 more moved with it" in g.message
     g.toggle(1)
@@ -122,8 +122,9 @@ def test_questions_narrow_the_script_and_controls_come_before_the_engine():
     asked = []
     while (q := guide.next_question(a)) is not None:
         asked.append(q.id)
-        a[q.id] = {"fuel": "lp", "hydraulics": "electronic", "height": "both", "side_shift": True}[q.id]
-    assert asked == ["fuel", "hydraulics", "height", "side_shift"]      # aftertreatment is only asked of a diesel
+        a[q.id] = {"fuel": "lp", "monotrol": False, "hydraulics": "electronic", "height": "both",
+                   "side_shift": True}[q.id]
+    assert asked == ["fuel", "monotrol", "hydraulics", "height", "side_shift"]      # (aftertreatment: only a diesel)
     title, steps = guide.build_script(a)
     names = [s.name for s in steps]
     assert title == "IC forklift, LP, electronic hydraulics" and len(set(names)) == len(names)
@@ -236,7 +237,7 @@ def test_two_directions_of_one_control_make_one_signed_signal():
     m.run(2.05)
     for _ in range(2):
         m.run(3.05, lift=-100)                              # lift: the byte goes to 0x9C
-        m.run(2.55, lift=0)
+        m.run(3.55, lift=0)
     assert [o.key for o in g.offers] == ["ID 1A2 b3"] and g.offers[0].keep
     g.accept()
     first = g.kept["ID 1A2 b3"]
@@ -245,7 +246,7 @@ def test_two_directions_of_one_control_make_one_signed_signal():
     m.run(2.05)
     for _ in range(2):
         m.run(3.05, lift=100)                               # lower: the same byte, the other way
-        m.run(2.55, lift=0)
+        m.run(3.55, lift=0)
     o = g.offers[0]
     assert o.mirror == "Lift input" and o.keep and "moved the other way" in g.message
     g.accept()
@@ -265,10 +266,10 @@ def test_interlock_warnings_are_expected_named_and_waited_for():
     m.run(3.05, lift=-100)                                  # held with nobody on the pedal: EMCY 00C8
     m.run(3.0)                                              # not let go yet: it isn't asked for again
     assert g.state == guide.LETGO and "clear EMCY 00C8 from node 20 (an interlock)" in g.prompt()[1]
-    m.run(2.65, lift=0)                                     # the warning clears: now it is, after a look
+    m.run(3.65, lift=0)                                     # the warning clears: now it is, after a look
     assert g.state == guide.DO and g.round == 2
     m.run(3.05, lift=-100)
-    m.run(2.55, lift=0)
+    m.run(3.55, lift=0)
     assert g.step_warnings == ["EMCY 00C8 from node 20"] and "interlock warning, expected" in g.message
     assert [o.key for o in g.offers] == ["ID 1A2 b3"]       # the EMCY message itself is never offered
     assert g.emcy_names() == {"0x00C8": "Interlock: raised by Lift input with nobody on the machine; clears when "
@@ -297,7 +298,7 @@ def test_a_warning_that_wont_clear_doesnt_hold_the_builder_forever():
     m.run(4.1)
     m.run(2.05)
     m.run(3.05, lift=-100)
-    m.run(2.55 + guide.SETTLE_MAX)                          # never let go
+    m.run(3.55 + guide.SETTLE_MAX)                          # never let go
     assert g.state == guide.RESULT
     g.skip()
     assert g.journal[-1]["result"] == "skipped"
@@ -316,7 +317,7 @@ def test_a_field_another_profile_knows_is_offered_first_and_ticked():
     m.run(2.05)
     for _ in range(2):
         m.run(3.05, horn=True)
-        m.run(2.55, horn=False)
+        m.run(3.55, horn=False)
     o = g.offers[0]
     assert o.key == "ID 1A2 b0.6" and o.hint == ("Horn switch", "Some truck") and o.keep
     assert "Some truck already knows" in g.message
@@ -483,3 +484,82 @@ def test_a_step_done_once_is_picked_by_watching_and_a_flicker_loses_its_tick():
     for n in range(guide.HUMAN_MOVES + 4):                  # it turns out to flick on its own
         m.run(0.1, lift=bool(n % 2))
     assert not g.offers[0].keep
+
+
+class Pedal:
+    """A made-up truck with one pedal for both ways: its supervisor (201) asks the controller for a signed speed, only
+    with somebody aboard; the controller (181) answers with a status bit; a clock (331) counts seconds."""
+
+    def __init__(self, g):
+        self.g, self.t, self.press, self.aboard, self.asked = g, 1000.0, 0, True, 0
+
+    def run(self, seconds, **state):
+        for k, v in state.items():
+            setattr(self, k, v)
+        for _ in range(int(seconds * 20)):
+            self.t += 0.05
+            self.asked += max(-150, min(150, (self.press * 1500 if self.aboard else 0) - self.asked))      # it ramps
+            ask = self.asked & 0xFFFF
+            send = lambda i, d: self.g.feed(CanFrame(i, d.ljust(8, b"\0"), False, self.t))  # noqa: E731
+            send(0x201, ask.to_bytes(2, "little"))
+            send(0x181, bytes([0, 0, 0, 0x10 if self.press else 0]))
+            send(0x331, int(self.t).to_bytes(4, "big"))
+            self.g.tick(self.t)
+
+    def step(self, press):
+        """Follow the cues the way a person does: a good second late."""
+        while self.g.state != guide.RESULT:
+            self.run(1.2 if self.g.state == guide.DO else 0.1)
+            self.run(0.1, press=press if self.g.state == guide.DO else 0)
+
+
+@pytest.fixture
+def mapped():
+    """What Auto makes of a truck whose nodes give object numbers, not names."""
+    profiles.apply(profiles.parse_profile({"name": "Auto", "protocol": "canopen", "signals": [
+        {"name": "Node 03: 5005:01", "id": "0x201", "start": 0, "length": 2, "decimals": 0}]}))
+    yield
+    profiles.apply(None)
+
+
+def test_a_value_auto_only_has_a_number_for_is_offered_and_a_pedals_two_halves_are_one_value(mapped):
+    title, steps = guide.build_script({"machine": "electric", "monotrol": True, "hydraulics": "manual"})
+    names = [s.name for s in steps]
+    assert "Accelerator pedal" not in names and names.index("Forward selected") < names.index("Travel request forward")
+    ways = [s for s in steps if s.axis == "Travel request"]
+    assert [s.direction for s in ways] == ["forward", "reverse"] and all(s.caution and not s.switch for s in ways)
+    g = guide.Guide(ways)
+    truck = Pedal(g)
+    g.begin(truck.t)
+    truck.step(1)
+    assert g.offers[0].key == "ID 201 w0le" and g.offers[0].keep and g.offers[0].rounds >= 2
+    assert not any("331" in o.key for o in g.offers)        # the clock's bits aren't a control's
+    g.accept()
+    g.begin(truck.t)
+    truck.step(-1)
+    assert g.offers[0].mirror == "Travel request forward"
+    g.accept()
+    e = g.entries()[0]
+    assert len(g.entries()) == 1 and e["name"] == "Travel request (+ forward / - reverse)" and e["signed"]
+
+
+def test_a_bit_isnt_ticked_for_a_pedal(mapped):
+    g = guide.Guide([guide.Step("Accelerator pedal", "Press it", "Drive", "%", False)])
+    truck = Pedal(g)
+    truck.aboard = False                                    # nobody in the seat: no speed is asked for
+    g.begin(truck.t)
+    truck.step(1)
+    assert [o.key for o in g.offers] == ["ID 181 b3.4"] and not g.offers[0].keep
+    assert "should be a number" in g.message and "operator in place" in g.message
+
+
+def test_a_clocks_bit_that_keeps_step_with_the_cues_is_left_out(car_profile):
+    g = guide.Guide([guide.Step("Horn", "Press it", "Operator")])
+    for start in range(16):                                 # wherever its count happens to be
+        g = guide.Guide([guide.Step("Horn", "Press it", "Operator")])
+        truck = Pedal(g)
+        truck.t += start * 0.5
+        g.begin(truck.t)
+        while g.state != guide.RESULT:
+            truck.run(0.1)                                  # nobody presses anything
+        assert not any(o.keep for o in g.offers), start

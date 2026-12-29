@@ -395,7 +395,8 @@ the machine tell you. It works on any J1939 or CANopen bus and needs no document
 the machine is (IC forklift, sit-down electric forklift, electric stand-up, telehandler, golf
 cart, pallet jack, car or truck), what an engine runs on (LP, petrol, diesel) and whether a diesel has
 aftertreatment, whether its hydraulic levers are electronic or move the valve themselves, and
-whether the mast has a height switch or sensor, so it only asks for what that machine has. A
+whether the mast has a height switch or sensor, and whether one wide pedal chooses the direction with its two
+halves (Monotrol), so it only asks for what that machine has. A
 stand-up is a **reach truck** (reach out and in) or a **counterbalance** (no reach; usually two
 drive motors, so it asks for each one: drive turning one way, then the other). It also asks
 whether the operator stands on one pedal or on an operator presence pedal with a separate brake
@@ -439,6 +440,9 @@ answers to it. **Again** repeats the step; **Skip** moves on.
   **work it a few more times and watch**. The value that follows lights up and counts up ("changed 4x since 'let
   go'"); tick it. When one clearly follows, it's ticked for you. The list holds still for a few seconds
   whenever you press a key.
+* **A pedal or a lever should be a number.** When only an on / off signal follows it, that's a switch on it or a
+  controller answering to it, so nothing is ticked. Some machines only send the number with the operator in
+  place, or never send it.
 * **When nothing followed**, it says so, and lists what moved and stayed, or came late, unticked.
 * It starts with a few seconds of hands off. What moved but not with you is left out, and the screen says how
   much; so is a switch that also moves all the time at other moments.

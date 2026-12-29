@@ -114,9 +114,9 @@ def test_the_builder_leaves_out_what_changes_while_nobody_touches_the_machine():
     run(4.1)
     run(2.05)
     run(3.05, seat=True)
-    run(2.55)
+    run(3.55)
     run(3.05, seat=True)
-    run(2.55)
+    run(3.55)
     assert [o.key for o in g.offers] == ["PGN FF10 from 27 b7.6"]
     assert g.offers[0].label == "Proprietary B (27 Management computer #1): byte 8 bit 7"
     assert g.offers[0].keep and g.offers[0].auto            # it followed both times: ticked
@@ -127,7 +127,7 @@ def test_the_builder_leaves_out_what_changes_while_nobody_touches_the_machine():
     g.begin(t)
     run(2.05, flick=True)                                   # the 'get ready' sees byte 6 flicking by itself
     run(3.05, held=True)                                    # then it happens to sit on while the pedal is pressed
-    run(2.55, flick=True)
+    run(3.55, flick=True)
     assert g.state == guide.RESULT and not g.offers and g.hidden >= 1 and "but not with you" in g.message
     assert "PGN FF10 from 27 b7.6" in g.kept
 

@@ -47,6 +47,7 @@ GENERIC_NAMES = [
     ("Other", "Switch", ""), ("Other", "Value", ""), ("Other", "Temperature", "°C"), ("Other", "Pressure", "kPa"),
     ("Other", "Speed", "rpm"), ("Other", "Position", "%"),
 ]
+OBJECT_NUMBER = re.compile(r"\b[0-9A-F]{4}:[0-9A-F]{2}$")      # Auto's for a value nothing names: "Node 03: 5005:01"
 SURE = ("seen once", "seen again", "checked")       # how sure, in the order a signal earns them
 
 
@@ -70,7 +71,9 @@ class Candidate:
 
     @property
     def known(self) -> str:
-        return known_name(self.stream, self.field)
+        """Its name, when it has one: an object's number isn't one."""
+        name = known_name(self.stream, self.field)
+        return "" if OBJECT_NUMBER.search(name) else name
 
     def suggestion(self) -> dict:
         """A name, unit and scale to offer: from the value it follows, when there is one."""
@@ -125,9 +128,11 @@ def candidates(report: changes.Report, include_known: bool = False) -> list[Cand
     for i in range(len(report.phases) - 1):
         a, b = report.phases[i].label, report.phases[i + 1].label
         for c in report.changes(i, i + 1, limit=10_000):
-            if c.field is None or (known_name(c.stream, c.field) and not include_known):
+            if c.field is None:
                 continue
             key = (id(c.stream), c.field.where)
+            if key not in found and Candidate(c.stream, c.field, 0.0).known and not include_known:
+                continue
             cand = found.setdefault(key, Candidate(c.stream, c.field, 0.0))
             cand.score = max(cand.score, c.score)
             cand.evidence.append(f"{a} -> {b}: {c.text}")
