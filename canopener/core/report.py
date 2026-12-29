@@ -25,6 +25,8 @@ def code_table(result: ScanResult) -> list[str]:
         lines.append(f"{q.status:<13} {sa_name(q.sa):<26} no codes reported   [{q.lamps}]")
     if not result.rows and not result.quiet and profiles.speaks_j1939() and not result.j1939_skipped:
         lines.append("(no DM responses received)")
+    if result.unsure:
+        lines.append(f"(whether there are codes isn't known: {result.unsure})")
     return lines
 
 
@@ -35,6 +37,7 @@ def canopen_codes(result: ScanResult) -> list[str]:
         extra = f"   extra {c.extra_text}" if c.maker_bytes.strip(b"\0") else ""
         more = f" ({c.how_often})" if c.how_often else ""
         more += f"; its own log: {c.own_log}" if c.own_log else ""
+        more += "; read earlier, it doesn't answer now" if c.earlier else ""
         lines.append(f"{c.status:<13} {canopen.source_name(c.src):<26} {c.label:<9}  {c.text}{more}{reg}{extra}")
     for e in result.canopen_errors:
         lines.append(f"  (no answer: {e})")

@@ -415,6 +415,7 @@ class CanopenCode:
     seen: int = 1
     entries: int = 1            # how many history entries this row stands for (the same alarm, stored again)
     times: int = 0              # how often the node says it happened (its own count), 0 = it doesn't say
+    earlier: bool = False       # read before: the node doesn't answer now
     own_log: str = ""           # an active fault in the machine maker's numbers: the controller's own latest alarm
 
     @property

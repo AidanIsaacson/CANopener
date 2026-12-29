@@ -120,6 +120,7 @@ class Device:
     anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
     numbers: dict = field(default_factory=dict)     # the maker's alarm numbers that mean the same everywhere
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
+    code_label: str = ""                  # how its codes are written on the machine: "Hyster {}" (decimal)
     motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
     live: tuple = ()                      # (index, sub) of the objects that are measurements
     beside: tuple = ()                    # ((hardware versions that must be there too), {(index, sub): object})
@@ -172,6 +173,8 @@ class Device:
         number = self.alarm_number(extra)
         if number:
             return f"{self.maker} {number}"
+        if self.code_label:
+            return self.code_label.format(code)
         return f"Fault {code}" if 0 < code < 0x100 else f"EMCY {code:04X}"
 
     def times(self, extra: int | None) -> int:
@@ -180,6 +183,8 @@ class Device:
 
     def fault_text(self, code: int, extra: int | None = None) -> str | None:
         number, f = self.alarm_number(extra), self.fault(code, extra)
+        if f is None and self.code_label:
+            return f"{self.code_label.format(code)}: the machine's own fault number, no description for it here"
         if f is None and number:
             return f"{self.maker} alarm {number} (not in the list for this controller)"
         return str(f.get("name") or "") or None if f else None
@@ -207,6 +212,7 @@ class Vendor:
     vendor: int
     maker: str
     source: str
+    also: tuple[int, ...] = ()            # other vendor IDs its nodes give
 
 
 @dataclass
@@ -215,7 +221,12 @@ class Library:
     vendors: dict[int, Vendor] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
+    def same_maker(self, vendor: int | None) -> int | None:
+        """The vendor ID this library files a maker under, for any of the ones its nodes give."""
+        return next((v.vendor for v in self.vendors.values() if vendor in v.also), vendor)
+
     def maker(self, vendor: int | None) -> str:
+        vendor = self.same_maker(vendor)
         v = self.vendors.get(vendor) if vendor is not None else None
         return v.maker if v else ""
 
@@ -226,6 +237,7 @@ class Library:
         vendor when the vendor is known. A hardware version is a short text anyone could use, so
         without a vendor ID it only counts beside one of that maker's ``anonymous`` names."""
         name = (name or "").strip().lower()
+        given, vendor = vendor, self.same_maker(vendor)
         same = [d for d in self.devices if vendor is None or d.vendor is None or d.vendor == vendor]
         if product:
             for d in same:
@@ -243,7 +255,7 @@ class Library:
         if vendor is not None:
             for d in same:
                 if d.fallback and d.vendor == vendor:
-                    return d, f"vendor ID {vendor:08X} (the maker's general entry)"
+                    return d, f"vendor ID {given:08X} (the maker's general entry)"
         return None, ""
 
     def get(self, device_id: str) -> Device | None:
@@ -283,7 +295,9 @@ def _layouts(raw) -> dict:
 
 
 def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
-    vendor = _int(doc.get("vendor"))
+    ids = doc.get("vendor")
+    ids = [v for v in (_int(x) for x in (ids if isinstance(ids, list) else [ids])) if v is not None]
+    vendor = ids[0] if ids else None
     maker = str(doc.get("maker") or "")
     source = str(doc.get("source") or "")
     anonymous = tuple(str(n).strip().lower() for n in doc.get("anonymous", []))
@@ -301,7 +315,7 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
             hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
-            history=str(d.get("history") or ""),
+            history=str(d.get("history") or ""), code_label=str(d.get("code_label") or ""),
             motor=bool(d.get("motor")), live=_places(d.get("live")),
             beside=tuple((frozenset(str(h).strip().upper() for h in b.get("hardware", [])), _objects(b.get("objects")))
                          for b in d.get("beside", []) if b.get("hardware")),
@@ -313,7 +327,7 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             faults={str(k): v for k, v in (d.get("faults") or {}).items() if isinstance(v, dict)},
             fallback=bool(m.get("any")),
             receives=_layouts(d.get("receives")), sends=_layouts(d.get("sends"))))
-    return out, (Vendor(vendor, maker, source) if vendor is not None and maker else None)
+    return out, (Vendor(vendor, maker, source, tuple(ids[1:])) if vendor is not None and maker else None)
 
 
 def load(dirs: list[str] | None = None) -> Library:

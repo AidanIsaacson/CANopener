@@ -560,8 +560,16 @@ def summary_text(a: _Analysis, serial=None, states=None) -> str:
     car = a.obd.modules()
     if hist or not car:                     # (a car's are the OBD-II section's)
         L += ["", "-- Fault codes seen in this capture --"]
-    if not hist and not car:
-        L.append("  none")
+    faults = canopen.codes(a.session, history=True) if profiles.speaks_canopen() else []
+    if not hist and not car and not faults:
+        L.append("  none was sent or read while this was recording")
+    for f in faults:
+        reg = f", register {f.register_text}" if f.register is not None else ""
+        often = f" ({f.how_often})" if f.how_often else ""
+        L.append(f"  {f.status:<12} {canopen.source_name(f.src):<26} {f.label}  {f.text}{often}{reg}")
+        if f.first:
+            L.append(f"  {'':<12} first {fmt_elapsed(f.first - a.t0)} ({c.phase_at(f.first) or 'before first marker'}),"
+                     f" last {fmt_elapsed(f.last - a.t0)}, sent {f.seen}x")
     for h in hist:
         oc = h.oc if h.oc is not None else "n/a"
         L.append(f"  {h.status:<12} {sa_name(h.sa):<26} SPN {h.spn:<7} FMI {h.fmi:<3} OC {oc:<4}"

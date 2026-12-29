@@ -56,6 +56,7 @@ from ..core.live import LiveData, ObdLiveData
 from ..core.measure import MeasurementHub, MeasurementLiveData
 from ..core.settings import Settings
 from ..core.sync import PpsReader, PulseClock
+from ..j1939.signals import id_signals
 
 SOURCES = [(SOCKETCAN, "CAN adapter"), (ELM, "Bluetooth OBD"), (SIMULATOR, "Simulator (J1939 machine)"),
            (OBD_SIM, "Simulator (OBD-II car)"), (ELM_SIM, "Simulator (Bluetooth OBD car)"),
@@ -219,12 +220,14 @@ class DeviceContext:
         self.identity = autoconnect.Identity(None, "")  # what kind of machine the bus says this is
         self._identify_done = False
         self._auto_read_done = False                    # the codes are read once per connection, by themselves
+        self._codes_again = False       # Auto found modules after the codes were read: read them once more
         self.codes_read_at = 0.0                        # when the last code read finished
         self.bitrate = 0                                # what the connection runs at (0: not known / not CAN)
         self._connect_bitrate = 0
         self.busy_since = 0.0                           # the running job: when it started, how long it
         self.busy_expect = 0.0                          # usually takes (0: can't say), and its step now
         self.progress = ""
+        self.bus_listener = None        # core.obd_stream.BusListener while the builder hears a car through an adapter
         self._stream_wanted = False                     # OBD-II: stream while the Live page is open
         self.apply_profile(self.settings.get("profile"))
         if start_meters:
@@ -259,6 +262,7 @@ class DeviceContext:
         self.settings.set("profile", p.id if p else "")
         self.j1939_live.clear()
         self.second_live.clear()
+        self._hear_between()
 
     def profile_name(self) -> str:
         p = profiles.active()
@@ -723,6 +727,7 @@ class DeviceContext:
         self.j1939_live.port = ""
         self.bus2 = link.Status(link.OFF, "Bus: not connected")
         self.traffic_hint = ""
+        self.hear_bus(False)
         self._stop_asking()
         if self.connection is not None:
             self.connection.session.remove_listener(self.fieldwatch.feed)
@@ -1353,11 +1358,10 @@ class DeviceContext:
         from ..core import car_bus, carscan
         listen = self.car is not None and self.settings.get("car.listen")
         bus = car_bus.pick(self.car.report.vin_info) if listen else None
-        hear = getattr(self.session.backend, "listen", None) if self.session is not None else None
         self.obd_live.use_bus(bus)
         self.obd_live.titles = self.car.titles() if self.car is not None else {}
         if self.obd_streamer is not None:
-            self.obd_streamer.listen = hear if bus is not None else None    # (a CAN adapter hears it all anyway)
+            self._hear_between()
         if bus is not None:
             self.car_steps.append(carscan.Step(time.time(), carscan.NOTE, f"Live data also shows what this car "
                                                f"broadcasts: {bus.name}, {len(bus.values)} values",
@@ -1371,6 +1375,30 @@ class DeviceContext:
                 self.car_steps.append(carscan.Step(time.time(), carscan.NOTE,
                                                    "Extended live data: " + car_memory.summary(mem),
                                                    "not asked again; Scan > More > Forget ... to ask them all"))
+
+    def _hear_between(self):
+        """Have the streaming listen between its questions when something it hears has a name: from the model's
+        list, or from the profile in use (what the Profile builder found). A CAN adapter hears it all anyway."""
+        if self.obd_streamer is not None and self.session is not None:
+            named = self.settings.get("car.listen") and bool(id_signals())
+            self.obd_streamer.listen = getattr(self.session.backend, "listen", None) \
+                if self.obd_live.bus is not None or named else None
+
+    def hear_bus(self, on: bool):
+        """Keep hearing the bus while a page needs all of it (the Profile builder, the explorer). Only an OBD
+        adapter needs telling: it asks or it listens, so the questions stop meanwhile."""
+        if self.bus_listener is not None and not on:
+            self.bus_listener.stop()
+            self.bus_listener = None
+        hear = getattr(self.session.backend, "listen", None) if on and self.session is not None else None
+        if hear is None or self.bus_listener is not None or not self.live or self.protocol != profiles.OBD2:
+            return
+        if self.obd_streamer is not None and self.obd_streamer.running:
+            self.obd_streamer.stop()
+        self._stream_wanted = False
+        from ..core.obd_stream import BusListener
+        self.bus_listener = BusListener(hear)
+        self.bus_listener.start()
 
     def _car_memory(self) -> dict:
         r = self.car_report if self.car_report is not None else (self.car.report if self.car is not None else None)
@@ -2149,7 +2177,8 @@ class DeviceContext:
                 or self.auto is not None:       # one set of questions at a time: Auto's first
             return False
         self._auto_read_done = True
-        if self.code_count() is not None:
+        again, self._codes_again = self._codes_again, False
+        if self.code_count() is not None and not again:
             return False                        # already read by hand on this connection
         if self.protocol == profiles.OBD2 and (self.obd_client is None or not self.obd_client.available):
             return False                        # a car only answers questions, and listen-only can't ask
@@ -2181,6 +2210,13 @@ class DeviceContext:
             from ..core.obd import fold_codes
             return len(fold_codes(self.obd_codes))
         return None if self.result is None else self.result.code_count
+
+    @property
+    def codes_unsure(self) -> str:
+        """Why "no codes" can't be said although nothing was found, in words ("" when it can)."""
+        if self.protocol == profiles.OBD2:
+            return "" if self.obd_codes or self.obd_codes is None else "No module answered when asked for its codes."
+        return "" if self.result is None else self.result.unsure
 
     def module_count(self) -> int:
         if self.session is None:
@@ -2301,6 +2337,9 @@ class DeviceContext:
         elif doc is not None:
             self.auto_lines.append(f"   Kept {self.profile_name()} (picked for this machine); "
                                    "the nodes' PDO layout is in the report")
+        if self.result is not None and any(m.answered for m in machine.modules):
+            # the codes were read before Auto knew these modules: read them again, now they can be asked
+            self._auto_read_done, self._codes_again = False, True
 
     def connect_by_hand(self):
         self._auto_pending = False

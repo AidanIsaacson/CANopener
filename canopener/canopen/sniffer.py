@@ -61,6 +61,7 @@ class NodeInfo:
     od: dict[tuple[int, int], bytes] = field(default_factory=dict)  # values read over SDO
     od_t: dict[tuple[int, int], float] = field(default_factory=dict)        # when each was answered last
     aborts: dict[tuple[int, int], int] = field(default_factory=dict)  # reads the node refused
+    alarms_only: bool = False           # known only from its emergency messages (no heartbeat, no answer yet)
 
     @property
     def state_text(self) -> str:
@@ -77,7 +78,13 @@ class NodeInfo:
         return NodeInfo(self.node, self.first_seen, self.last_seen, self.frames, self.state, self.state_t,
                         CobStats(**vars(self.heartbeat)), self.boots,
                         {k: CobStats(**vars(v)) for k, v in self.cobs.items()}, dict(self.active),
-                        self.register, dict(self.od), dict(self.od_t), dict(self.aborts))
+                        self.register, dict(self.od), dict(self.od_t), dict(self.aborts), self.alarms_only)
+
+
+ALARM_WAIT = 2.0        # seconds without another before an unconfirmed node's emergency message is believed
+ALARM_BURST = 8         # more than this many in that time isn't a module reporting faults
+TALKS = 3               # questions answered between two modules that show a bus is CANopen
+SDO_ANSWERS = frozenset({0x41, 0x42, 0x43, 0x47, 0x4B, 0x4F, 0x80})
 
 
 class _Upload:
@@ -96,6 +103,12 @@ class CanopenSniffer:
         self.frames = 0                 # frames that were CANopen
         self._uploads: dict[int, _Upload] = {}
         self._waiting: dict[int, deque] = {}        # unconfirmed node -> recent (can_id, data, t)
+        self._alarms: dict[int, deque] = {}         # unconfirmed node -> its emergency messages, kept apart
+        self._alarms_due = 0.0                      # when the oldest of those may be believed
+        self._streams: set[int] = set()             # unconfirmed nodes whose "emergencies" never stop: not alarms
+        self.proof = ""                 # why this bus is CANopen when no node has shown it by itself, in words
+        self._asked: dict[tuple[int, int], tuple[int, float]] = {}      # (index, sub) -> (ID that asked, when)
+        self._talks: dict[tuple[int, int], int] = {}        # (asking ID, answering ID) -> exchanges heard
         self._pending: dict[int, tuple[int, int]] = {}      # node -> (index, sub) a request asked for
 
     # ------------------------------------------------------------------
@@ -111,18 +124,22 @@ class CanopenSniffer:
         heartbeat range) are checked by content."""
         kind, n = cob.classify(can_id)
         data = bytes(data)
+        if len(data) == 8 and not self.proof:
+            self._overhear(can_id, data, t)
+        if self._alarms and t >= self._alarms_due:
+            self._believe_alarms(t)
         if kind is None:
             return None
+        if kind == "emcy" and n not in self.nodes and len(data) == 8 and not self.proof:
+            return self._hold_alarm(n, can_id, data, t)
         confirms = kind == "heartbeat" and nmt.parse_heartbeat(data) is not None or \
             kind == "sdo_tx" and len(data) == 8 and sdo.parse(data, True) is not None
         if n and n not in self.nodes and kind not in ("nmt", "sync", "time", "lss"):
-            if not confirms:
+            if not confirms and not (kind == "emcy" and self.proof):
                 q = self._waiting.setdefault(n, deque(maxlen=64))
                 q.append((can_id, data, t))
                 return None
-            self._node(n, t)
-            for args in self._waiting.pop(n, ()):
-                self.feed(*args)
+            self._confirm(n, t)
         if kind == "heartbeat":
             state = nmt.parse_heartbeat(data)
             if state is None:
@@ -172,6 +189,8 @@ class CanopenSniffer:
                 return None
             self._sdo(n, kind == "sdo_tx", data, t)
         node = self._node(n, t)
+        if confirms:
+            node.alarms_only = False
         node.frames += 1
         node.last_seen = t
         st = node.cobs.get(can_id)
@@ -180,6 +199,61 @@ class CanopenSniffer:
         st.seen(t, data)
         self.frames += 1
         return kind
+
+    def _confirm(self, n: int, t: float):
+        """A node shown to be there: take in what it said while that wasn't clear yet."""
+        self._node(n, t)
+        for args in sorted([*self._waiting.pop(n, ()), *self._alarms.pop(n, ())], key=lambda a: a[2]):
+            self.feed(*args)
+
+    def _hold_alarm(self, n: int, can_id: int, data: bytes, t: float) -> None:
+        """An emergency message from a node nothing has confirmed. On a bus that isn't CANopen the ID may
+        carry anything, so it waits: a real one comes now and then, with an error code and the "there is an
+        error" bit; other traffic comes all the time. It must never be lost: it's a fault code."""
+        if n in self._streams:
+            return
+        q = self._alarms.setdefault(n, deque(maxlen=64))
+        q.append((can_id, data, t))
+        self._alarms_due = min(self._alarms_due, t + ALARM_WAIT) if len(self._alarms) > 1 or len(q) > 1 \
+            else t + ALARM_WAIT
+
+    def _believe_alarms(self, t: float):
+        self._alarms_due = t + ALARM_WAIT
+        for n, q in list(self._alarms.items()):
+            recent = [d for _i, d, at in q if q[-1][2] - at <= ALARM_WAIT]
+            if len(recent) > ALARM_BURST:
+                self._streams.add(n)                        # it never stops: not an emergency
+                del self._alarms[n]
+                continue
+            if t - q[-1][2] < ALARM_WAIT:
+                self._alarms_due = min(self._alarms_due, q[-1][2] + ALARM_WAIT)
+                continue
+            said = [emcy.decode(d) for _i, d, _t in q]
+            if all(e.reset or (e.code >= 0x1000 and e.register & 1) for e in said) and not all(e.reset for e in said):
+                self._node(n, q[0][2]).alarms_only = True
+                self._confirm(n, t)
+            else:
+                del self._alarms[n]
+
+    def _overhear(self, can_id: int, data: bytes, t: float):
+        """Modules asking each other for objects by number, on whatever IDs their maker chose (a Hyster's
+        6A3 and 683): the question and its answer name the same object. Nothing but CANopen does that, so a
+        few such exchanges show what the bus is, with no heartbeat on it."""
+        where = data[1] | data[2] << 8, data[3]
+        if data[0] == 0x40 and not any(data[4:]) and where[0] >= 0x1000:
+            if len(self._asked) > 64:
+                self._asked.clear()
+            self._asked[where] = (can_id, t)
+        elif data[0] in SDO_ANSWERS and where in self._asked:
+            asker, at = self._asked.pop(where)
+            if asker != can_id and 0 <= t - at <= 0.25:
+                pair = (asker, can_id)
+                self._talks[pair] = self._talks.get(pair, 0) + 1
+                if self._talks[pair] >= TALKS:
+                    self.proof = f"its modules read each other's objects ({asker:03X} asks, {can_id:03X} answers)"
+                    self._asked.clear()
+                    for n in list(self._alarms):
+                        self._confirm(n, t)
 
     def _sdo(self, n: int, from_node: bool, data: bytes, t: float = 0.0):
         f = sdo.parse(data, from_node)

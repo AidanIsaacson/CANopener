@@ -1529,7 +1529,9 @@ class MainWindow(QtWidgets.QMainWindow):
         if result.offline:
             self.tabs.setCurrentWidget(self.codes)
         msg = f"{result.title}: {result.code_count} code(s)"
-        if result.listen_only and not result.offline:
+        if result.unsure:
+            msg = f"{result.title}: codes not known. {result.unsure}"
+        elif result.listen_only and not result.offline:
             msg += " (listen-only: only broadcast data)"
         self.statusBar().showMessage(msg, 8000)
         # Results populate the lamp strip and tables; make sure that growth didn't push the

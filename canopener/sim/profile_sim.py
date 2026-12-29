@@ -31,6 +31,11 @@ from .ecu import SimEcu
 FAST, SLOW = 0.1, 1.0
 
 
+def _size(sigs) -> int:
+    """The payload length that holds every signal of a message."""
+    return max(8, max(s.start + (s.length if s.big_endian else (s.bit + s.width_bits + 7) // 8) for s, _ in sigs))
+
+
 class _Value:
     """Generates a slowly varying value for one signal."""
 
@@ -89,7 +94,7 @@ class ProfileSimulator:
             self._layout.setdefault((sa, sig.pgn), []).append((sig, _Value(sig, self.rng)))
         for (sa, pgn), sigs in self._layout.items():
             ecu = self._ecu(sa)
-            size = max(8, max(s.start + (s.bit + s.width_bits + 7) // 8 for s, _ in sigs))
+            size = _size(sigs)
             build = self._builder(sa, pgn, size)
             ecu.every(pgn, SLOW if size > 8 else FAST, build)
             ecu.respond(pgn, build)
@@ -159,7 +164,7 @@ class ProfileSimulator:
     def _id_frames(self, now: float):
         t = now - self.t0
         for can_id, sigs in self._ids.items():
-            buf = bytearray(max(8, max(s.start + (s.bit + s.width_bits + 7) // 8 for s, _ in sigs)))
+            buf = bytearray(_size(sigs))
             for sig, gen in sigs:
                 try:
                     sig.encode_into(buf, gen(t))

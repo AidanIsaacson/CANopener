@@ -8,10 +8,20 @@ the key on and nothing running, so each is seen alone before the engine or pump 
 
 A ``Guide`` walks a script of steps ("Start the engine", "Raise the forks", "Press the horn").
 For each one it wants the machine left alone for a moment (the *rest*), then the thing done and
-held (the *do*). It keeps the frames of both, compares them with ``core.changes`` and offers what
-followed under the step's own name, live: while the technician works the control again, each
-offer counts its changes (from a ``core.fieldwatch.FieldWatch``) and the ones that follow come
-first, so the right one is picked by watching rather than guessed from one sighting.
+held (the *do*), then let go, and then the same again: twice, a third time when that still narrows
+it down. ``core.follow`` finds what moved every time it was told to and went back every time it was let
+go; those are offered under the step's own name, the first to move first and ticked, with how
+often each followed. Once is not enough on a busy bus: dozens of bits change in any few seconds by
+themselves, next to none of them twice on cue.
+
+A step that can't be repeated (``once``: raising the mast, plugging in a charger) compares its one *rest*
+and *do* with ``core.changes`` and offers what moved, live: while the technician works the control again,
+each offer counts its changes (from a ``core.fieldwatch.FieldWatch``), so the right one is picked by watching.
+The same goes when nothing followed on cue: what moved and stayed is offered, unticked, and said to be that.
+
+A switch with several positions (``positions``: a gear lever, a wiper switch) is asked for one position at a
+time and the first once more at the end; what reads differently in each is offered, and the names of
+the positions are saved with it.
 
 Steps that are one control's two directions (``axis`` / ``direction``: lift and lower, travel
 forks-first and back) usually move the same field the other way. The second one offers that
@@ -28,11 +38,11 @@ machine has cleared it (``SETTLE``), so it doesn't spoil the next hands-off stre
 Each step leaves three timestamps in the log ("Lift: get ready", "Lift", "Lift: let go") and a
 record of what was offered and kept (``summary``), which the screen writes into the capture.
 
-Left out: what a decoder already names (shown separately, live), what changed while nobody was
-touching the machine (the opening hands-off stretch and every rest so far), and what the watcher
-says can't be a control (the low bits of a reading, half of a 16-bit number, counters, noise).
-Doing a step a second time and seeing the same field again marks it "seen again"; one that
-moved with the control while picking is "checked".
+Left out: what a decoder already names (shown separately, live), what moved but not on cue, and, for a
+step done once, what changed while nobody was touching the machine (the opening hands-off stretch and
+every rest so far) and what the watcher says can't be a control (the low bits of a reading, half of a
+16-bit number, counters, noise). A value kept after it followed on cue more than once is "checked"; one from a
+step done once is "seen once", "seen again" when the step was done over with the same answer.
 
 It only listens: nothing here transmits. It is a state machine fed by ``feed(frame)`` (from the
 session's receive thread) and ``tick(now)`` (from the screen); the screen shows ``prompt()`` and
@@ -48,7 +58,7 @@ from dataclasses import dataclass, field
 from ..canopen import emcy as canopen_emcy
 from ..j1939.dtc import decode_dm
 from ..j1939.ids import parse_id
-from . import changes, fieldwatch, observed
+from . import changes, fieldwatch, follow, observed, places
 
 DM1 = 0xFECA
 # Protocol housekeeping, never a control's own signal: NMT, SYNC / EMCY, SDO, heartbeat (CANopen);
@@ -57,24 +67,26 @@ HOUSEKEEPING_PGNS = {0xEA00, 0xEB00, 0xEC00, 0xE800, DM1}
 
 
 def housekeeping(stream) -> bool:
-    if stream.kind == "j1939":
-        return stream.ident in HOUSEKEEPING_PGNS
-    i = stream.ident
-    return i == 0 or 0x080 <= i <= 0x0FF or 0x580 <= i <= 0x67F or 0x700 <= i <= 0x77F
+    if stream.kind == "j1939" and stream.ident in HOUSEKEEPING_PGNS:
+        return True
+    return changes.is_housekeeping(stream.kind, stream.ident, stream.sa, min(stream.rate_by_phase, default=0.0))
 
 REST_SECONDS = 3.0          # hands off before each step
 DO_SECONDS = 4.0            # do it and hold it
+LETGO_SECONDS = 2.5         # let go, before it's asked for again
+AGAIN_SECONDS = 3.0         # do it and hold it, the times after the first
+ROUNDS, ROUNDS_MOST = 2, 3  # times a control is asked for: a third time only while that still narrows it down
 QUIET_SECONDS = 6.0         # the hands-off stretch at the very start
 OFFER = 8                   # candidates shown per step (six fit on the handheld; the rest scroll)
 WANDERS = 2                 # changes while hands-off that mark a field as moving by itself
 CHECKED_MOVES = 4           # changes while picking (twice on and off) that count as checked by hand
+RESTLESS = 40               # a switch that moved this often outside its own step isn't this control's
 HUMAN_MOVES = 40            # more changes than this while picking isn't a person working a control
-WANDERS_BEFORE = 3          # changes in the minute before the builder started that mark a field as restless
-BEFORE_SECONDS = 60.0
 RESORT_IDLE = 4.0           # seconds after a key press before the pick list may re-sort
 THIN_RATE = 10.0            # frames a second below which the bus is too quiet to learn from
 SETTLE_MAX = 12.0           # seconds to wait for an interlock warning to clear before a step goes on anyway
 WAITING, QUIET, REST, DO, LOOK, RESULT, DONE = "waiting", "quiet", "rest", "do", "look", "result", "done"
+LETGO = "letgo"             # between two rounds: let go, and see what goes back
 SETTLE = "settle"           # waiting for the machine to clear a warning before the next step
 
 
@@ -89,6 +101,9 @@ class Step:
     stage: str = ""         # the part of the walk-through it belongs to (shown as a heading)
     axis: str = ""          # one control's two directions share an axis: "Lift/lower input"
     direction: str = ""     # this step's direction on it: "lift"
+    back: str = "Let go"    # what letting go is: "Sit down again"
+    once: bool = False      # it can't be asked for again straight away, or doesn't go back by itself
+    positions: tuple = ()   # a switch with several: ("P", "R", "N", "D"), asked for in that order
 
 
 @dataclass
@@ -105,6 +120,8 @@ OFF_PEDAL = "Controls: key on, standing off the operator pedal"
 POWER = "Power on"
 WORK = "Working: engine or pump running"
 ON_PEDAL = "Working: standing on the operator pedal"
+PARKED = "Parked: key on, engine off, parking brake set"
+IDLING = "Parked, engine running"
 
 # Said before the first step of each stage: what state the machine is in, and what to expect.
 INTERLOCK = ("Working a control like this can make the machine show a 'release the control' or interlock "
@@ -116,16 +133,20 @@ STAGE_NOTES = {
                "lift. " + INTERLOCK,
     POWER: "Now the engine or motors run.",
     WORK: "Engine or pump running. Start each function from rest.",
+    PARKED: "Parked on level ground, key on, engine off, parking brake set, everything switched off. "
+            "Each control is asked for twice: only work the one it names.",
+    IDLING: "Engine running, in Park (or neutral), parking brake set.",
     ON_PEDAL: "Stand on the operator pedal for these. Start each control from rest: one already held when you step "
               "on can lock that function until it's released (the same interlock).",
 }
 
-IC, ELECTRIC, STANDUP, TELEHANDLER, CART, PALLET, OTHER = ("ic", "electric", "standup", "telehandler", "cart",
-                                                           "pallet", "other")
+IC, ELECTRIC, STANDUP, TELEHANDLER, CART, PALLET, CAR, OTHER = (
+    "ic", "electric", "standup", "telehandler", "cart", "pallet", "car", "other")
 ELECTRONIC, MANUAL, UNSURE = "electronic", "manual", "unsure"
 REACH, COUNTERBALANCE = "reach", "counterbalance"
 MACHINES = {IC: "IC forklift", ELECTRIC: "Electric forklift (sit-down)", STANDUP: "Electric stand-up",
-            TELEHANDLER: "Telehandler", CART: "Golf cart", PALLET: "Pallet jack", OTHER: "Something else"}
+            TELEHANDLER: "Telehandler", CART: "Golf cart", PALLET: "Pallet jack", CAR: "Car or truck",
+            OTHER: "Something else"}
 
 QUESTIONS = [
     Question("machine", "What kind of machine?", [(label, key) for key, label in MACHINES.items()]),
@@ -170,9 +191,53 @@ def next_question(answers: dict) -> Question | None:
     return None
 
 
+# How each control is let go of, when that isn't just letting go; and the steps asked for once only: they
+# don't go back by themselves, silence the bus or move too much of the machine to repeat.
+BACK = {"Seat switch": "Sit down again", "Parking brake": "Set the parking brake again",
+        "Forward selected": "Back to neutral", "Reverse selected": "Back to neutral", "Lights": "Lights off again",
+        "Gate bar": "Put it back the way it was", "Fuel select switch": "Back to the first fuel",
+        "Operator pedal": "Step off", "Operator presence pedal": "Step off", "Brake pedal": "Let the pedal up",
+        "Accelerator pedal": "Let the pedal up", "Engine speed": "Back to idle", "Throttle position": "Back to idle",
+        "Operator present": "Let the tiller up", "Steer angle": "Straighten up", "Motor speed": "Stop",
+        "Left drive motor speed": "Stop", "Right drive motor speed": "Stop", "High beams": "High beams off again",
+        "Driver's door": "Close it again", "Passenger's door": "Close it again",
+        "Driver's seat belt": "Unbuckle it again", "Hazard lights": "Hazard lights off again",
+        "Air conditioning": "A/C off again", "Steering wheel": "Straighten up"}
+ONCE = {"LP fuel pressure switch", "Regeneration request switch", "Engine running", "Exhaust temperature",
+        "Mast height switch", "Mast height", "Boom angle", "Boom extension", "Stabilisers", "Steering mode",
+        "Key switch", "Charging"}
+
+
 def _steps(stage: str, *rows) -> list[Step]:
     """Steps from rows of (name, prompt, group, unit, switch, caution[, axis, direction])."""
-    return [Step(*row[:6], stage, *row[6:]) for row in rows]
+    return [Step(*row[:6], stage, *row[6:], back=BACK.get(row[0], "Let go"), once=row[0] in ONCE) for row in rows]
+
+
+def _positions(stage: str, name: str, prompt: str, group: str, *labels) -> list[Step]:
+    """One step for a switch with several positions."""
+    return [Step(name, prompt, group, stage=stage, positions=labels)]
+
+
+def _car() -> list[Step]:
+    """A car or light truck, parked: what a driver works, then the revs."""
+    b = "Body"
+    return (_steps(PARKED, ("Brake pedal", "Press the brake pedal and hold", "Drive", "", True, ""),
+                   ("Accelerator pedal", "Press the accelerator slowly to the floor and hold", "Drive", "%", False, ""))
+            + _positions(PARKED, "Gear lever", "Foot on the brake: gear lever in {}", "Drive", "P", "R", "N", "D")
+            + _positions(PARKED, "Turn signal switch", "Turn signal {}", b, "off", "left", "right")
+            + _positions(PARKED, "Headlight switch", "Headlight switch to {}", b, "off", "parking lights", "on")
+            + _positions(PARKED, "Wiper switch", "Wipers {}", b, "off", "low", "high")
+            + _steps(PARKED, ("High beams", "Switch the high beams on and leave them on", b, "", True, ""),
+                     ("Hazard lights", "Switch the hazard lights on", b, "", True, ""),
+                     ("Parking brake", "Release the parking brake (in Park, on level ground)", "Drive", "", True, ""),
+                     ("Driver's door", "Open the driver's door", b, "", True, ""),
+                     ("Passenger's door", "Open the passenger's door", b, "", True, ""),
+                     ("Driver's seat belt", "Buckle the driver's seat belt", b, "", True, ""),
+                     ("Horn", "Press and hold the horn (skip it where it would disturb people)", b, "", True, ""))
+            + _steps(IDLING, ("Engine speed", "Hold the revs at about 2000", "Engine", "rpm", False, ""),
+                     ("Air conditioning", "Switch the A/C on", b, "", True, ""),
+                     ("Steering wheel", "Turn the steering wheel a quarter turn left and hold", "Drive", "°", False,
+                      "")))
 
 
 def _axis(axis: str, unit: str = "%", group: str = "Hydraulics", *dirs) -> list:
@@ -323,6 +388,8 @@ def build_script(answers: dict) -> tuple[str, list[Step]]:
     side_shift = bool(answers.get("side_shift"))
     levers = _lever_inputs(machine, side_shift) if hyd in (ELECTRONIC, UNSURE) else []
     title = MACHINES.get(machine, MACHINES[OTHER])
+    if machine == CAR:
+        return title, _car()
     fuel, after = answers.get("fuel", ""), bool(answers.get("aftertreatment"))
     if machine in (IC, TELEHANDLER) and fuel:
         title += {"lp": ", LP", "gas": ", petrol", "diesel": ", diesel", "dual": ", dual fuel"}[fuel]
@@ -447,6 +514,12 @@ class Offer:
     rank: int = 0           # its place when first offered (ties keep this order)
     mirror: str = ""        # already kept for this axis's other direction (that step's name): keeping it merges
     hint: tuple = ()        # (name, profile) when another profile on the unit knows this field (core.suggest)
+    rounds: int = 0         # times it moved on cue and went back (0: this step didn't tell)
+    lag: float = 0.0        # seconds after the cue it moved
+    elsewhere: int = 0      # times it moved outside this step, since the bus was first heard
+    rest: int | None = None     # what it read at rest, and held
+    held: int | None = None
+    values: tuple = ()      # a switch with several positions: what it read in each
 
     @property
     def key(self) -> str:
@@ -483,7 +556,7 @@ class Guide:
     watch: object = None                            # a fieldwatch.FieldWatch (the app's, fed elsewhere) or its own
     known_moved: list = field(default_factory=list) # names already decoded that moved in this step
     known_keys: list = field(default_factory=list)  # [(name, field key)] of those, to show them live
-    hidden: int = 0                                 # fields left out of this step: they change by themselves
+    hidden: int = 0                                 # fields left out of this step: they moved, but not with it
     offered_at: dict = field(default_factory=dict)  # field key -> [step names it was offered for]
     picking_since: float = 0.0                      # when the current step's pick began
     title: str = ""                                 # the script's title, for the summary
@@ -496,13 +569,14 @@ class Guide:
     def __post_init__(self):
         self._lock = threading.Lock()
         self._frames: list = []
-        self._t = [0.0, 0.0, 0.0]       # rest start, do start, do end
+        self._t = [0.0, 0.0, 0.0]       # rest start, do start, do end (letting go: do start, its start, its end)
+        self._t0 = 0.0                  # when this step's rest began
+        self._waits = 0.0               # when letting go began, with a warning up that has to clear first (0: none)
         self._learnt = False
         self._own_watch = self.watch is None
         if self._own_watch:
             self.watch = fieldwatch.FieldWatch()
         self._hands_off: list = []      # [(start, end)]: stretches nobody touched the machine
-        self._before = None             # (start, end): the minute before the builder started
         self._last_touch = 0.0          # the technician's last key press (nothing re-sorts under a finger)
         self._last_sort = 0.0
         self._user_ticked = False
@@ -511,6 +585,10 @@ class Guide:
         self._raised: list = []         # [(time, key, text, code)]: every warning as it went active
         self._settle_since = 0.0
         self._after_settle = REST
+        self._cues: list = []           # follow.Cue for each time the control was asked for, and let go
+        self._followed: list = []       # what followed so far in this step, after each round
+        self._at = 0                    # a switch with several positions: the one asked for now
+        self._heard: dict = {}          # 11-bit ID in the emergency range -> when it was last heard, a few times
 
     # --- what the screen shows ---
     @property
@@ -519,7 +597,7 @@ class Guide:
 
     def remaining(self, now: float | None = None) -> float:
         now = time.time() if now is None else now
-        end = {QUIET: self._t[0] + self.quiet, REST: self._t[1], DO: self._t[2],
+        end = {QUIET: self._t[0] + self.quiet, REST: self._t[1], DO: self._t[2], LETGO: self._t[2],
                SETTLE: self._settle_since + SETTLE_MAX}.get(self.state)
         return max(0.0, end - now) if end else 0.0
 
@@ -534,9 +612,18 @@ class Guide:
             return ("Let go of everything", f"Waiting for the machine to clear {self.warning_text()}: a control "
                     "still held, or the operator pedal (an interlock)")
         if self.state == REST:
-            return "Get ready: don't touch anything yet", s.prompt
+            return "Get ready: don't touch anything yet", self.asked()
         if self.state == DO:
-            return s.prompt, "Hold it there..."
+            if s.positions:
+                back = self._at == len(s.positions)
+                return self.asked(), ("Back to where it began" if back else
+                                      f"Position {self._at + 1} of {len(s.positions)}: leave it there")
+            n = self.round
+            return s.prompt, "Hold it there..." if n == 1 else f"Again (time {n}): hold it there..."
+        if self.state == LETGO:
+            if self._waits and self.warnings_now():
+                return s.back, f"Waiting for the machine to clear {self.warning_text()} (an interlock)"
+            return s.back, "It has to go back too: that's what tells your control from everything else"
         if self.state == LOOK:
             return "Let go", "Looking at what followed..."
         if self.state == RESULT:
@@ -546,6 +633,18 @@ class Guide:
         if self.settle_note:
             return s.prompt, self.settle_note
         return s.prompt, s.caution or "Press Start, then wait for 'do it'"
+
+    @property
+    def round(self) -> int:
+        """Which time the control is being asked for."""
+        return 1 + sum(c.on for c in self._cues)
+
+    def asked(self) -> str:
+        """What to do now, in words (a switch with several positions: the one wanted now)."""
+        s = self.step
+        if not s.positions:
+            return s.prompt
+        return s.prompt.format(s.positions[self._at % len(s.positions)])
 
     def stage_note(self) -> str:
         """What to expect from the stage the next step starts ("" unless it's the stage's first step)."""
@@ -578,7 +677,7 @@ class Guide:
         self._note_warning(frame)
         if self._own_watch:
             self.watch.feed(frame)
-        if self.state in (QUIET, REST, DO):
+        if self.state in (QUIET, REST, DO, LETGO):
             with self._lock:
                 self._frames.append(frame)
 
@@ -596,7 +695,14 @@ class Guide:
             text = ", ".join(f"SPN {spn} FMI {fmi}" for spn, fmi in codes[:2]) + f" (DM1 from {j.sa:02X})"
             code = tuple(codes)
         else:
-            if not 0x081 <= frame.can_id <= 0x0FF or len(data) < 2:
+            if not 0x081 <= frame.can_id <= 0x0FF or len(data) < 2 or not changes.maybe_canopen():
+                return
+            times = self._heard.setdefault(frame.can_id, [])
+            times.append(frame.timestamp)
+            del times[:-6]
+            if len(times) == 6 and times[-1] - times[0] < 6 / changes.STEADILY:
+                with self._lock:                    # sent all the time: some other message on a bus that isn't CANopen
+                    self._active.pop(("emcy", frame.can_id - 0x80), None)
                 return
             e = canopen_emcy.decode(data)
             if e is None:
@@ -620,19 +726,19 @@ class Guide:
     def begin(self, now: float | None = None, settled: bool = False):
         """Start (or redo) the current step (``settled``: the wait for warnings is over)."""
         now = time.time() if now is None else now
-        if self.state in (QUIET, REST, DO, LOOK, SETTLE) or self.step is None:
+        if self.state in (QUIET, REST, DO, LETGO, LOOK, SETTLE) or self.step is None:
             return
         with self._lock:
             self._frames = []
         self.offers, self.message, self.known_moved, self.known_keys, self.hidden = [], "", [], [], 0
         self.step_warnings, self.settle_note = [], ""
+        self._cues, self._followed, self._at = [], [], 0
         if not settled and self.warnings_now():
             self._after_settle = REST if self._learnt else QUIET
             self.state, self._settle_since = SETTLE, now
             return
         if not self._learnt:
             self.state, self._t = QUIET, [now, 0.0, 0.0]
-            self._before = (now - BEFORE_SECONDS, now)      # the minute before the builder started
             self.marks.append((now, "Hands off (learning)"))
             return
         self._start_rest(now)
@@ -672,29 +778,42 @@ class Guide:
             name = s.name if n == 0 else f"{s.name} {n + 1}"
             hint = o.cand.suggestion()
             same_unit = hint and hint.get("unit") == s.unit
-            if o.moved >= CHECKED_MOVES:
+            if o.values:
+                o.cand.evidence.insert(0, "Read " + ", ".join(f"{v} in {p}" for p, v in zip(s.positions, o.values))
+                                       + ", and the first again at the end")
+            elif o.rounds:
+                o.cand.evidence.insert(0, f"Moved each of the {o.rounds} times it was asked for and went back each time"
+                                       if o.rounds > 1 else "Moved when it was asked for and went back when let go")
+            elif o.moved >= CHECKED_MOVES:
                 o.cand.evidence.insert(0, f"Picked: it changed {o.moved} times while the control was worked")
-            sure = observed.SURE[2] if o.moved >= CHECKED_MOVES else observed.SURE[1] if o.again else observed.SURE[0]
+            sure = observed.SURE[2] if o.rounds >= ROUNDS or o.values or o.moved >= CHECKED_MOVES \
+                else observed.SURE[1] if o.again else observed.SURE[0]
             if o.hint:
                 o.cand.evidence.insert(0, f"{o.hint[1]} calls the same field '{o.hint[0]}'")
             entry = observed.signal_entry(
                 o.cand, name, s.unit, hint["scale"] if same_unit else 1.0, hint["offset"] if same_unit else 0.0,
                 s.group, sure)
-            rest, held = self._rest_and_held(o.key)
+            if o.values:
+                entry["enum"] = {str(v): p for v, p in sorted(zip(o.values, s.positions))}
+            rest, held = self._rest_and_held(o)
             entry["observed"].update(step=s.name, **({"axis": s.axis, "direction": s.direction} if s.axis else {}),
                                      **({"rest": rest, "held": held} if held is not None else {}))
             self.kept[o.cand.key] = entry
         if self.journal:
             self.journal[-1].update(result="kept" if ticked or any(o.mirror for o in self.offers if o.keep)
                                     else "nothing kept",
-                                    kept=[{"key": o.key, "name": self.kept[o.key]["name"]}
+                                    kept=[{"key": o.key, "name": self.kept[o.key]["name"],
+                                           **({"followed": o.rounds} if o.rounds else {})}
                                           for o in self.offers if o.keep and o.key in self.kept])
         self._next()
 
-    def _rest_and_held(self, key: str) -> tuple:
+    def _rest_and_held(self, o: "Offer") -> tuple:
         """(the field's raw value at rest before the step, the one furthest from it while held)."""
-        rest_vals = [v for t, v in self.watch.series(key, since=self._t[0]) if t < self._t[1]]
-        held_vals = [v for t, v in self.watch.series(key, since=self._t[1]) if t <= self._t[2] + 0.5]
+        if o.rest is not None:
+            return o.rest, o.held
+        rest_vals = [v for t, v in self.watch.series(o.key, since=self._t0) if t < self._t0 + self.rest]
+        held_vals = [v for t, v in self.watch.series(o.key, since=self._t0 + self.rest)
+                     if t <= self._t0 + self.rest + self.do + 0.5]
         if not rest_vals or not held_vals:
             return None, None
         rest = max(set(rest_vals), key=rest_vals.count)
@@ -703,10 +822,16 @@ class Guide:
     def _merge_axis(self, o: "Offer"):
         """Keep the other direction of an axis already kept: one signal for both, signed when it
         swings either side of a rest at zero."""
-        s, entry = self.step, self.kept[o.key]
+        s, key = self.step, self._kept_at(o.cand)
+        entry = self.kept[key]
         note = entry["observed"]
-        rest, held = self._rest_and_held(o.key)
-        width = 16 if entry.get("length") == 2 else 8
+        rest, held = self._rest_and_held(o)
+        width = places.parse(o.cand.field.where).bits
+        if key != o.key:                            # the second way showed more of the same number
+            for k in ("start", "length", "bit", "bits", "order"):
+                entry.pop(k, None)
+            entry.update(places.profile_keys(o.cand.field.where))
+            self.kept = {o.key if k == key else k: e for k, e in self.kept.items()}
         first, other = (note.get("direction") or note.get("step", "")), s.direction or s.name
         h1 = note.get("held")
         if rest == 0 and held is not None and h1 is not None and (h1 >> (width - 1)) != (held >> (width - 1)):
@@ -723,6 +848,17 @@ class Guide:
         note["sure"] = sure[max(rank, 1)]
         note.setdefault("evidence", []).insert(0, f"Moved the other way for {s.name}")
         note["other"] = {"step": s.name, "direction": s.direction, "held": held}
+
+    def _kept_at(self, cand) -> str | None:
+        """The key of the value already kept that sits where this one does (the same bits, or most of them:
+        a number's edges show better the further it moves)."""
+        mine = places.parse(cand.field.where).covers
+        for key in self.kept:
+            label, where = fieldwatch.split_key(key)
+            other = places.parse(where).covers
+            if label == cand.stream.label and len(mine & other) * 2 > min(len(mine), len(other)):
+                return key
+        return None
 
     def _next(self):
         self.settle_note = ""
@@ -775,14 +911,85 @@ class Guide:
                     self._start_rest(now)
         elif self.state == REST and now >= self._t[1]:
             self._hands_off.append((self._t[0], self._t[1]))
+            self._t0 = self._t[0]
+            self._did(False, self._t[0], self._t[1], react=0.0)
             self.state = DO
-            self.marks.append((self._t[1], self.step.name))
+            self.marks.append((self._t[1], self._label()))
         elif self.state == DO and now >= self._t[2]:
-            self.state = LOOK
-            self.marks.append((self._t[2], f"{self.step.name}: let go"))
-            self._look(now)
+            self._done_once(now)
+        elif self.state == LETGO and self._waits and self.warnings_now() and now < self._waits + SETTLE_MAX:
+            # an interlock: the control is let go once it clears, and the time to look starts then
+            self._t = [self._t[0], now, now + LETGO_SECONDS]
+        elif self.state == LETGO and now >= self._t[2]:
+            self._did(False, self._t[1], now)
+            self._round_over(now)
         elif self.state == RESULT:
             self._follow_pick(now)
+
+    def _label(self) -> str:
+        s = self.step
+        return f"{s.name}: {s.positions[self._at % len(s.positions)]}" if s.positions else s.name
+
+    def _did(self, on: bool, start: float, end: float, react: float = follow.REACT):
+        self._cues.append(follow.Cue(start, end, on, react))
+
+    def _done_once(self, now: float):
+        """The time to hold it is up: let go, the next position, or look at once."""
+        s, start, end = self.step, self._t[1], self._t[2]
+        self._did(True, start, end)
+        if s.positions and self._at < len(s.positions):
+            self._at += 1
+            self._t = [end, end, end + (self.do if self._at < len(s.positions) else LETGO_SECONDS + 0.5)]
+            self.marks.append((end, self._label()))
+            return
+        if not s.positions:
+            self.marks.append((end, f"{s.name}: let go"))
+        if s.once or s.positions:
+            self.state = LOOK
+            self._look(now)
+            return
+        self._waits = end if self.warnings_now() else 0.0      # a warning up while it's held: it clears on release
+        self.state, self._t = LETGO, [start, end, end + LETGO_SECONDS]
+
+    def _round_over(self, now: float):
+        """Let go once more: does what followed so far still, and is it worth asking again?"""
+        self.watch.refresh(now)
+        found = [f for f in self._judge() if not self._out(f)]
+        if all(self._by_itself(f) or self._named(f) for f in found):
+            found = []                              # nothing new, or nothing that keeps still when it's left alone
+        n = sum(c.on for c in self._cues)
+        before = self._followed[-1] if self._followed else None
+        self._followed.append(found)
+        more = n < ROUNDS or (n < ROUNDS_MOST and len(found) > 1 and before is not None and len(found) < len(before))
+        if found and more:
+            self.state, self._t = DO, [now, now, now + min(self.do, AGAIN_SECONDS)]
+            self.marks.append((now, f"{self.step.name}: again"))
+            return
+        self.state = LOOK
+        self._look(now)
+
+    def _judge(self) -> list:
+        return follow.judge(self.watch.samples(self._cues[0].start), self._cues, self.watch.numbers(),
+                            value=not self.step.switch)
+
+    def _named(self, f) -> bool:
+        """Does a decoder name it already?"""
+        st, _f = self.watch.stream_field(f"{fieldwatch.stream_label(f.stream)} {f.where}")
+        return st is not None and bool(observed.known_name(st, changes.Field(f.where, changes.SWITCH, [])))
+
+    def _by_itself(self, f) -> bool:
+        """Part of something that changed in the opening hands-off stretch?"""
+        label, covers = fieldwatch.stream_label(f.stream), places.parse(f.where).covers
+        return any(lb == label and covers & places.parse(where).covers
+                   for lb, where in map(fieldwatch.split_key, self.restless))
+
+    def _out(self, f) -> bool:
+        """Traffic that's never a control: the protocol's own, or a counter."""
+        info = self.watch.info(f"{fieldwatch.stream_label(f.stream)} {f.where}")
+        if info is not None and info.kind in (changes.COUNTER, changes.NOISE):
+            return True
+        st, _f = self.watch.stream_field(f"{fieldwatch.stream_label(f.stream)} {f.where}")
+        return st is not None and housekeeping(st)
 
     def _take(self) -> list:
         with self._lock:
@@ -803,64 +1010,43 @@ class Guide:
     def wanders(self, key: str) -> bool:
         """Did it change by itself, while nobody was touching the machine (the hands-off stretch
         and the 'get ready' of every step so far)?"""
-        if self.watch.transitions(key, intervals=self._hands_off[-12:]) >= WANDERS:
-            return True
-        # the first steps have little hands-off behind them: the minute before the builder started
-        # (menus, not controls) says which values keep changing by themselves
-        return self._before is not None and self.watch.transitions(key, intervals=[self._before]) >= WANDERS_BEFORE
+        return self.watch.transitions(key, intervals=self._hands_off[-12:]) >= WANDERS
 
     def _look(self, now: float):
         s = self.step
         frames = self._take()
         self.watch.refresh(now)
-        r = changes.analyze(frames, [changes.Phase("Rest", self._t[0], self._t[1]),
-                                     changes.Phase(s.name, self._t[1], self._t[2] + 1)])
+        did = next(c for c in self._cues if c.on)
+        # what moved the first time, in words, and what already has a name
+        r = changes.analyze(frames, [changes.Phase("Rest", self._t0, did.start),
+                                     changes.Phase(s.name, did.start, did.end + (1 if s.once else 0))])
         self.report = r
         every = observed.candidates(r, include_known=True)
-        named = {}
-        for c in every:
-            if c.known and c.known not in named:
-                # a bit of a named reading: show the reading itself (its byte), not the bit
-                whole = c.is_switch and not c.field.known
-                named[c.known] = f"{c.stream.label} {c.field.where.split('.')[0]}" if whole else c.key
-        words = {w for w in s.name.lower().split() if len(w) > 3}
-        ranked = sorted(named.items(), key=lambda kv: not words & set(kv[0].lower().replace("(", " ").split()))
-        self.known_moved = [n for n, _k in ranked]      # the ones that sound like the step first
-        self.known_keys = ranked
-        fresh, mirrors, self.hidden = [], [], 0
-        for c in every:
-            if housekeeping(c.stream):
-                continue
-            if c.key in self.kept and s.axis and not c.is_switch:
-                note = self.kept[c.key]["observed"]
-                if note.get("axis") == s.axis and note.get("step") != s.name and "other" not in note:
-                    mirrors.append((c, note.get("step", "")))
-                continue
-            if c.known or c.key in self.kept:
-                continue
-            if c.key in self.restless or not self.watch.plausible(c.key) or self.wanders(c.key):
-                self.hidden += 1
-                continue
-            fresh.append(c)
-        # the kind the step expects first; a field already offered for another step after the rest
-        fresh.sort(key=lambda c: (c.is_switch != s.switch, any(n != s.name for n in self.offered_at.get(c.key, [])),
-                                  -c.score, c.key))
-        self.offers = [Offer(c, keep=True, mirror=step, rank=-1) for c, step in mirrors]
-        for rank, c in enumerate(fresh[:OFFER]):
-            times = self.seen.get((s.name, c.key), 0)
-            self.seen[(s.name, c.key)] = times + 1
-            also = [n for n in self.offered_at.get(c.key, []) if n != s.name]
-            if s.name not in self.offered_at.setdefault(c.key, []):
-                self.offered_at[c.key].append(s.name)
-            o = Offer(c, again=times > 0, also=also, rank=rank, hint=tuple(self.hints.get(c.key, ())))
-            o.keep = o.again or bool(c.suggestion()) or bool(o.hint)   # ticked only on good evidence
-            self.offers.append(o)
-        self.offers.sort(key=lambda o: (not o.hint and not o.mirror, o.rank))
+        self._note_known(every)
+        self.hidden = 0
+        self.offers = self._followers(r, every)
+        if self.offers:
+            mine = {o.key for o in self.offers}
+            self.hidden = sum(1 for c in every if c.key not in mine and not c.known and not housekeeping(c.stream)
+                              and not self._kept_at(c))
+        else:
+            self.offers = self._loose(every)
+        for o in self.offers:
+            times = self.seen.get((s.name, o.key), 0)
+            self.seen[(s.name, o.key)] = times + 1
+            o.again = times > 0
+            o.also = [n for n in self.offered_at.get(o.key, []) if n != s.name]
+            if s.name not in self.offered_at.setdefault(o.key, []):
+                self.offered_at[o.key].append(s.name)
+            if not o.rounds and not o.values and not o.mirror:
+                o.keep = o.again or bool(o.cand.suggestion()) or bool(o.hint)   # ticked only on good evidence
         self._note_step_warnings()
         self.picking_since, self._last_sort, self._last_touch, self._user_ticked = now, now, 0.0, False
         self.message = self._explain(frames)
-        self.journal.append({"step": s.name, "stage": s.stage, "at": round(self._t[1], 3), "result": "looked",
+        self.journal.append({"step": s.name, "stage": s.stage, "at": round(did.start, 3), "result": "looked",
+                             "times": sum(c.on for c in self._cues),
                              "offered": [{"key": o.key, "label": o.label, "text": o.text,
+                                          **({"followed": o.rounds, "after": round(o.lag, 2)} if o.rounds else {}),
                                           **({"also_known_as": list(o.hint)} if o.hint else {}),
                                           **({"other_direction_of": o.mirror} if o.mirror else {})}
                                          for o in self.offers],
@@ -868,11 +1054,113 @@ class Guide:
                              "warnings": list(self.step_warnings)})
         self.state = RESULT
 
+    def _note_known(self, every: list):
+        """The values a decoder already names that moved, the ones that sound like the step first."""
+        named = {}
+        for c in every:
+            if c.known and c.known not in named:
+                # a bit of a named reading: show the reading itself (its byte), not the bit
+                whole = c.is_switch and not c.field.known
+                named[c.known] = f"{c.stream.label} {c.field.where.split('.')[0]}" if whole else c.key
+        words = {w for w in self.step.name.lower().split() if len(w) > 3}
+        ranked = sorted(named.items(), key=lambda kv: not words & set(kv[0].lower().replace("(", " ").split()))
+        self.known_moved = [n for n, _k in ranked]
+        self.known_keys = ranked
+
+    def _followers(self, r, every: list) -> list:
+        """Offers for what moved on cue every time and went back: the first to move first (a control's own
+        message moves before the ones that answer to it), ticked."""
+        s = self.step
+        by_key = {c.key: c for c in every}
+        streams = {(st.kind, st.ident, st.sa): st for st in r.streams}
+        if s.positions:
+            cues = [self._cues[1], *self._cues[2:]]
+            found = [p for p in follow.positions(self.watch.samples(self._t0), cues, self.watch.numbers())
+                     if not self._out(p)]
+        elif s.once:
+            return []
+        else:
+            # one slip in the last round doesn't throw away what followed before it
+            found = next((f for f in reversed(self._followed) if f), [])
+        out = []
+        for f in found:
+            st = streams.get(f.stream)
+            if st is None:
+                continue
+            key = f"{st.label} {f.where}"
+            c = by_key.get(key)
+            if c is None:
+                kind = changes.VALUE if getattr(f, "number", False) else changes.SWITCH
+                field_ = changes.Field(f.where, kind, [])
+                if s.positions:
+                    text = " / ".join(map(str, f.values))
+                elif changes.is_bit(f.where):
+                    text = "off -> on" if f.held else "on -> off"
+                else:
+                    text = f"{f.rest} -> {f.held}"
+                c = observed.Candidate(st, field_, 10.0, [f"Rest -> {s.name}: {text}"])
+            if c.known:
+                continue
+            at = self._kept_at(c)
+            mirror = ""
+            if at is not None:
+                note = self.kept[at]["observed"]
+                if not (s.axis and note.get("axis") == s.axis and note.get("step") != s.name and "other" not in note
+                        and not changes.is_bit(f.where)):
+                    continue
+                mirror = note.get("step", "")
+            elsewhere = max(0, self.watch.ever_moved(key) - self.watch.transitions(key, since=self._t0))
+            if s.switch and elsewhere >= RESTLESS and not mirror:
+                self.hidden += 1                    # it moves all the time: that it fitted was luck
+                continue
+            out.append(Offer(c, mirror=mirror, hint=tuple(self.hints.get(key, ())), lag=f.lag, elsewhere=elsewhere,
+                             **({"values": f.values} if s.positions else
+                                {"rounds": f.rounds, "rest": f.rest, "held": f.held})))
+        # a value where the step moves one, a switch where it is one; one that other steps moved too comes last,
+        # then the ones that hardly ever move otherwise, then the first to move
+        out.sort(key=lambda o: (not o.mirror, not o.hint, o.cand.field.kind == changes.VALUE if s.switch
+                                else o.cand.field.kind != changes.VALUE,
+                                any(n != s.name for n in self.offered_at.get(o.key, [])),
+                                (o.elsewhere + 1).bit_length() if s.switch else 0, round(o.lag, 1),
+                                o.cand.stream.ident, o.key))
+        out = out[:OFFER]
+        for rank, o in enumerate(out):
+            o.rank = rank
+        if out and (out[0].rounds >= ROUNDS or out[0].values or out[0].mirror or out[0].hint):
+            out[0].keep = out[0].auto = True
+        return out
+
+    def _loose(self, every: list) -> list:
+        """What moved but wasn't seen to follow on cue: a step done once, or one where nothing went back.
+        Leaves out what moves by itself."""
+        s, out = self.step, []
+        for c in every:
+            if housekeeping(c.stream) or c.known:
+                continue
+            at, mirror = self._kept_at(c), ""
+            if at is not None:
+                note = self.kept[at]["observed"]
+                if not (s.axis and not c.is_switch and note.get("axis") == s.axis and note.get("step") != s.name
+                        and "other" not in note):
+                    continue
+                mirror = note.get("step", "")
+            elif c.key in self.restless or not self.watch.plausible(c.key) or self.wanders(c.key):
+                self.hidden += 1
+                continue
+            out.append(Offer(c, mirror=mirror, keep=bool(mirror), hint=tuple(self.hints.get(c.key, ()))))
+        # the kind the step expects first; a field already offered for another step after the rest
+        out.sort(key=lambda o: (not o.hint and not o.mirror, o.cand.is_switch != s.switch,
+                                any(n != s.name for n in self.offered_at.get(o.key, [])), -o.cand.score, o.key))
+        for rank, o in enumerate(out):
+            o.rank = rank
+        return out[:OFFER]
+
     def _note_step_warnings(self):
         """Warnings that went active while this step was held: interlocks, named after the step."""
         s = self.step
         with self._lock:
-            raised = [r for r in self._raised if self._t[1] - 0.2 <= r[0] <= self._t[2] + 0.5]
+            raised = [r for r in self._raised
+                      if any(c.on and c.start - 0.2 <= r[0] <= c.end + 0.5 for c in self._cues)]
         self.step_warnings = []
         for _t, key, text, code in raised:
             if text not in self.step_warnings:
@@ -891,15 +1179,28 @@ class Guide:
         return text
 
     def _explain_found(self, frames) -> str:
-        left = f" ({self.hidden} that change by themselves left out)" if self.hidden else ""
+        s = self.step
+        left = f" ({self.hidden} that moved, but not with you, left out)" if self.hidden else ""
         if any(o.mirror for o in self.offers):
             o = next(o for o in self.offers if o.mirror)
             return (f"The value kept for {o.mirror} moved the other way: it's one control, so it's ticked to make one "
-                    f"signal of both directions. Work it and watch, then Keep.{left}")
+                    f"signal of both directions. Then Keep.{left}")
         if any(o.hint for o in self.offers):
             o = next(o for o in self.offers if o.hint)
             return (f"{o.hint[1]} already knows one of these ('{o.hint[0]}'): it's ticked. Work it and watch, "
                     f"then Keep.{left}")
+        top = self.offers[0] if self.offers else None
+        if top is not None and top.values:
+            return f"This one reads differently in each position.{left}"
+        if top is not None and top.rounds:
+            more = f" {len(self.offers) - 1} more moved with it: the same thing in other messages, or what answers " \
+                   "to it." if len(self.offers) > 1 else ""
+            if top.rounds >= ROUNDS:
+                return f"The ticked one followed you all {top.rounds} times, and went back each time.{more}{left}"
+            return f"This followed once, not the next time: press Again to be sure.{more}{left}"
+        if self.offers and not s.once:
+            return (f"Nothing moved on cue and went back every time. These moved and stayed, or came late: press "
+                    f"Again, or work it and watch, and tick one only if it follows.{left}")
         if self.offers:
             return f"Work it a few more times and watch the values: tick the one that follows, then Keep.{left}"
         if not frames:
@@ -922,6 +1223,8 @@ class Guide:
             o.moved = self.watch.transitions(o.key, since=self.picking_since)
             held = self.watch.held_transitions(o.key, self.picking_since) if o.cand.is_switch else o.moved
             o.chatters = o.moved >= CHECKED_MOVES and held * 2 < o.moved
+        if any(o.rounds or o.values for o in self.offers):
+            return                                  # judged on cue already: counting moves can't do better
         if not self.sorting_paused(now) and now - self._last_sort >= 1.0:
             order = sorted(self.offers, key=lambda o: (-o.moved, o.rank))
             if order != self.offers:
@@ -932,7 +1235,7 @@ class Guide:
             clear = (CHECKED_MOVES <= top.moved <= HUMAN_MOVES and not top.chatters
                      and all(o is top or o.moved * 2 <= top.moved for o in self.offers))
             for o in self.offers:
-                if o.auto and o is not top:
+                if o.auto and (o is not top or not clear):
                     o.keep = o.auto = False
             if clear and not top.keep:
                 top.keep = top.auto = True

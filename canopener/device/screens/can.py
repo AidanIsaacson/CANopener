@@ -41,7 +41,7 @@ def status(ctx) -> str:
 def badge(ctx):
     """The CAN tile's corner: how many codes the last read found (None: nothing to say)."""
     n = ctx.code_count() if ctx.connection is not None else None
-    if n is None:
+    if n is None or ctx.codes_unsure:
         return None
     return (str(n), "bad") if n else ("", "ok")        # "": a tick
 
@@ -459,11 +459,12 @@ class CodesPage(Screen):
             watched = f"{port}: {heard} heard" if heard else f"{port}: none heard"
         if res is None:
             return watched
-        active = sum(1 for row in res.rows if row.status.lower().startswith("active"))
+        active = res.active_count
         other = res.code_count - active
         bits = ([f"{active} active"] if active else []) + ([f"{other} stored"] if other else [])
         extra = " · listen-only: only what the machine sends by itself" if res.listen_only else ""
-        return (", ".join(bits) or "no codes") + extra + (f" · {watched}" if watched else "")
+        found = ", ".join(bits) or ("none seen" if res.unsure else "no codes")
+        return found + extra + (f" · {watched}" if watched else "")
 
     def draw(self, ui, rect):
         t = ui.theme
@@ -486,11 +487,16 @@ class CodesPage(Screen):
                 empty_state(ui, area, "Codes not read yet", "", "Read codes",
                             lambda: ctx.read_codes() if self.obd else ctx.read_codes("full"),
                             icon=icons.icon_codes, targets=self.targets)
+            elif ctx.codes_unsure:          # silence isn't "no codes": say what happened and what to try
+                auto = not self.obd and ctx.auto_result is not None and ctx.can_transmit
+                empty_state(ui, area, "Codes not known", ctx.codes_unsure + (
+                    " Auto (Connect page) finds the modules and asks them." if auto or not self.obd else
+                    " Is the key on?"), "Read again",
+                            lambda: ctx.read_codes() if self.obd else ctx.read_codes("full"),
+                            icon=icons.icon_codes, targets=self.targets)
             else:
                 note = ""
-                if ctx.result is not None and ctx.result.listen_only:
-                    note = "Listen-only: only codes the machine sends by itself are seen."
-                elif self.obd and ctx.obd_thin:
+                if self.obd and ctx.obd_thin:
                     note = "Some modules here say very little: More... says why 'no codes' may not be the whole story."
                 empty_state(ui, area, "No codes", note, icon=_tick, level="ok")
             self.targets.end(ui)
@@ -512,6 +518,7 @@ class CodesPage(Screen):
                 extra = f" · extra {c.extra_text}" if c.maker_bytes else ""
                 extra += f" · {c.how_often}" if c.how_often else ""
                 extra += f" · own log: {c.own_log}" if c.own_log else ""
+                extra += " · read earlier, it doesn't answer now" if c.earlier else ""
                 head, sub, tag = c.text, f"{c.status} · {where}{canopen.source_name(c.src)}{extra}", c.label
                 color = "bad" if c.status == "Active" else "warn"
             else:

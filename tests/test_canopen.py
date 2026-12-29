@@ -283,10 +283,16 @@ def test_profile_ids_nodes_and_big_endian():
     buf = bytearray(4)
     be.encode_into(buf, 0x0102)
     assert bytes(buf) == b"\x00\x01\x02\x00"
-    for bad in ({"name": "z", "id": "0x900", "start": 0}, {"name": "z", "pgn": "0xFF10", "start": 0, "bits": 4,
-                                                            "order": "big"}):
-        with pytest.raises(ValueError):
-            profiles.parse_signal(bad)
+    with pytest.raises(ValueError):
+        profiles.parse_signal({"name": "z", "id": "0x900", "start": 0})
+    rpm = profiles.parse_signal({"name": "z", "id": "0x204", "start": 3, "bit": 4, "bits": 13, "order": "big",
+                                 "scale": 2, "unit": "rpm"})       # as cars pack them: the highest bit first
+    buf = bytearray(b"\xff" * 8)
+    rpm.encode_into(buf, 1650)
+    assert buf[3] >> 5 == 7 and buf[5:] == b"\xff\xff\xff" and rpm.decode(bytes(buf)) == 1650
+    assert rpm.decode(bytes([0, 0, 0, 0xE3, 0x39])) == 0x339 * 2 and rpm.decode(bytes(4)) is None
+    assert profiles.parse_signal({"name": "z", "id": "0x204", "start": 3, "bit": 4, "bits": 13, "order": "big",
+                                  "signed": True}).decode(bytes([0, 0, 0, 0x1F, 0xFF])) == -1
     doc = {"name": "Truck", "nodes": {"0x01": "Drive"}, "detect": {"nodes": ["0x01", "0x02"]}}
     t = profiles.parse_profile(doc, "truck")
     assert profiles.detect([], [t], seen_nodes=[1, 2])[0].matched == 2

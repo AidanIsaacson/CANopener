@@ -130,13 +130,15 @@ def identify(session) -> Identity:
         pgns = {pgn for pgn, _sa in session.latest}
         std = len(session.latest_std)
     j1939 = session.j1939_frames >= J1939_MIN_FRAMES and len(pgns) >= 2
-    nodes = len(session.canopen_nodes()) if session.has_canopen else 0
-    if j1939 and nodes:
-        return Identity(profiles.J1939_CANOPEN, f"J1939 + CANopen machine ({nodes} node{'s' * (nodes > 1)})")
+    nodes = sum(not n.alarms_only for n in session.canopen_nodes()) if session.has_canopen else 0
+    proof = session.canopen.proof
+    many = f" ({nodes} node{'s' * (nodes > 1)})" if nodes else ""
+    if j1939 and (nodes or proof):
+        return Identity(profiles.J1939_CANOPEN, f"J1939 + CANopen machine{many}")
     if j1939:
         return Identity(profiles.J1939, "J1939 machine")
-    if nodes:
-        return Identity(profiles.CANOPEN, f"CANopen machine ({nodes} node{'s' * (nodes > 1)})")
+    if nodes or proof:
+        return Identity(profiles.CANOPEN, f"CANopen machine{many}")
     if std:
         return Identity(None, "11-bit CAN traffic", std_only=True)
     return Identity(None, "")

@@ -11,6 +11,8 @@ that with what's heard names the one that's gone.
 * **on the bus**: heard from recently;
 * **went quiet**: it was sending regularly and stopped (``quiet_after``): a module that dropped
   out while connected;
+* **resting**: a motor controller that stopped sending. Not a problem by itself: many go quiet when the
+  main contactor opens, whether the machine is just waiting for its operator or has shut a function down.
 * **not heard**: listed by the profile but nothing from it since connecting. For the first
   ``SETTLE`` seconds of traffic it's **waiting** instead, so a slow heartbeat isn't flagged at once.
 
@@ -30,15 +32,16 @@ import time
 from dataclasses import dataclass
 
 from ..canopen import cob
-from . import canopen, labeling, profiles
+from . import canopen, devices, labeling, profiles
 
-ON, QUIET, MISSING, WAITING = "on", "quiet", "missing", "waiting"
+ON, QUIET, MISSING, WAITING, RESTING = "on", "quiet", "missing", "waiting", "resting"
 QUIET_MIN = 2.0         # seconds: nothing for this long can count as "went quiet" (as capture_report)
 QUIET_FACTOR = 4        # ... and this many of the module's usual gaps between frames
 SETTLE = 3.0            # seconds of traffic before "not heard" is said
 REGULAR = 3             # frames needed before a module has a rhythm to miss
 
 FROM_NODE = frozenset({"tpdo1", "tpdo2", "tpdo3", "tpdo4", "heartbeat", "emcy", "sdo_tx"})
+REGULARLY = frozenset({"tpdo1", "tpdo2", "tpdo3", "tpdo4", "heartbeat"})    # sent by itself, in a rhythm
 TO_NODE = frozenset({"rpdo1", "rpdo2", "rpdo3", "rpdo4", "sdo_rx"})
 
 
@@ -47,7 +50,7 @@ class Module:
     src: int                    # core.canopen source int: J1939 address or canopen.node_src(node)
     name: str
     expected: bool              # the profile lists it
-    status: str                 # ON, QUIET, MISSING, or WAITING (expected, not heard yet, still listening)
+    status: str                 # ON, QUIET, RESTING, MISSING, or WAITING (expected, not heard yet, listening)
     frames: int = 0
     last_seen: float | None = None
     age: float | None = None    # seconds since it was last heard
@@ -72,6 +75,9 @@ class Module:
         if self.status == MISSING:
             return "Not heard since connecting" + (" (messages to it are on the bus, nothing from it)"
                                                    if self.addressed else "")
+        if self.status == RESTING:
+            return (f"Not sending for {_secs(self.age)}: normal for a motor controller while the main contactor "
+                    f"is open{to_it}")
         if self.status == QUIET:
             every = f" (it sent every {_secs(self.period)})" if self.period else ""
             return f"Went quiet {_secs(self.age)} ago{every}{to_it}"
@@ -115,6 +121,9 @@ class Roster:
             parts.append(f"{on} module(s) on the bus.")
         quiet = [m.name for m in self.modules if m.status == QUIET]
         missing = [m.name for m in self.modules if m.status == MISSING]
+        resting = [m.name for m in self.modules if m.status == RESTING]
+        if resting:
+            parts.append("Resting: " + ", ".join(resting) + ".")
         if quiet:
             parts.append("Went quiet: " + ", ".join(quiet) + ".")
         if missing:
@@ -156,8 +165,15 @@ class _Heard:
     first: float = 0.0
     last: float = 0.0
     addressed: bool = False
+    beats: int = 0              # of those, the ones it sends in a rhythm, not when asked or in trouble
+    beat_first: float = 0.0
+    beat_last: float = 0.0
 
-    def add(self, count: int, first: float, last: float):
+    def add(self, count: int, first: float, last: float, rhythm: bool = True):
+        if rhythm:
+            self.beat_first = first if not self.beats else min(self.beat_first, first)
+            self.beat_last = max(self.beat_last, last)
+            self.beats += count
         self.first = first if not self.frames else min(self.first, first)
         self.last = max(self.last, last)
         self.frames += count
@@ -183,7 +199,7 @@ def _heard(session, j1939: bool, co: bool) -> tuple[dict[int, _Heard], dict[int,
             continue
         kind, node = cob.classify(cid)
         if kind in FROM_NODE:
-            nodes.setdefault(node, _Heard()).add(n, first, last)
+            nodes.setdefault(node, _Heard()).add(n, first, last, kind in REGULARLY)
         elif kind in TO_NODE:
             nodes.setdefault(node, _Heard()).addressed = True
     return addrs, nodes, confirmed, oldest, newest
@@ -232,12 +248,18 @@ def check(session, profile: profiles.Profile | None = None, now: float | None = 
             rows.append(Module(src, name, True, WAITING if listening else MISSING,
                                addressed=bool(h and h.addressed)))
             continue
-        period = (h.last - h.first) / (h.frames - 1) if h.frames >= REGULAR and h.last > h.first else None
+        # only what it sends by itself has a rhythm to miss: answers stop when nobody asks
+        period = (h.beat_last - h.beat_first) / (h.beats - 1) \
+            if h.beats >= REGULAR and h.beat_last > h.beat_first else None
         age = max(0.0, now - h.last)
         status = QUIET if period and age > quiet_after(period) else ON
+        if status == QUIET and canopen.is_node(src):
+            d = devices.assigned(src - canopen.NODE_SRC)
+            if d is not None and d.motor:
+                status = RESTING
         rows.append(Module(src, name, src in want, status, h.frames, h.last, age, period, h.addressed,
                            bool(want) and src not in want))
-    order = {QUIET: 0, MISSING: 1, WAITING: 2, ON: 3}
+    order = {QUIET: 0, MISSING: 1, RESTING: 2, WAITING: 3, ON: 4}
     rows.sort(key=lambda m: (order[m.status], m.src >= canopen.NODE_SRC, m.src))
     return Roster(rows, bool(want), listening, bus_quiet, (now - newest) if newest else 0.0)
 

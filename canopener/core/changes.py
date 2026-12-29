@@ -32,7 +32,9 @@ from ..can.logfile import read_log
 from ..canopen import cob
 from ..j1939.ids import parse_id
 from ..j1939.signals import all_signals, id_signals
+from . import places, profiles
 
+ODD_SAMPLES = 1500              # changed payloads that numbers inside bytes are looked for in (the newest)
 MAX_SAMPLES = 4000              # payloads kept per stream and phase (the rest are thinned evenly)
 WORD_ROUGHNESS = 0.12           # two bytes are one number when it moves this smoothly (step / range)
 NOISE_ROUGHNESS = 0.22          # a byte this jumpy with many values: a checksum, or random
@@ -47,6 +49,12 @@ EXCURSION_SHARE = 0.25          # and this share of its whole range, to count as
 BEFORE = "Before the first timestamp"
 
 CONSTANT, COUNTER, NOISE, SWITCH, VALUE = "constant", "counter", "noise", "switch", "value"
+STEADILY = 2.0                  # frames a second, all the time: not an emergency message, whatever its ID
+
+
+def is_bit(where: str) -> bool:
+    """A single bit ('b3.5'), not a byte or a number."""
+    return "." in where and ":" not in where
 
 
 @dataclass
@@ -73,7 +81,8 @@ class PhaseStats:
 @dataclass
 class Field:
     """One value inside a stream. ``where`` is 'b3' (a byte), 'w2le' / 'w2be' (16 bits starting at
-    byte 2, low or high byte first) or 'b3.5' (bit 5 of byte 3; bit 0 is the lowest)."""
+    byte 2, low or high byte first), 'b3.5' (bit 5 of byte 3; bit 0 is the lowest) or a number that shares
+    bytes with something else ('b4.1:7', 'm3.4:13': ``core.places``)."""
 
     where: str
     kind: str                   # constant / counter / noise / switch / value
@@ -82,6 +91,10 @@ class Field:
     values: int = 0             # how many different raw values over the whole capture
     series: dict = field(default_factory=dict, repr=False)     # value fields: time slot -> mean (for ``relations``)
     scale: tuple = ()           # (scale, offset, unit) of the decoder's signal, when ``known`` is a number
+
+    @property
+    def is_bit(self) -> bool:
+        return is_bit(self.where)
 
     def to_dict(self) -> dict:
         return {"where": self.where, "kind": self.kind, "known": self.known, "values": self.values,
@@ -186,7 +199,7 @@ class Report:
         out = []
         for s in self.streams:
             ra, rb = s.rate_by_phase[a], s.rate_by_phase[b]
-            if is_housekeeping(s.kind, s.ident, s.sa):
+            if is_housekeeping(s.kind, s.ident, s.sa, min(s.rate_by_phase, default=0.0)):
                 continue                            # asked-for answers come and go with the asking
             if (ra == 0) != (rb == 0):
                 out.append(Change(s, None, a, b, 35.0, "started" if ra == 0 else "stopped"))
@@ -325,28 +338,50 @@ def _thin(items: list, limit: int = MAX_SAMPLES) -> list:
     return [items[int(i * step)] for i in range(limit)]
 
 
-def is_housekeeping(kind: str, ident: int, sa) -> bool:
+def is_housekeeping(kind: str, ident: int, sa, rate: float = 0.0) -> bool:
     """Messages that carry the conversation, not the machine's values: a scan tool's own frames,
     J1939 requests / acknowledgements / transport / address claims and the codes and info they
-    fetch, CANopen network management, SDO and heartbeats, OBD-II requests and answers."""
+    fetch, CANopen network management, SDO and heartbeats, OBD-II requests and answers.
+
+    CANopen's fixed IDs mean that only on a CANopen bus: on a car, 083 may be the turn signal switch
+    (a 2019 F-550). So they don't count while an OBD-II profile is in use, and an "emergency" that
+    comes ``rate`` times a second, all the time, isn't one."""
     from .identity import OBD_IDS, STRUCTURAL_KINDS, STRUCTURAL_PGNS
     if kind == "j1939":
         return ident in STRUCTURAL_PGNS or (sa is not None and sa >= 0xF8)
-    return ident in OBD_IDS or cob.classify(ident)[0] in STRUCTURAL_KINDS
+    if ident in OBD_IDS:
+        return True
+    what = cob.classify(ident)[0]
+    return what in STRUCTURAL_KINDS and maybe_canopen() and not (what == "emcy" and rate >= STEADILY)
 
 
-def _known_names(kind: str, ident: int, sa) -> tuple[dict, dict]:
+def maybe_canopen() -> bool:
+    """False when the profile in use says the bus is a car's."""
+    return profiles.protocol() != profiles.OBD2
+
+
+def signal_place(s) -> "places.Place":
+    """Where a decoder's signal sits."""
+    if s.bits:
+        return places.Place(s.start, s.bit, s.bits, s.big_endian)
+    return places.Place(s.start, 7 if s.big_endian else 0, s.length * 8, s.big_endian)
+
+
+def _known_names(kind: str, ident: int, sa) -> tuple[dict, dict, dict]:
     """{(first byte, bytes long): a decoder's name} for whole-byte signals ((byte, 0) for bit fields),
-    and {the same key: (scale, offset, unit)} for the ones that are numbers."""
+    {the same key: (scale, offset, unit)} for the ones that are numbers, and {the bits covered:
+    (name, scale)} for every one."""
     sigs = [s for s in all_signals() if s.can_id is None and s.pgn == ident and (sa is None or s.accepts(sa))] \
         if kind == "j1939" else list(id_signals().get(ident, ()))
-    out, scales = {}, {}
+    out, scales, exact = {}, {}, {}
     for s in sigs:
         key = (s.start, 0 if s.bits else s.length)
         out[key] = (out[key] + " / " if key in out else "") + s.name
-        if not s.bits and not s.is_text and not s.enum:
-            scales[key] = (s.scale, s.offset, s.unit)
-    return out, scales
+        scale = () if s.is_text or s.enum else (s.scale, s.offset, s.unit)
+        if not s.bits and scale:
+            scales[key] = scale
+        exact[signal_place(s).covers] = (s.name, scale)
+    return out, scales, exact
 
 
 def _series(times: list[float], values: list[int], t0: float) -> dict[int, float]:
@@ -368,15 +403,15 @@ def _stream(kind: str, ident: int, sa, per_phase: list, phases: list[Phase], tot
         name = f"{name} ({src})" if name else src
     else:
         what, _node = cob.classify(ident)
-        label, name = f"ID {ident:03X}", cob.KIND_LABELS.get(what, "") if what else ""
+        label, name = f"ID {ident:03X}", cob.KIND_LABELS.get(what, "") if what and maybe_canopen() else ""
     rates = [len(p) / (ph.end - ph.start) if ph.end > ph.start else 0.0 for p, ph in zip(per_phase, phases)]
     sampled = [_thin(p) for p in per_phase]
     lengths = Counter(len(d) for p in sampled for _t, d in p)
     dlc = lengths.most_common(1)[0][0] if lengths else 0
     s = Stream(kind, ident, sa, label, name, total, dlc, rates)
-    if is_housekeeping(kind, ident, sa):
+    if is_housekeeping(kind, ident, sa, min(rates, default=0.0)):
         return s                                    # requests, transport, network management: no values inside
-    known, scales = _known_names(kind, ident, sa)
+    known, scales, exact = _known_names(kind, ident, sa)
 
     times = [t for p in sampled for t, d in p if len(d) >= dlc]
 
@@ -390,7 +425,11 @@ def _stream(kind: str, ident: int, sa, per_phase: list, phases: list[Phase], tot
         kinds[i], columns[i] = (_byte_kind(seq) if seq else CONSTANT), (seq, cols)
     used = set()
     words = []
+    odd = _odd_numbers(sampled, dlc, kinds, exact, column)
+    shared = {b // 8 for where, _c in odd for b in places.parse(where).covers}
     for i in range(dlc - 1):                    # two bytes that move as one number
+        if i in shared or i + 1 in shared:
+            continue
         if CONSTANT in (kinds[i], kinds[i + 1]) or COUNTER in (kinds[i], kinds[i + 1]):
             continue
         le, le_cols = column(lambda d, i=i: d[i] | (d[i + 1] << 8))
@@ -408,10 +447,25 @@ def _stream(kind: str, ident: int, sa, per_phase: list, phases: list[Phase], tot
         used |= {i, i + 1}
         s.fields.append(Field(f"w{i}{order}", VALUE, [_stats(c) for c in cols], known.get((i, 2), ""), len(set(seq)),
                               _series(times, seq, t0), scales.get((i, 2), ())))
+    taken = set()                               # bits that belong to a number that doesn't fill its bytes
+    for where, (seq, cols) in odd:
+        covers = places.parse(where).covers
+        taken |= covers
+        name, scale = exact.get(covers, ("", ()))
+        s.fields.append(Field(where, VALUE, [_stats(c) for c in cols], name, len(set(seq)), _series(times, seq, t0),
+                              scale))
     for i in range(dlc):
         if i in used:
             continue
         seq, cols = columns[i]
+        if i in shared:                         # what's beside the number: flags, one by one
+            for bit in range(8):
+                if i * 8 + bit in taken or len({v >> bit & 1 for v in seq}) < 2:
+                    continue
+                bcols = [[v >> bit & 1 for v in c] for c in cols]
+                s.fields.append(Field(f"b{i}.{bit}", SWITCH, [_stats(c) for c in bcols],
+                                      exact.get(frozenset({i * 8 + bit}), ("", ()))[0], 2))
+            continue
         f = Field(f"b{i}", kinds[i], [_stats(c) for c in cols], known.get((i, 1), ""), len(set(seq)),
                   _series(times, seq, t0) if kinds[i] == VALUE else {}, scales.get((i, 1), ()))
         s.fields.append(f)
@@ -423,15 +477,39 @@ def _stream(kind: str, ident: int, sa, per_phase: list, phases: list[Phase], tot
                 if varying >> bit & 1:
                     bcols = [[v >> bit & 1 for v in c] for c in cols]
                     s.fields.append(Field(f"b{i}.{bit}", SWITCH, [_stats(c) for c in bcols], known.get((i, 0), ""), 2))
-    s.fields.sort(key=lambda f: (int("".join(ch for ch in f.where.split(".")[0] if ch.isdigit())), f.where))
+    s.fields.sort(key=lambda f: (places.parse(f.where).start, f.where))
     return s
+
+
+def _odd_numbers(sampled: list, dlc: int, kinds: dict, exact: dict, column) -> list:
+    """[(where, its values)]: numbers that share a byte with something else or run over a byte's edge
+    (``places.numbers``), where the bytes and byte pairs alone would misread them."""
+    if all(k in (CONSTANT, SWITCH) for k in kinds.values()):
+        return []
+    changed: list[bytes] = []
+    for p in sampled:
+        for _t, d in p:
+            if len(d) >= dlc and (not changed or d[:dlc] != changed[-1]):
+                changed.append(d[:dlc])
+    named = set().union(*exact) if exact else set()
+    out = []
+    for where in places.numbers(changed[-ODD_SAMPLES:]):
+        p = places.parse(where)
+        if p.whole_bytes or (p.covers & named and p.covers not in exact) \
+                or all(kinds[i] in (CONSTANT, SWITCH) for i in range(p.start, p.end)):
+            continue
+        seq, cols = column(p.read)
+        if _is_counter(seq, 1 << p.bits) or _roughness(seq) > WORD_ROUGHNESS:
+            continue                                # a rolling counter beside something, or noise
+        out.append((where, (seq, cols)))
+    return out
 
 
 def _merge_bits(found: list[Change], a: int, b: int) -> list[Change]:
     """Three or more bits of one byte changing together read better as the byte: '40 -> 03'."""
     groups: dict[tuple, list[Change]] = {}
     for c in found:
-        if c.field is not None and "." in c.field.where:
+        if c.field is not None and c.field.is_bit:
             groups.setdefault((id(c.stream), c.field.where.split(".")[0]), []).append(c)
     drop = set()
     extra = []
@@ -455,7 +533,7 @@ def _field_change(s: Stream, f: Field, a: int, b: int) -> Change | None:
     pa, pb = f.by_phase[a], f.by_phase[b]
     if not pa.n or not pb.n:
         return None
-    if "." in f.where:                              # one bit: how often it was set
+    if f.is_bit:                                    # one bit: how often it was set
         if abs(pa.mean - pb.mean) < 0.5:
             return None
         return Change(s, f, a, b, 10 + 20 * abs(pa.mean - pb.mean),

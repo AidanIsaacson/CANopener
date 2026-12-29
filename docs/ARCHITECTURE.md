@@ -280,23 +280,30 @@ exercise the real backend.
   with `changes._stream` (on its own thread via `refresh_soon`). `plausible` says a field could be
   a control's own signal: not a bit of a byte that moves like a number, half of a 16-bit number,
   a counter or noise.
+* **Where a value sits** (`core/places.py`): the short text for a field's place (`b3`, `w2le`, `b3.5`, `b4.1:7`,
+  `m3.4:13`), reading it, its words and its profile keys, in one place. `numbers` finds the numbers whole bytes
+  miss: a number's lowest bit flips most and the higher ones less and less, and where the upper part steps by
+  one the lower part has to wrap round (`_wraps`), which tells one number from two side by side. On the F-550
+  (capture f550-20261228) it reads 22 of the 24 confirmed values that moved. `changes._stream` uses it.
+* **What follows a control** (`core/follow.py`): `judge` takes payloads and `Cue` windows (told to act, told to let go)
+  and gives the bits, and numbers, that were one thing in every rest and another in every hold. Chance is the
+  enemy: on a parked F-550 with nobody touching anything about 27 bits differ between any 3 s and the next 4;
+  0.01 follow two cued rounds that include letting go. `positions` does it for a switch with several.
 * **Guided Profile Builder** (`core/guide.py`, `device/screens/guide.py`): a state machine over a
-  script of `Step`s (waiting / quiet / rest / do / look / result), fed frames by a session
-  listener and time by the screen. Each step's rest and do windows go through `changes.analyze`
-  (a value that leaves its resting band counts, not only one whose mean moves). Fields are left
-  out when a decoder names them or the value they're part of (`observed.known_name`, bit-exact),
-  when they changed in the opening hands-off stretch (`restless`), when `FieldWatch.plausible`
-  says no, or when they changed in any hands-off stretch so far (the quiet and every rest:
-  `wanders`). The result state is the live pick: each `Offer` counts its changes since "let go"
-  from the watcher, the list re-sorts by that only when no key was pressed for `RESORT_IDLE`, and
-  a clear winner is ticked (`auto`) unless the technician ticked something. Nothing is ticked on
-  one sighting: only "seen again" or a value that follows a known one. Kept values are "checked"
-  when they moved with the control while picking. The screen records an ordinary log and turns
-  the steps into its timestamps ("get ready", the step, "let go"), and writes `Guide.summary()`
-  (each attempt: offered, kept, warnings) into `capture.json` as `meta["guide"]`, which the
-  capture README renders. Steps with the same `axis` are one control's two directions: a value
-  kept for one is offered again (`Offer.mirror`) for the other, and keeping it merges them
-  (`_merge_axis`: signed when the held raw values sit either side of half way from a rest at 0).
+  script of `Step`s (waiting / quiet / rest / do / letgo / look / result), fed frames by a session
+  listener and time by the screen. A control is asked for `ROUNDS` times (`ROUNDS_MOST` while that still narrows it
+  down); after each let-go `follow.judge` runs over the `FieldWatch`'s samples (`_round_over`), and `_followers`
+  offers what is left: the kind the step expects first, then what hardly ever moved outside the step
+  (`FieldWatch.ever_moved`; `RESTLESS` drops a switch), then the first to move. The top one is ticked. A let-go lasts until a
+  warning the control raised clears. Steps marked `once`, and steps where nothing followed, go through
+  `changes.analyze` instead (`_loose`: fields `FieldWatch.plausible` allows that didn't change in a hands-off
+  stretch), and there the live pick counts changes and ticks a clear winner. The screen records an ordinary log and
+  turns the steps into its timestamps, and writes `Guide.summary()` (each attempt: offered, kept, warnings) into
+  `capture.json` as `meta["guide"]`, which the capture README renders. Steps with the same `axis` are one control's
+  two directions: a value kept for one is offered again (`Offer.mirror`) for the other, and keeping it merges them
+  (`_merge_axis`: signed when the held raw values sit either side of half way from a rest at 0). On a car through an
+  OBD adapter `DeviceContext.hear_bus` keeps it listening (`obd_stream.BusListener`), and CANopen's fixed IDs mean
+  nothing there (`changes.is_housekeeping`, `maybe_canopen`).
   `feed` also tracks the machine's warnings (CANopen EMCY per node, single-frame J1939 DM1 per
   address): those raised while a step is held are reported with it, CANopen ones become
   `emcy_names()` for the profile, and `begin` waits in `SETTLE` until they clear (at most
@@ -311,7 +318,8 @@ exercise the real backend.
   launcher leaves `can0` down unless `CANOPENER_BITRATE` is set, and then brings it up listen-only.
 * **Auto** (`core/auto.py`): after Auto-Connect has connected and the protocol is known, `AutoScan`
   asks the machine itself, on a worker thread: CANopen nodes (heartbeats, then an SDO sweep of
-  1-127 when the bus has shown a heartbeat), each node's identity, TPDO and RPDO maps
+  1-127 once the bus is known to be CANopen: a heartbeat, or `CanopenSniffer.proof`, its modules reading each
+  other's objects on whatever IDs), each node's identity, TPDO and RPDO maps
   (`CanopenClient.read_pdos`) and 0x1003 history; J1939 Address Claim / Component ID / Software ID
   Requests. Every action is a `Step` (`on_step`), the result a `Machine`: modules, who sends and
   consumes each 11-bit ID (`IdInfo.sure` False = a best guess), the PDO maps as profile signal
@@ -330,6 +338,11 @@ exercise the real backend.
   profile's `"reads"` (`Signal.read`, `canopen.READS`), and `core/sdo_stream.py` asks for them in turn
   while Live data is open, inside a share of the bitrate and around the machine's own SDO questions
   (`allowed`, `Manners`). `LiveData` decodes the answers from the frames, so a log replays them.
+  `core/learn.py` compares those answers with the nodes' own broadcasts of the same moment (`match`) and names the
+  place where they agree in every controller of the maker, with `luck`: how often made-up answers of the same size
+  match as well, measured on the same traffic each time. `fits` drops a library `"sends"` layout that contradicts the
+  node's own answer. Finds are kept per vendor, hardware and software (`~/.config/canopener/learned/layouts.json`) and lose
+  their `?` on a second day. Checked on two recorded trucks (a Hyster-Yale rider and a Yale NR045).
   `core/classify.py` guesses a module's kind (`Kind`, never `sure` unless a CiA device type said it):
   from identity (device type, names), J1939 address / function, and the data's shape
   (`from_traffic`: BMS cell voltages, pack voltage, temperatures); Auto groups the IDs it claims
@@ -358,7 +371,8 @@ exercise the real backend.
   profile in use. Profiles keep the streams heard (`"observed": {"bus": [...]}`), for matching.
 * **Which module is missing** (`core/roster.py`): `check(session, profile)` puts the modules a
   profile expects (`expect`, else `detect`) beside every module heard: on the bus, went quiet
-  (silent for `quiet_after` its usual gap, at least 2 s), not heard (after `SETTLE` s of traffic;
+  (silent for `quiet_after` its usual gap, at least 2 s; only what it sends by itself has a gap, not answers),
+  resting (the same, for a motor controller: normal with the main contactor open), not heard (after `SETTLE` s of traffic;
   *waiting* before), or the whole bus quiet. A CANopen node counts only from frames it sends
   (heartbeat, TPDO, EMCY, SDO answer), never RPDOs / SDO requests to it, and an unlisted node only
   once the sniffer has confirmed it. `Alerts` turns successive checks into one-off messages (the

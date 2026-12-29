@@ -44,6 +44,8 @@ def _codes_row(ctx) -> tuple[str, str, str]:
     n = ctx.code_count()
     if n is None:
         return ("Codes", "reading..." if ctx.busy and "code" in ctx.busy.lower() else "not read yet", "dim")
+    if ctx.codes_unsure:
+        return ("Codes", "not known: nothing answered", "warn")
     if not n:
         when = time.strftime("%H:%M", time.localtime(ctx.codes_read_at)) if ctx.codes_read_at else ""
         return ("Codes", f"none at {when}" if when else "none", "ok")

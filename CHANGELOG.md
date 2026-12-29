@@ -41,6 +41,40 @@ From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:
   Equal tiles stay the default. Either way the version is now in the status strip (*CANopener
   0.6.2*) instead of on a line of its own, so the tiles are taller.
 
+From a Hyster-Yale electric rider (2026-12-29), a truck that sends no heartbeats:
+
+- **"No codes" is only said when a module said so.** When none was asked, or none answered, the Codes page, the
+  Connect and home tiles, the desktop and the report now say **Codes not known**, and why. Before, they showed a
+  green tick on a truck with 19 stored codes.
+- **A fault code is never lost.** An emergency message from a module nothing had confirmed yet waited in line with its
+  other traffic and was pushed out. It's now kept apart, and a log's summary lists CANopen codes too: ours said
+  *none* with the same code in it eight times.
+- **Auto asks a truck without heartbeats by itself.** Modules reading each other's objects show it's CANopen as well as
+  a heartbeat does, so there's no **Ask anyway** to press. A lost answer is asked for once more, *identified* counts only
+  modules it can name, and the codes are read again once Auto has found the modules.
+- **Values found by comparing.** Auto looks for what a controller answers (temperatures, voltage ...) in what the
+  controllers send all the time, and names what agrees in all of them, with the chance of a coincidence. Each
+  keeps its **?** until it's found again on another day. A layout known from another truck that contradicts the
+  controller's own answer isn't used.
+- **Went quiet, or just resting?** A motor controller that stops sending while the main contactor is open is *resting*, not
+  a warning, and a module that only speaks when asked no longer *goes quiet*.
+- **Hyster's own code numbers.** The supervisor's codes show as the truck shows them (*Hyster 9004*, not *EMCY 232C*). More
+  Zapi controllers are recognised (ones that spell their maker *Zapi*, and the ACE2's *AE2M* and *AEP2*).
+- **Codes** counts active and stored apart, and marks a code from a module that doesn't answer any more as read
+  earlier. Values from the simulator's profiles are no longer suggested for a real machine.
+
+The **Profile builder**:
+
+- **Asks for each control twice.** Only what moved when you did and went back when you let go, both times, is
+  offered, the likeliest ticked. One hold told little: on our parked truck about 27 bits change in any few
+  seconds with nobody near it, next to none of them twice on cue.
+- **Switches with several positions** (gear lever, turn signal, wipers) are asked for one position at a time and saved with
+  the positions' names.
+- **Cars and trucks** have a script of their own, it listens through a Bluetooth OBD adapter, and what you keep shows on
+  Live. On a car it no longer skips IDs that mean something else on CANopen.
+- **Numbers that don't fill their bytes** (13 bits of engine speed, 7 bits beside a flag) are found, shown and saved as one
+  value. A profile signal can be a bit field with the high byte first (`"order": "big"` with `"bit"` / `"bits"`).
+
 ## 0.6.2 (2026-12-27)
 
 - **Clearing a controller's error history its maker's way.** Where the device library knows how a

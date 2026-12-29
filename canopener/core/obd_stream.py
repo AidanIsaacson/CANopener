@@ -57,6 +57,35 @@ def plan(offered: list, first: list, only_first: bool) -> tuple[list, list]:
 LISTEN_EVERY, LISTEN_S = 1.5, 0.25      # broadcast values: a quarter second of the bus this often
 
 
+class BusListener:
+    """Hears a car's bus through an OBD adapter, on and on, for the Profile builder and the bus explorer. An
+    adapter either asks or listens, so nothing is asked meanwhile; nothing is sent. ``listen``:
+    ``ElmBackend.listen``, which delivers what it hears like any other frame."""
+
+    PIECE = 1.0             # seconds at a time, so it stops soon after it's told to
+
+    def __init__(self, listen):
+        self.listen = listen
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="bus-listen", daemon=True)
+
+    def start(self):
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread is not threading.current_thread():
+            self._thread.join(timeout=self.PIECE + 2.0)
+
+    def _loop(self):
+        while not self._stop.is_set():
+            try:
+                if not self.listen(self.PIECE):
+                    self._stop.wait(0.2)            # a silent bus, or one it can't listen to: don't spin
+            except OSError:
+                return                              # the link is gone: the connection says so itself
+
+
 class ObdStreamer:
     def __init__(self, client, gap: float = POLL_GAP):
         self.client = client            # core.obd.ObdClient

@@ -188,7 +188,6 @@ def clean_signal(d: dict) -> dict:
         out["sa"] = f"0x{profiles._int(sa):02X}"
     if out.get("bits"):
         out.pop("length", None)
-        out.pop("order", None)
     else:
         out.pop("bits", None)
         out.pop("bit", None)

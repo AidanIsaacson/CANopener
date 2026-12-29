@@ -27,7 +27,7 @@ class Signal:
     decimals: int = 1
     sa: int | tuple[int, ...] | None = None   # only decode from this / these source addresses
     na_check: bool = True       # treat 0xFB-0xFF.. / all-ones as 'not available' (standard J1939 data)
-    bit: int = 0                # first bit within ``start`` (0 = LSB), for bit fields
+    bit: int = 0                # bit fields: the lowest bit within ``start`` (0 = LSB); ``big_endian``: the highest
     bits: int = 0               # field width in bits; 0 = whole bytes (``length``)
     signed: bool = False
     enum: tuple[tuple[int, str], ...] = ()     # raw value -> text, e.g. ((0, "Off"), (1, "On"))
@@ -35,7 +35,7 @@ class Signal:
     low: float | None = None    # normal range, for highlighting out-of-range values
     high: float | None = None
     can_id: int | None = None   # an 11-bit CAN ID (CANopen PDO, plain CAN) instead of a PGN
-    big_endian: bool = False    # whole-byte values only: high byte first (Motorola order)
+    big_endian: bool = False    # high byte first (Motorola order)
     kind: str = ""              # "" = a number; "text" = ``length`` bytes of ASCII
     read: tuple[int, int, int] | None = None    # asked for instead of broadcast: CANopen (node, index, sub)
     charset: str = ""           # text only: "" = ASCII, "hex-digits" = bytes 0-15 are digits 0-F
@@ -81,6 +81,11 @@ class Signal:
         msg = self.pgn if self.can_id is None else ("id", self.can_id)
         return (msg, self.start, self.bit, self.width_bits)
 
+    @property
+    def _below(self) -> int:
+        """High byte first, a bit field: how many bits of its last byte lie below it."""
+        return self.length * 8 - (7 - self.bit) - self.bits
+
     def accepts(self, sa: int) -> bool:
         if self.sa is None:
             return True
@@ -92,7 +97,13 @@ class Signal:
             if self.na_check and raw and all(b == 0xFF for b in raw):
                 return None                     # J1939 "not available", not a message
             return decode_text(data, self.start, self.length, self.charset)
-        if self.big_endian and not self.bits:
+        if self.big_endian and self.bits:
+            if self.start + self.length > len(data):
+                return None
+            raw = int.from_bytes(bytes(data[self.start:self.start + self.length]), "big") >> self._below
+            return fields.read_bits((raw & (1 << self.bits) - 1).to_bytes(self.length, "little"), 0, 0, self.bits,
+                                    self.scale, self.offset, self.signed, self.na_check)
+        if self.big_endian:
             if self.start + self.length > len(data):
                 return None
             data = bytes(reversed(bytes(data[self.start:self.start + self.length])))
@@ -121,7 +132,14 @@ class Signal:
             raw = str(value).encode("ascii", "replace")[:self.length].ljust(self.length, b" ")
             buf[self.start:self.start + self.length] = raw
             return
-        if self.big_endian and not self.bits:
+        if self.big_endian and self.bits:
+            tmp = bytearray(self.length)
+            fields.encode_bits(tmp, 0, 0, self.bits, value, self.scale, self.offset, self.signed)
+            span = slice(self.start, self.start + self.length)
+            keep = int.from_bytes(bytes(buf[span]), "big") & ~(((1 << self.bits) - 1) << self._below)
+            buf[span] = (keep | int.from_bytes(tmp, "little") << self._below).to_bytes(self.length, "big")
+            return
+        if self.big_endian:
             tmp = bytearray(self.length)
             Signal.encode_into(_replace_at0(self), tmp, value)
             buf[self.start:self.start + self.length] = bytes(reversed(tmp))

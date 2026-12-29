@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..j1939.signals import all_signals, id_signals
-from . import changes, profiles
+from . import changes, places, profiles
 
 # (group, name, unit) to pick from. Plain words, grouped as a technician thinks of a machine.
 GENERIC_NAMES = [
@@ -66,7 +66,7 @@ class Candidate:
 
     @property
     def is_switch(self) -> bool:
-        return "." in self.field.where
+        return self.field.is_bit
 
     @property
     def known(self) -> str:
@@ -104,26 +104,16 @@ def known_name(stream: changes.Stream, f: changes.Field) -> str:
     "" when unnamed."""
     if f.known:
         return f.known
-    m = re.fullmatch(r"w(\d+)(?:le|be)|b(\d+)(?:\.(\d))?", f.where)
-    if not m:
+    p = places.parse(f.where)
+    if p is None:
         return ""
     if stream.kind == "j1939":
         sigs = [g for g in all_signals() if g.can_id is None and g.pgn == stream.ident and g.accepts(stream.sa)]
     else:
         sigs = list(id_signals().get(stream.ident, ()))
-    if m.group(1) is not None:
-        mine = {int(m.group(1)), int(m.group(1)) + 1}
-    else:
-        mine = {int(m.group(2))}
-    bit = None if m.group(3) is None else int(m.group(2)) * 8 + int(m.group(3))
     for g in sigs:
-        if g.bits:
-            lo = g.start * 8 + g.bit
-            if bit is not None and lo <= bit < lo + g.bits:
-                return g.name
-            if bit is None and g.bits >= 8 and all(lo <= i * 8 and i * 8 + 8 <= lo + g.bits for i in mine):
-                return g.name
-        elif mine & set(range(g.start, g.start + g.length)):
+        covers = changes.signal_place(g).covers
+        if p.covers <= covers or (not g.bits and not p.single and p.covers & covers):
             return g.name
     return ""
 
@@ -158,18 +148,12 @@ def signal_entry(cand: Candidate, name: str, unit: str = "", scale: float = 1.0,
         entry.update(pgn=f"0x{s.ident:04X}", sa=f"0x{s.sa:02X}")
     else:
         entry["id"] = f"0x{s.ident:03X}"
-    m = re.fullmatch(r"w(\d+)(le|be)|b(\d+)(?:\.(\d))?", where)
-    if not m:
-        raise ValueError(f"not a field: {where!r}")
-    if m.group(1) is not None:
-        entry.update(start=int(m.group(1)), length=2)
-        if m.group(2) == "be":
-            entry["order"] = "big"
-    elif m.group(4) is not None:
-        entry.update(start=int(m.group(3)), bit=int(m.group(4)), bits=1, enum={"0": "Off", "1": "On"})
+    entry.update(places.profile_keys(where))
+    if entry.get("bits") == 1:
+        entry["enum"] = {"0": "Off", "1": "On"}
+    elif cand.field.kind == changes.SWITCH and "bits" in entry:
+        entry.update(decimals=0, na_check=False)            # a switch with several positions
     else:
-        entry.update(start=int(m.group(3)), length=1)
-    if "bits" not in entry:
         entry.update(scale=scale, offset=offset, unit=unit, decimals=0 if scale >= 1 else 1, na_check=False)
     entry["group"] = group
     note = {"sure": sure, "evidence": list(cand.evidence[:4])}
@@ -200,7 +184,8 @@ def build_profile(name: str, entries: list[dict], protocol: str = profiles.J1939
                                    "protocol": protocol,
                                    "description": "Built on the machine from what its bus was seen to do.",
                                    "signals": []}
-    place = lambda e: (e.get("pgn"), e.get("sa"), e.get("id"), e.get("start"), e.get("bit"), e.get("length"))  # noqa: E731
+    place = lambda e: (e.get("pgn"), e.get("sa"), e.get("id"), e.get("start"), e.get("bit"),  # noqa: E731
+                       e.get("bits"), e.get("length"))
     taken = {place(e) for e in entries}
     doc["signals"] = [e for e in doc.get("signals", []) if place(e) not in taken] + list(entries)
     if reads:                           # values asked for over SDO: the same node, index and sub replaces

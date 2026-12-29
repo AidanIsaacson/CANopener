@@ -114,15 +114,21 @@ def test_the_builder_leaves_out_what_changes_while_nobody_touches_the_machine():
     run(4.1)
     run(2.05)
     run(3.05, seat=True)
+    run(2.55)
+    run(3.05, seat=True)
+    run(2.55)
     assert [o.key for o in g.offers] == ["PGN FF10 from 27 b7.6"]
     assert g.offers[0].label == "Proprietary B (27 Management computer #1): byte 8 bit 7"
+    assert g.offers[0].keep and g.offers[0].auto            # it followed both times: ticked
+    g.toggle(0)
     g.toggle(0)
     assert g.sorting_paused() and g.offers[0].keep and not g.offers[0].auto
     g.accept()
     g.begin(t)
     run(2.05, flick=True)                                   # the 'get ready' sees byte 6 flicking by itself
     run(3.05, held=True)                                    # then it happens to sit on while the pedal is pressed
-    assert not g.offers and g.hidden >= 1 and "change by themselves" in g.message
+    run(2.55, flick=True)
+    assert g.state == guide.RESULT and not g.offers and g.hidden >= 1 and "but not with you" in g.message
     assert "PGN FF10 from 27 b7.6" in g.kept
 
 
@@ -214,7 +220,7 @@ def test_a_bouncing_bit_is_flagged_and_not_ticked_for_you():
     key = "PGN FF55 from 27 b7.0"
     assert fw.transitions(key, since=1000.5) == 6 and fw.held_transitions(key, 1000.5) == 2
 
-    g = guide.Guide([guide.Step("Seat switch", "Stand up", "Operator")], rest=1.0, do=1.0, quiet=2.0)
+    g = guide.Guide([guide.Step("Seat switch", "Stand up", "Operator", once=True)], rest=1.0, do=1.0, quiet=2.0)
     t = 2000.0
 
     def run(seconds, value_at):

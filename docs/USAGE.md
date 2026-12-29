@@ -393,7 +393,7 @@ the machine tell you. It works on any J1939 or CANopen bus and needs no document
 
 **Or let it lead:** the **Profile builder** tile on the handheld's home screen first asks what
 the machine is (IC forklift, sit-down electric forklift, electric stand-up, telehandler, golf
-cart, pallet jack), what an engine runs on (LP, petrol, diesel) and whether a diesel has
+cart, pallet jack, car or truck), what an engine runs on (LP, petrol, diesel) and whether a diesel has
 aftertreatment, whether its hydraulic levers are electronic or move the valve themselves, and
 whether the mast has a height switch or sensor, so it only asks for what that machine has. A
 stand-up is a **reach truck** (reach out and in) or a **counterbalance** (no reach; usually two
@@ -404,6 +404,10 @@ controls with the key on and nothing running, before the engine or pump is start
 with your feet off the operator pedal, so it can't drive or lift. It asks for one thing at a time
 ("Raise the forks and hold"), counts you in and out and tags the log itself. Steps that move the
 machine say so first; it only listens to the bus.
+
+On a **car or truck** it goes through the pedals, gear lever, lights, wipers, doors and the revs, parked. Through a
+Bluetooth OBD adapter it listens all the while, and the questions Live asks wait until you leave the page. What
+you keep shows on Live under **Heard on the bus**.
 
 * **Both directions of one control** (lift and lower, tilt back and forward, travel both ways,
   reach out and in) are asked for separately. On most handles and joysticks they're one value
@@ -421,23 +425,29 @@ machine say so first; it only listens to the bus.
 * **Values other profiles know** are offered first and ticked, with the profile's name ("Truck A
   calls it 'Lift input'"): the same message on a sister machine. See below.
 
-After each step it shows **what moved, live**: up to eight values, each with its value now and a
-dot that lights when it changes. **Work the control a few more times and watch**: the value that
-follows it lights up and counts up ("changed 4x since 'let go'"). Tick it and press **Keep, next**
-(**Next** when nothing is ticked). When one value clearly follows the control it's ticked for
-you. The list puts the most-moved first, but holds still for a few seconds whenever you press a
-key, so nothing moves under your finger. **Again** repeats the step; **Skip** moves on.
+**Each control is asked for twice:** do it and hold, let go, and the same again (a third time when that
+still narrows it down). A bus is full of values that change by themselves, but hardly any move just when
+you do *and* go back just when you let go, twice in a row. What did is listed with how often it followed and
+how soon after the cue, the likeliest first and ticked: check it and press **Keep, next** (**Next** when
+nothing is ticked). Others in the list moved with it: the same thing in another message, or something that
+answers to it. **Again** repeats the step; **Skip** moves on.
 
-* It starts with a few seconds of hands off, and keeps watching during every "Get ready": values
-  that change while nobody touches the machine are left out, and the screen says how many. So
-  are the lowest digits of a reading (a battery voltage or a temperature wobbling between
-  neighbouring numbers), which look like switches over a few seconds.
+* **A switch with several positions** (a gear lever, a turn signal or wiper switch) is asked for one position at a
+  time, and the first once more at the end. What reads differently in each is offered, and the positions'
+  names are saved with it.
+* **What can't be repeated** (raising the mast, plugging in a charger) is asked for once. Then it's up to you:
+  **work it a few more times and watch**. The value that follows lights up and counts up ("changed 4x since 'let
+  go'"); tick it. When one clearly follows, it's ticked for you. The list holds still for a few seconds
+  whenever you press a key.
+* **When nothing followed**, it says so, and lists what moved and stayed, or came late, unticked.
+* It starts with a few seconds of hands off. What moved but not with you is left out, and the screen says how
+  much; so is a switch that also moves all the time at other moments.
 * Values the profile in use already names are listed under **Already named, moved too**, live,
   so you can see the pedal or the engine speed did move. They aren't offered again.
 * A value offered for one step that then follows another says so ("also moved for Brake pedal"):
   something that follows everything is rarely the answer.
 
-**In the log:** each step leaves three timestamps, *Lift: get ready*, *Lift* and *Lift: let go*,
+**In the log:** each step leaves its timestamps, *Lift: get ready*, *Lift*, *Lift: let go* and *Lift: again*,
 so **What changed between the timestamps?** later compares exactly the hands-off moment, the
 hold and what came after. The log's `README.md` gets a **Profile builder** table: every attempt
 at a step, what was offered, what was kept, and the warnings it raised.
@@ -682,10 +692,11 @@ browser or with `canopener-cli team-admin`) is in the upload server's
 * **A Bluetooth OBD adapter** sends the standard "which values do you support" request when it
   connects, to find the vehicle's protocol, and only ever asks; it can't be listen-only.
 * **Auto** (**🔌 Connection**, and the handheld's **CAN > Connect**) sends standard reads only: on a CANopen machine an
-  SDO read of every node number, then each node's identity, PDO maps and error history, and once each
-  value a known controller can be asked for; on a
+  SDO read of every node number, then each node's identity, PDO maps and error history, and up to three times
+  each value a known controller can be asked for; on a
   J1939 machine the Requests for address claim, component ID and software ID. Nothing on a
-  machine with no CANopen heartbeat, and nothing in listen-only.
+  machine that nothing shows to be CANopen (a heartbeat, or its modules reading each other's objects), and
+  nothing in listen-only.
 * **Live Data** on a CANopen machine goes on asking for those values while it shows (**Ask the modules** /
   **Stop asking** switches it off): reads only, at most 3 % of the bus, less when the bus is busy, and
   it waits for the machine's own questions.

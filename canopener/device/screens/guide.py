@@ -13,11 +13,16 @@ HELP = ["It first asks what the machine is, so it only asks for things that mach
         "mapped with the key on and nothing running before the engine or pump is started.",
         "", "It asks you to do one thing at a time on the machine: wait for 'Get ready', then do it and hold it "
             "until it says 'Let go'.",
-        "", "Then it shows what moved, live: work the control a few more times and watch. The value that follows "
-            "it lights up and counts up; tick it and press Keep. When one clearly follows the control, it's ticked "
-            "for you. The list holds still for a moment whenever you press a key.",
-        "", "First it asks for hands off, to learn what changes by itself. Values that change while nobody touches "
-            "the machine are left out (the screen says how many).",
+        "", "Then it asks for the same again. A bus is full of values that change by themselves, but hardly any "
+            "of them move exactly when you do and go back exactly when you let go, twice. Those that did are "
+            "shown, the likeliest ticked: check it and press Keep. The others moved with it: the same thing in "
+            "another message, or something that answers to it.",
+        "", "Things that can't be repeated (raising the mast, plugging in a charger) are asked for once. Then work it "
+            "a few more times yourself and watch: the value that follows lights up and counts up; tick it. The "
+            "same when nothing followed: what moved and stayed is listed, unticked.",
+        "", "A switch with several positions (a gear lever, wipers) is asked for one position at a time, and the "
+            "names of the positions are saved with it.",
+        "", "First it asks for hands off, to learn what changes by itself.",
         "", "Values the profile in use already names are shown too, so you can see they moved; they aren't "
             "offered again.",
         "", "A control with two directions (lift and lower, travel both ways) is asked for both ways. When the "
@@ -28,8 +33,8 @@ HELP = ["It first asks what the machine is, so it only asks for things that mach
             "step, names it in the profile, and waits for it to clear before the next step.",
         "", "Values another profile on this unit already knows (the same message on a sister machine) are offered "
             "first and ticked, with that profile's name.",
-        "", "Doing a step twice and getting the same answer marks it 'seen again'; working the control while "
-            "picking marks it 'checked'. It only listens: nothing is sent to the machine.",
+        "", "'Checked' means it followed you every time it was asked for. 'Seen once' means just that: do the step "
+            "again to be surer. It only listens: nothing is sent to the machine.",
         "", "Everything is also recorded as a normal log, with timestamps at each step ('get ready', the step, "
             "'let go') and a record of what was offered and kept in the log's README."]
 
@@ -40,7 +45,7 @@ def start(app):
     if not ctx.live:
         ctx.toast("Connect to the machine's bus first")
         return
-    answers: dict = {}
+    answers: dict = {"machine": guide.CAR} if ctx.protocol == profiles.OBD2 else {}
 
     def ask():
         q = guide.next_question(answers)
@@ -115,6 +120,10 @@ class BuilderHome(Screen):
 
     def on_enter(self):
         self._checked = 0.0
+        self.ctx.hear_bus(True)
+
+    def on_leave(self):
+        self.ctx.hear_bus(False)
 
     def _matches(self):
         ctx = self.ctx
@@ -230,11 +239,15 @@ class GuideScreen(Screen):
         self.session = self.ctx.session
         self.session.add_listener(self.g.feed)
         self.saved = False
-        self._cued = ""
+        self._cued = ("", "")
         self._marked = 0                            # g.marks already written to the log
         self._journaled = None                      # what of g.summary() is in the capture already
 
+    def on_enter(self):
+        self.ctx.hear_bus(True)
+
     def on_leave(self):
+        self.ctx.hear_bus(False)
         if self.session is not None:
             self.session.remove_listener(self.g.feed)
 
@@ -249,9 +262,9 @@ class GuideScreen(Screen):
         head = "Finished" if s is None or g.state == guide.DONE else f"Step {g.index + 1} of {len(g.steps)}: {s.name}"
         rows = [Row(s.stage, kind="info", level=lambda: "sim")] if s is not None and s.stage \
             and g.state != guide.DONE else []
-        rows += [Row(head, kind="header"), Row(big, kind="info", hint=small,
-                                              level=lambda: {guide.DO: "ok", guide.REST: "wait", guide.QUIET: "wait",
-                                                             guide.SETTLE: "wait"}.get(g.state, "idle"))]
+        lights = {guide.DO: "ok", guide.REST: "wait", guide.QUIET: "wait", guide.LETGO: "wait", guide.SETTLE: "wait"}
+        rows += [Row(head, kind="header"),
+                 Row(big, kind="info", hint=small, level=lambda: lights.get(g.state, "idle"))]
         note = g.stage_note()
         if note:
             rows.append(Row("Before you start this part", kind="info", hint=note, level=lambda: "sim"))
@@ -278,13 +291,23 @@ class GuideScreen(Screen):
     def _pick_rows(self) -> list:
         g, watch = self.g, self.ctx.fieldwatch
         rows = []
-        if g.offers:            # lit and counting up: it follows the control (the list holds still under a key)
+        followed = any(o.rounds or o.values for o in g.offers)
+        if followed:
+            rows.append(Row("Which one is it?" if len(g.offers) > 1 else "This followed you", kind="header"))
+        elif g.offers:          # lit and counting up: it follows the control (the list holds still under a key)
             rows.append(Row("Which one moved? Work it and watch" + (" (held still)" if g.sorting_paused() else ""),
                             kind="header"))
         for i, o in enumerate(g.offers):
             info = watch.info(o.key)
             badges = []
-            if o.moved:
+            if o.values:
+                badges.append(", ".join(f"{p} = {v}" for p, v in zip(g.step.positions, o.values)))
+            elif o.rounds:
+                badges.append(f"followed you {o.rounds} of {o.rounds} times" if o.rounds > 1 else "followed you once")
+                badges.append(f"{o.lag:.1f} s after the cue")
+            if o.elsewhere:
+                badges.append(f"also moved {o.elsewhere}x at other times")
+            if o.moved and not followed:
                 badges.append(f"changed {o.moved}x since 'let go'")
             if o.chatters:
                 badges.append("bounces on and off")
@@ -293,7 +316,7 @@ class GuideScreen(Screen):
             if o.hint:
                 badges.append(f"{o.hint[1]} calls it '{o.hint[0]}'")
             if o.auto:
-                badges.append("ticked for you: it followed")
+                badges.append("ticked for you")
             if o.again:
                 badges.append("seen again")
             if o.also:
@@ -309,8 +332,8 @@ class GuideScreen(Screen):
                 rows.append(Row(name, lambda k=key, i=info: fmt_field(i, watch.value(k)), kind="info", hint=key,
                                 level=lambda k=key: moving_level(watch, k, time.time())))
         if g.hidden:
-            rows.append(Row(f"{g.hidden} left out: they change by themselves", kind="info",
-                            hint="Seen changing while nobody touched the machine (or the low digits of a reading)"))
+            rows.append(Row(f"{g.hidden} left out: they moved, but not with you", kind="info",
+                            hint="They didn't follow every time, didn't go back, or change by themselves"))
         return rows
 
     def _mark(self):
@@ -330,11 +353,12 @@ class GuideScreen(Screen):
     def _cue(self):
         """A chirp when it's time to act and when to let go."""
         g = self.g
-        if g.state != self._cued:
-            self._cued = g.state
+        now = (g.state, g.asked() if g.step is not None else "")       # (a gear lever: each position too)
+        if now != self._cued:
+            was, self._cued = self._cued[0], now
             if g.state == guide.DO:
                 self.ctx.cue("tag")
-            elif g.state == guide.RESULT:
+            elif g.state == guide.LETGO or (g.state == guide.RESULT and was != guide.LETGO):
                 self.ctx.cue("rec_stop")
 
     # --- keys ---

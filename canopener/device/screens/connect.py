@@ -524,6 +524,8 @@ class ConnectPage(Screen):
             self._tile(ui, r, "Codes", "", why, "text", lambda: self._open("Codes"), spinning=True)
         elif n is None:
             self._tile(ui, r, "Codes", "-", "Tap to read", "dim", lambda: self._open("Codes"))
+        elif ctx.codes_unsure:
+            self._tile(ui, r, "Codes", "?", "Not known: tap for why", "warn", lambda: self._open("Codes"))
         else:
             when = time.strftime("%H:%M", time.localtime(ctx.codes_read_at)) if ctx.codes_read_at else ""
             worst = worst_code(ctx) if n else ""

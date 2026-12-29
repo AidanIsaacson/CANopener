@@ -112,8 +112,9 @@ class LabelDialog(QtWidgets.QDialog):
         self.order = QtWidgets.QComboBox()
         self.order.addItem("low byte first", "little")
         self.order.addItem("high byte first", "big")
-        self.order.setToolTip("Byte order of a 2- or 4-byte value. J1939 and CANopen send the low byte first; "
-                              "some makers' own data is high byte first (try it if the number jumps about).")
+        self.order.setToolTip("Byte order of a value over more than one byte. J1939 and CANopen send the low byte "
+                              "first; cars and some makers' own data often send the high byte first (try it if the "
+                              "number jumps about). For bits, 'from bit' is then the highest one, not the lowest.")
         self.order.setCurrentIndex(max(self.order.findData(str(d.get("order", "little"))), 0))
         pos.addWidget(self.order)
         self.signed = QtWidgets.QCheckBox("signed")
@@ -244,7 +245,7 @@ class LabelDialog(QtWidgets.QDialog):
             if n > 1:
                 d["order"] = self.order.currentData()
         else:
-            d.update(bit=self.bit.value(), bits=self.bits.value())
+            d.update(bit=self.bit.value(), bits=self.bits.value(), order=self.order.currentData())
         if self.only.isChecked() and self.sa_value is not None:
             d["sa"] = list(self.sa_value) if isinstance(self.sa_value, tuple) else self.sa_value
         return d
@@ -253,7 +254,7 @@ class LabelDialog(QtWidgets.QDialog):
         bits = self.size.currentData() == 0
         self.bit.setVisible(bits)
         self.bits.setVisible(bits)
-        self.order.setVisible((self.size.currentData() or 0) > 1)
+        self.order.setVisible(self.size.currentData() != 1)
         self.points.clear()
         self._last_t = None
         self.tick(force=True)

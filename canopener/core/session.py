@@ -397,7 +397,7 @@ class Session:
     @property
     def has_canopen(self) -> bool:
         with self.lock:
-            return bool(self.canopen.nodes)
+            return bool(self.canopen.nodes or self.canopen.proof)
 
     def canopen_nodes(self) -> list:
         """CANopen nodes heard (``canopen.NodeInfo`` copies), by node ID."""

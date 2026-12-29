@@ -371,12 +371,18 @@ class ObdLiveData(LiveData):
         return sig
 
     def _feed(self, frames) -> bool:
-        n = len(self.order)
+        n, named = len(self.order), id_signals()
         for fr in frames:
             if fr.error:
                 continue
             if self.bus is not None:
                 for sig, value in self.bus.feed(fr):
+                    row = self._row(sig, HEARD, value)
+                    if row is not None:
+                        row._update(fr.timestamp, value)
+            if not fr.extended:
+                for sig in named.get(fr.can_id, ()):    # what the profile in use names (the Profile builder's)
+                    value = sig.decode(bytes(fr.data))
                     row = self._row(sig, HEARD, value)
                     if row is not None:
                         row._update(fr.timestamp, value)

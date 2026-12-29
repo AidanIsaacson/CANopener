@@ -109,7 +109,8 @@ Profiles label what the standard tables can't: OEM controllers, manufacturer-spe
 edit it. The full format is documented at the top of
 [`canopener/core/profiles.py`](../canopener/core/profiles.py). Signals can be:
 
-* whole bytes (`"length": 1/2/4`) or bit fields (`"bit": 4, "bits": 12`, spanning bytes in J1939 order)
+* whole bytes (`"length": 1/2/4`) or bit fields (`"bit": 4, "bits": 12`, spanning bytes in J1939 order:
+  `bit` is the lowest bit, the field runs on upwards)
 * `"signed"`, scaled (`"scale"`, `"offset"`), with a `"unit"` (common spellings like `Volts`, `C`,
   `kph` are normalised so unit conversion works)
 * enumerated (`"enum": {"0": "Released", "1": "Applied"}`), grouped (`"group"`, used by the
@@ -128,8 +129,9 @@ edit it. The full format is documented at the top of
   `"checked_on": {"software": ["0.1.70"]}` names the software versions it was checked on (a
   CANopen node's 0x100A, a J1939 software ID or DM19 calibration ID): Auto says when this machine's modules report other
   software, and the profile is still used.
-* high byte first for 2- / 4-byte values (`"order": "big"`; the default is low byte first, as in
-  J1939 and CANopen)
+* high byte first (`"order": "big"`; the default is low byte first, as in J1939 and CANopen). For a bit
+  field, `bit` is then its *highest* bit and it runs on downwards, the way many cars pack their
+  values: `"start": 3, "bit": 4, "bits": 13, "order": "big"`
 * text (`"type": "text"`, `"length"` 1-8): ASCII from the frame, e.g. a display's messages
   ("LOW BTRY", "M 185") or a fault string. Live Data shows the latest message (blank frames
   between blinks are skipped) with the last few others in its tooltip / under the tile; there's no

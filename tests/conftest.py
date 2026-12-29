@@ -8,10 +8,10 @@ BATCHES = {
     "checks": ("cross-file checks: doc links, repo hygiene, every test in a batch",
                "docs_links repo_hygiene batches"),
     "forklift": ("J1939, CANopen, Auto and the scan engine against the simulators",
-                 "auto canopen classify code_live dpf j1939 j1939_clear live roles roster sdo_stream session_sim "
-                 "transport"),
+                 "auto canopen classify code_live dpf j1939 j1939_clear learn live quiet_truck roles roster sdo_stream "
+                 "session_sim transport"),
     "profiles": ("profiles, signals, the Profile Builder, captures and what changed in them",
-                 "capture capture_states capture_triggers changes fieldwatch guide importers labeling "
+                 "capture capture_states capture_triggers changes fieldwatch guide importers labeling places "
                  "profile_features profile_sim profile_zapi profile_zapi_ac signals_standard suggest text_signals "
                  "units_profiles"),
     "car": ("OBD-II, UDS, KWP, K-line, the car scan, Bluetooth OBD adapters",

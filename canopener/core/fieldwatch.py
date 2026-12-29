@@ -17,7 +17,6 @@ from the receive thread (``feed``), read from the UI thread; ``refresh`` is the 
 can run on its own thread (``refresh_soon``). No Qt, no Pygame.
 """
 
-import re
 import threading
 import time
 from collections import deque
@@ -25,6 +24,7 @@ from dataclasses import dataclass
 
 from ..j1939.ids import parse_id
 from . import changes
+from .places import extract, parse, place_words  # (extract / place_words: also for the screens)
 
 WINDOW = 120.0              # seconds of history kept per stream
 KEEP_EVERY = 0.05           # an unchanged payload is kept at most this often (every change is kept)
@@ -32,8 +32,6 @@ MAX_SAMPLES = 4000          # payloads kept per stream (oldest dropped first)
 REFRESH_EVERY = 3.0         # seconds between re-judging the fields (``refresh_soon``)
 MOVES_KEPT = 64             # change times remembered per byte and per bit, for 'moving now'
 NUMERIC_STEP = 2            # neighbouring readings: a byte that mostly steps by this little is a number
-
-_WHERE = re.compile(r"w(\d+)(le|be)|b(\d+)(?:\.(\d))?$")
 
 
 @dataclass
@@ -51,39 +49,11 @@ class FieldInfo:
 
     @property
     def is_bit(self) -> bool:
-        return "." in self.where
+        return changes.is_bit(self.where)
 
     def describe(self) -> str:
         """In words, for a technician: 'PGN FF04 from 27, byte 2 bit 3' (counted from 1)."""
         return f"{self.label}, {place_words(self.where)}"
-
-
-def place_words(where: str) -> str:
-    """'b1.2' -> 'byte 2 bit 3', 'w2le' -> 'bytes 3-4', 'b0' -> 'byte 1' (counted from 1, like J1939 documents)."""
-    m = _WHERE.match(where)
-    if not m:
-        return where
-    if m.group(1) is not None:
-        i = int(m.group(1))
-        return f"bytes {i + 1}-{i + 2}" + (" (high byte first)" if m.group(2) == "be" else "")
-    i = int(m.group(3))
-    return f"byte {i + 1}" + (f" bit {int(m.group(4)) + 1}" if m.group(4) is not None else "")
-
-
-def extract(where: str, data: bytes) -> int | None:
-    """The raw value of a field from a payload (None when the payload is too short)."""
-    m = _WHERE.match(where)
-    if not m:
-        return None
-    if m.group(1) is not None:
-        i = int(m.group(1))
-        if len(data) < i + 2:
-            return None
-        return data[i] | data[i + 1] << 8 if m.group(2) == "le" else data[i] << 8 | data[i + 1]
-    i = int(m.group(3))
-    if len(data) <= i:
-        return None
-    return data[i] >> int(m.group(4)) & 1 if m.group(4) is not None else data[i]
 
 
 def split_key(key: str) -> tuple[str, str]:
@@ -93,13 +63,15 @@ def split_key(key: str) -> tuple[str, str]:
 
 
 class _Stream:
-    __slots__ = ("key", "label", "samples", "latest", "latest_t", "count", "first_t", "last_kept", "moves")
+    __slots__ = ("key", "label", "samples", "latest", "latest_t", "count", "first_t", "last_kept", "moves",
+                 "total")
 
     def __init__(self, key: tuple, label: str):
         self.key, self.label = key, label
         self.samples: deque = deque(maxlen=MAX_SAMPLES)     # (t, bytes)
         self.latest, self.latest_t = b"", 0.0
         self.count, self.first_t, self.last_kept = 0, 0.0, -1e18
+        self.total: dict = {}       # (byte, bit) -> times it changed since the bus was first heard
         self.moves: dict = {}       # (byte, bit or None) -> deque of the times it changed (cheap 'moving now')
 
     def note_moves(self, old: bytes, new: bytes, t: float):
@@ -110,6 +82,7 @@ class _Stream:
             self.moves.setdefault((i, None), deque(maxlen=MOVES_KEPT)).append(t)
             for bit in range(8):
                 if x >> bit & 1:
+                    self.total[i, bit] = self.total.get((i, bit), 0) + 1
                     self.moves.setdefault((i, bit), deque(maxlen=MOVES_KEPT)).append(t)
 
 
@@ -247,6 +220,25 @@ class FieldWatch:
             out[k] = data[::step][:limit]
         return out
 
+    def samples(self, since: float) -> dict:
+        """Stream key -> [(time, payload)] since then, and the one before it (what ``core.follow`` judges)."""
+        with self._lock:
+            snap = {s.key: list(s.samples) for s in self._streams.values() if s.samples}
+        out = {}
+        for k, all_ in snap.items():
+            i = next((n for n, (t, _d) in enumerate(all_) if t >= since), len(all_))
+            out[k] = all_[max(0, i - 1):]
+        return out
+
+    def numbers(self) -> dict:
+        """Stream key -> the places of its numbers (bytes, pairs and the odd ones), as last judged."""
+        out: dict = {}
+        with self._lock:
+            for f in self._fields.values():
+                if f.kind == changes.VALUE:
+                    out.setdefault(f.stream, []).append(f.where)
+        return out
+
     def _stream_of(self, key: str):
         label, where = split_key(key)
         sk = self._by_label.get(label)
@@ -293,6 +285,13 @@ class FieldWatch:
             last = v
         return n
 
+    def ever_moved(self, key: str) -> int:
+        """How many times it changed since the bus was first heard, however long ago (its busiest bit)."""
+        with self._lock:
+            s, where = self._stream_of(key)
+            p = parse(where)
+            return max((s.total.get((b // 8, b % 8), 0) for b in p.covers), default=0) if s and p else 0
+
     def held_transitions(self, key: str, since: float, hold: float = 0.3) -> int:
         """Changes since ``since`` after which the new value stayed at least ``hold`` seconds: a
         person working a switch holds each position; a contact that bounces doesn't."""
@@ -306,14 +305,12 @@ class FieldWatch:
 
     def _move_lists(self, key: str) -> list:
         s, where = self._stream_of(key)
-        m = _WHERE.match(where)
-        if s is None or not m:
+        p = parse(where)
+        if s is None or p is None:
             return []
-        if m.group(1) is not None:
-            i = int(m.group(1))
-            return [s.moves.get((i, None)), s.moves.get((i + 1, None))]
-        bit = None if m.group(4) is None else int(m.group(4))
-        return [s.moves.get((int(m.group(3)), bit))]
+        if p.whole_bytes:
+            return [s.moves.get((i, None)) for i in range(p.start, p.end)]
+        return [s.moves.get((b // 8, b % 8)) for b in p.covers]
 
     def last_change(self, key: str) -> float | None:
         """When the field last changed (None if not since it was first heard). Cheap: for every row
@@ -357,18 +354,17 @@ class FieldWatch:
         of a 16-bit number, a counter or noise. Fields not judged yet are given the benefit of the
         doubt."""
         label, where = split_key(key)
-        m = _WHERE.match(where)
-        if not m:
+        p = parse(where)
+        if p is None:
             return False
         with self._lock:
             mine = self._fields.get(key)
-            words = [f.where for f in self._fields.values() if f.label == label and f.where.startswith("w")]
+            numbers = [q for f in self._fields.values() if f.label == label and f.kind == changes.VALUE
+                       and (q := parse(f.where)) and (q.bits > 8 or not q.whole_bytes)]
         if mine is not None and mine.kind in (changes.COUNTER, changes.NOISE):
             return False
-        if m.group(3) is not None:
-            i = int(m.group(3))
-            if any(int(w[1:-2]) in (i, i - 1) for w in words):
-                return False                        # half of a 16-bit number: the number is the field
-            if m.group(4) is not None and self.numeric_byte(label, i):
-                return False
-        return True
+        if any(q != p and p.covers & q.covers for q in numbers if p.bits <= 8):
+            return False                            # part of a bigger number: the number is the field
+        inside = p.bits < 8 and p.end == p.start + 1 and (mine is None or mine.kind != changes.VALUE)
+        return not (inside and not any(b // 8 == p.start for q in numbers for b in q.covers)
+                    and self.numeric_byte(label, p.start))

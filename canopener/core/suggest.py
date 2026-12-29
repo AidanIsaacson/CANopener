@@ -24,7 +24,7 @@ the handheld. Nothing is sent to the machine. No Qt, no Pygame.
 from dataclasses import dataclass, field
 
 from ..j1939 import signals as sigtable
-from . import profiles
+from . import changes, places, profiles
 
 MAX_SAMPLES = 400           # payloads looked at per stream (spread over the window)
 RANGE_SLACK = 0.1           # how far outside low..high (as a share of the range) still counts as in it
@@ -107,7 +107,7 @@ def signal_doc(s: sigtable.Signal) -> dict:
         if s.charset:
             d["charset"] = s.charset
     elif s.bits:
-        d.update(bit=s.bit, bits=s.bits)
+        d.update(bit=s.bit, bits=s.bits, **({"order": "big"} if s.big_endian else {}))
     else:
         d["length"] = s.length
         if s.big_endian:
@@ -174,31 +174,22 @@ def read_doc(s: sigtable.Signal) -> dict:
 
 
 def field_key(stream: tuple, s: sigtable.Signal) -> str | None:
-    """The field-watch key of a signal's place ("ID 1A2 b3", "PGN FF04 from 27 w2le"), or None
-    when it isn't a byte, a 16-bit number or a single bit (those are the only fields watched)."""
+    """The field-watch key of a signal's place ("ID 1A2 b3", "PGN FF04 from 27 w2le"), or None for text
+    and 32-bit values (never watched as one field)."""
     kind, ident, sa = stream
     label = f"PGN {ident:04X} from {sa:02X}" if kind == "j1939" else f"ID {ident:03X}"
     if s.is_text:
         return None
-    if s.bits == 1:
-        return f"{label} b{s.start}.{s.bit}"
-    if s.bits == 8 and s.bit == 0 or not s.bits and s.length == 1:
-        return f"{label} b{s.start}"
-    if not s.bits and s.length == 2:
-        return f"{label} w{s.start}{'be' if s.big_endian else 'le'}"
-    return None
+    place = changes.signal_place(s)
+    return f"{label} {places.where_of(place)}" if place.bits <= 16 else None
 
 
 def _raw(s: sigtable.Signal, data: bytes) -> int | None:
     """The raw field value (before scale), or None when it doesn't fit the frame."""
     width = s.width_bits
-    first = s.start * 8 + s.bit
-    if s.is_text or first + width > len(data) * 8:
+    v = None if s.is_text else changes.signal_place(s).read(bytes(data))
+    if v is None:
         return None
-    if s.big_endian and not s.bits:
-        v = int.from_bytes(data[s.start:s.start + s.length], "big")
-    else:
-        v = int.from_bytes(data, "little") >> first & ((1 << width) - 1)
     if s.signed and v >> (width - 1) & 1:
         v -= 1 << width
     return v
@@ -284,7 +275,10 @@ def suggest(samples: dict, candidates: list, active: profiles.Profile | None = N
     open_streams = [k for k in streams if not decoded_here(k, active)]
     nodes_seen, addresses_seen = set(nodes_seen), set(addresses_seen)
     passing: list[Borrowed] = []
+    made_up = active is not None and active.id.startswith("sim-")
     for p in pool:
+        if p.id.startswith("sim-") and not made_up:
+            continue                                # a simulator's made-up layout says nothing about a machine
         nodes = len(p.detect_nodes & nodes_seen) + len(p.detect_addresses & addresses_seen)
         for k in open_streams:
             sigs = _signals_for(p, k)

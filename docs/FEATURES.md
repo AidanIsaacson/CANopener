@@ -24,6 +24,11 @@ modules give their address claim, component ID and software ID; engines are name
 controller CANopener knows from its maker's published manual (Curtis, Zapi so far) gets its plain
 name and its codes in words.
 
+**It finds values by comparing.** A controller it knows gives its temperatures, voltage or speed when asked.
+Auto looks for the same numbers in what the controllers send all the time, and names the ones that agree at
+the same place in every one of them, with the chance that it's a coincidence. They keep a **?** until another
+day finds them again.
+
 Nothing is hidden: every step shows as it happens and stays there, **Details** lists what each
 module said, and the report is saved. What nothing names is shown as a best guess, marked **?**.
 Auto only reads. How: [Connecting](USAGE.md#connecting), and on the handheld
@@ -177,8 +182,8 @@ CANopener recognises the machine next time and offers its profile.
 How to use it: [Naming things](USAGE.md#naming-things-canopener-doesnt-know).
 
 On the handheld you don't need a laptop for any of it. The **Profile builder** walks you through
-the machine one control at a time, then shows what moved, live, so you pick the value that follows
-the lever by watching it rather than trusting a guess. **Explore the bus** shows every value at
+the machine one control at a time and asks for each twice: only what moved when you did, and went back
+when you let go, both times, is offered. **Explore the bus** shows every value at
 once, moving ones on top: work a control, see what lights up, name it from a list. Both leave out
 what changes by itself, say what's already named, and save on top of the profile you were using,
 so nothing it knew is lost. Any value on Live can also be given a name of your own, typed on the

@@ -203,11 +203,10 @@ def parse_signal(s: dict) -> Signal:
     elif bits:
         if not 1 <= bits <= 64 or not 0 <= bit <= 7:
             raise ValueError("bits must be 1-64 and bit 0-7")
-        length = (bit + bits + 7) // 8
+        # low byte first, ``bit`` is the lowest one; high byte first ("order": "big"), the highest
+        length = ((7 - bit if order == "big" else bit) + bits + 7) // 8
     elif length not in (1, 2, 4):
         raise ValueError("length must be 1, 2 or 4 (or use bit / bits)")
-    if order == "big" and bits:
-        raise ValueError("big-endian ('order': 'big') works for whole bytes (length 2 or 4), not bit fields")
     state = " ".join(str(s.get("state") or "").split())
     try:
         state_above = float(s.get("state_above", 0))

@@ -96,6 +96,12 @@ class ExploreScreen(Screen):
         self.where_to = ""              # "in_use" / "new" once asked; "" = ask on the first name
         self.new_path = ""              # the new profile made this visit (later names go into it too)
 
+    def on_enter(self):
+        self.ctx.hear_bus(True)
+
+    def on_leave(self):
+        self.ctx.hear_bus(False)
+
     # --- model ---
     def _keys(self, now: float) -> list:
         watch = self.ctx.fieldwatch

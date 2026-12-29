@@ -1,5 +1,9 @@
 """core.guide: the guided Profile Builder's state machine, with a made-up machine on a virtual clock."""
 
+import random
+
+import pytest
+
 from canopener.can.frame import CanFrame
 from canopener.core import guide, observed, profiles
 
@@ -45,39 +49,43 @@ def test_guide_walks_the_steps_names_what_followed_and_ignores_what_drifts():
     m.run(2.05)
     assert g.state == guide.DO and g.prompt() == ("Raise the forks", "Hold it there...")
     m.run(3.05, lift=True)
+    assert g.state == guide.LETGO and g.prompt()[0] == "Let go"    # once proves nothing: it has to go back,
+    m.run(2.55, lift=False)
+    assert g.state == guide.DO and g.round == 2 and "Again (time 2)" in g.prompt()[1]      # and do it again
+    m.run(3.05, lift=True)
+    m.run(2.55, lift=False)
     assert g.state == guide.RESULT
-    assert [o.cand.key for o in g.offers] == ["ID 288 b1.2"] and not g.offers[0].again
-    assert not g.offers[0].keep                             # nothing is ticked on one sighting alone
-    assert "tick the one that follows" in g.message and g.prompt()[0] == "Lift: which one moved?"
-    assert g.offers[0].label == "TPDO2: byte 2 bit 3" and g.offers[0].text == "off -> on"
-    for lift in (False, True, False, True):                 # the technician works the lever while watching
-        m.run(0.6, lift=lift)
-    assert g.offers[0].moved == 4 and g.offers[0].keep and g.offers[0].auto
+    o = g.offers[0]
+    assert [x.cand.key for x in g.offers] == ["ID 288 b1.2"] and o.rounds == 2 and o.keep and o.auto and not o.again
+    assert "followed you all 2 times" in g.message and g.prompt()[0] == "Lift: which one moved?"
+    assert o.label == "TPDO2: byte 2 bit 3" and o.text == "off -> on" and (o.rest, o.held) == (0, 1)
     g.accept()
-    m.lift = False
     assert g.index == 1 and g.state == guide.WAITING and g.kept["ID 288 b1.2"]["name"] == "Lift"
     lift = g.kept["ID 288 b1.2"]
     assert lift["group"] == "Hydraulics" and lift["observed"]["sure"] == "checked"
-    assert lift["observed"]["evidence"][0].startswith("Picked: it changed 4 times")
+    assert lift["observed"]["evidence"][0].startswith("Moved each of the 2 times it was asked for")
 
     g.begin(m.t)                                            # the horn: nothing pressed the first time
     m.run(2.05)
     m.run(3.05)
+    m.run(2.55)                                             # (not asked for again: there's nothing to check)
     assert g.state == guide.RESULT and not g.offers and "Nothing followed" in g.message
-    g.again(m.t)
-    m.run(2.05)
-    m.run(3.05, horn=True)
-    assert [o.cand.key for o in g.offers] == ["ID 288 b1.0"]
-    g.again(m.t)                                            # once more: the same bit again
-    m.run(2.05, horn=False)
-    m.run(3.05, horn=True)
-    assert g.offers[0].again
+    for _ in range(2):
+        g.again(m.t)
+        m.run(2.05)
+        m.run(3.05, horn=True)                              # pressed and never let go: that isn't following
+        m.run(2.55)
+        assert g.state == guide.RESULT and [o.cand.key for o in g.offers] == ["ID 288 b1.0"]
+        assert not g.offers[0].rounds and "Nothing moved on cue and went back" in g.message
+        m.run(0.5, horn=False)
+    assert g.offers[0].again                                # the same bit both times
     g.accept()
     assert g.kept["ID 288 b1.0"]["observed"]["sure"] == "seen again"
 
     g.begin(m.t)                                            # a step whose value is already named
     m.run(2.05, horn=False)
     m.run(3.05, rpm=1500)
+    m.run(2.55, rpm=0)
     assert not g.offers and "already named" in g.message and "Engine speed" in g.message
     g.skip()
     assert g.state == guide.DONE and g.prompt()[0] == "Finished"
@@ -94,9 +102,11 @@ def test_guide_offers_a_second_thing_that_followed_and_numbers_it():
     g.begin(m.t)
     m.run(4.1)
     m.run(2.05)
-    m.run(3.05, lift=True, horn=True)                       # two bits followed
-    assert len(g.offers) == 2 and [o.keep for o in g.offers] == [False, False]
-    g.toggle(0)
+    for _ in range(3):                                      # two bits followed, all three times
+        m.run(3.05, lift=True, horn=True)
+        m.run(2.55, lift=False, horn=False)
+    assert g.state == guide.RESULT and len(g.offers) == 2 and [o.keep for o in g.offers] == [True, False]
+    assert "1 more moved with it" in g.message
     g.toggle(1)
     g.accept()
     assert sorted(e["name"] for e in g.entries()) == ["Lift", "Lift 2"] and g.state == guide.DONE
@@ -105,7 +115,7 @@ def test_guide_offers_a_second_thing_that_followed_and_numbers_it():
 def test_questions_narrow_the_script_and_controls_come_before_the_engine():
     q = guide.next_question({})
     assert q.id == "machine" and {v for _l, v in q.options} == {"ic", "electric", "standup", "telehandler", "cart",
-                                                                 "pallet", "other"}
+                                                                 "pallet", "car", "other"}
     assert guide.next_question({"machine": "cart"}) is None             # nothing more to ask about a golf cart
     assert guide.next_question({"machine": "pallet"}) is None
     a = {"machine": "ic"}
@@ -165,6 +175,7 @@ def test_every_kind_of_machine_has_a_sound_script():
     g.tick(100.0)                                           # no frames at all
     g.tick(200.0)
     g.tick(300.0)
+    g.tick(400.0)
     assert g.state == guide.RESULT and "No frames arrived" in g.message
 
 
@@ -223,25 +234,24 @@ def test_two_directions_of_one_control_make_one_signed_signal():
     g.begin(m.t)
     m.run(4.1)
     m.run(2.05)
-    m.run(3.05, lift=-100)                                  # lift: the byte goes to 0x9C
-    assert [o.key for o in g.offers] == ["ID 1A2 b3"]
-    g.toggle(0)
-    m.run(0.5, lift=0)
+    for _ in range(2):
+        m.run(3.05, lift=-100)                              # lift: the byte goes to 0x9C
+        m.run(2.55, lift=0)
+    assert [o.key for o in g.offers] == ["ID 1A2 b3"] and g.offers[0].keep
     g.accept()
     first = g.kept["ID 1A2 b3"]
     assert "signed" not in first and first["observed"]["held"] == 0x9C and first["observed"]["rest"] == 0
-    while g.warnings_now():                                 # (the truck clears its interlock on release)
-        m.run(0.1)
     g.begin(m.t)
     m.run(2.05)
-    m.run(3.05, lift=100)                                   # lower: the same byte, the other way
+    for _ in range(2):
+        m.run(3.05, lift=100)                               # lower: the same byte, the other way
+        m.run(2.55, lift=0)
     o = g.offers[0]
     assert o.mirror == "Lift input" and o.keep and "moved the other way" in g.message
-    m.run(0.5, lift=0)
     g.accept()
     assert len(g.kept) == 1
     e = g.kept["ID 1A2 b3"]
-    assert e["name"] == "Lift/lower input (+ lower / - lift)" and e["signed"] and e["observed"]["sure"] == "seen again"
+    assert e["name"] == "Lift/lower input (+ lower / - lift)" and e["signed"] and e["observed"]["sure"] == "checked"
     p = profiles.parse_profile(observed.build_profile("Axis", g.entries(), profiles.CANOPEN, "t"))
     assert p.signals[0].decode(bytes([0, 0, 0, 0x9C, 0, 0, 0, 0])) == -100
 
@@ -253,13 +263,19 @@ def test_interlock_warnings_are_expected_named_and_waited_for():
     m.run(4.1)
     m.run(2.05)
     m.run(3.05, lift=-100)                                  # held with nobody on the pedal: EMCY 00C8
+    m.run(3.0)                                              # not let go yet: it isn't asked for again
+    assert g.state == guide.LETGO and "clear EMCY 00C8 from node 20 (an interlock)" in g.prompt()[1]
+    m.run(2.65, lift=0)                                     # the warning clears: now it is, after a look
+    assert g.state == guide.DO and g.round == 2
+    m.run(3.05, lift=-100)
+    m.run(2.55, lift=0)
     assert g.step_warnings == ["EMCY 00C8 from node 20"] and "interlock warning, expected" in g.message
     assert [o.key for o in g.offers] == ["ID 1A2 b3"]       # the EMCY message itself is never offered
     assert g.emcy_names() == {"0x00C8": "Interlock: raised by Lift input with nobody on the machine; clears when "
                                         "the control is let go?"}
     assert g.emcy_names(known={0x00C8}) == {}
-    g.toggle(0)
-    g.accept()                                              # the input is still held: the warning stands
+    g.accept()
+    m.run(0.5, lift=-100)                                   # the input is held: the warning stands
     assert g.warnings_now() == ["EMCY 00C8 from node 20"]
     g.begin(m.t)
     assert g.state == guide.SETTLE and g.prompt()[0] == "Let go of everything" and "EMCY 00C8" in g.prompt()[1]
@@ -271,7 +287,7 @@ def test_interlock_warnings_are_expected_named_and_waited_for():
     assert s["script"] == "Electric stand-up, reach truck" and s["interlocks"]["0x00C8"]["steps"] == ["Lift input"]
     assert s["steps"][0]["step"] == "Lift input" and s["steps"][0]["result"] == "kept"
     assert s["steps"][0]["warnings"] == ["EMCY 00C8 from node 20"]
-    assert s["steps"][0]["kept"] == [{"key": "ID 1A2 b3", "name": "Lift input"}]
+    assert s["steps"][0]["kept"] == [{"key": "ID 1A2 b3", "name": "Lift input", "followed": 2}]
 
 
 def test_a_warning_that_wont_clear_doesnt_hold_the_builder_forever():
@@ -281,6 +297,8 @@ def test_a_warning_that_wont_clear_doesnt_hold_the_builder_forever():
     m.run(4.1)
     m.run(2.05)
     m.run(3.05, lift=-100)
+    m.run(2.55 + guide.SETTLE_MAX)                          # never let go
+    assert g.state == guide.RESULT
     g.skip()
     assert g.journal[-1]["result"] == "skipped"
     g.begin(m.t)
@@ -296,7 +314,9 @@ def test_a_field_another_profile_knows_is_offered_first_and_ticked():
     g.begin(m.t)
     m.run(4.1)
     m.run(2.05)
-    m.run(3.05, horn=True)
+    for _ in range(2):
+        m.run(3.05, horn=True)
+        m.run(2.55, horn=False)
     o = g.offers[0]
     assert o.key == "ID 1A2 b0.6" and o.hint == ("Horn switch", "Some truck") and o.keep
     assert "Some truck already knows" in g.message
@@ -353,3 +373,113 @@ def test_a_warning_standing_before_the_first_step_is_waited_out_once():
     assert g.state == guide.SETTLE
     m.run(guide.SETTLE_MAX + 0.5)
     assert g.state in (guide.QUIET, guide.REST) and "didn't clear" in g.settle_note
+
+
+class Car:
+    """A made-up parked car on a busy bus: the stalk on 083 (bits 4-5 of byte 0: turn signal), the brake
+    switch (3C3 byte 1 bit 0), an echo of it a moment later (2A0 byte 2 bit 7), and 40 messages of bits that
+    flick by themselves."""
+
+    def __init__(self, g, seed=5):
+        self.g, self.t, self.rng = g, 1000.0, random.Random(seed)
+        self.turn, self.brake, self.slow = 0, False, []
+        self.noise = {0x300 + i: 0 for i in range(40)}
+
+    def run(self, seconds, **state):
+        for k, v in state.items():
+            setattr(self, k, v)
+        for _ in range(int(seconds * 20)):
+            self.t += 0.05
+            self.slow = (self.slow + [self.brake])[-6:]
+            send = lambda i, *d: self.g.feed(CanFrame(i, bytes(d).ljust(8, b"\0"), False, self.t))  # noqa: E731
+            send(0x083, self.turn << 4)
+            send(0x3C3, 0, int(self.brake))
+            send(0x2A0, 0, 0, 0x80 if self.slow[0] else 0)
+            for i in self.noise:
+                if self.rng.random() < 0.02:
+                    self.noise[i] ^= 1 << self.rng.randrange(64)
+                self.g.feed(CanFrame(i, self.noise[i].to_bytes(8, "big"), False, self.t))
+            self.g.tick(self.t)
+
+    def twice(self, on: dict, off: dict):
+        while self.g.state != guide.RESULT:
+            self.run(0.25)                                  # a person takes a moment
+            self.run(0.05, **(on if self.g.state == guide.DO else off))
+
+
+@pytest.fixture
+def car_profile():
+    profiles.apply(profiles.find(profiles.GENERIC[profiles.OBD2]))
+    yield
+    profiles.apply(None)
+
+
+def test_on_a_busy_bus_only_what_follows_on_cue_every_time_is_offered(car_profile):
+    g = guide.Guide([guide.Step("Brake pedal", "Press it", "Drive")], rest=2.0, do=3.0, quiet=4.0)
+    car = Car(g)
+    g.begin(car.t)
+    car.twice({"brake": True}, {"brake": False})
+    assert [o.key for o in g.offers] == ["ID 3C3 b1.0", "ID 2A0 b2.7"]       # its own message, then its echo
+    assert [o.keep for o in g.offers] == [True, False] and g.offers[0].lag < g.offers[1].lag
+    assert g.hidden > 10                                    # what an 'it changed meanwhile' look would have offered
+    assert "left out" in g.message and g.journal[-1]["times"] == g.offers[0].rounds >= 2
+
+
+def test_a_switch_that_moves_all_the_time_isnt_offered_however_well_it_fitted(car_profile):
+    g = guide.Guide([guide.Step("Brake pedal", "Press it", "Drive")], rest=2.0, do=3.0, quiet=4.0)
+    car = Car(g)
+    for n in range(guide.RESTLESS + 4):                     # the echo's bit was busy before the builder started
+        g.watch.feed(CanFrame(0x2A0, bytes([0, 0, 0x80 * (n % 2), 0, 0, 0, 0, 0]), False, 500.0 + n))
+    g.begin(car.t)
+    car.twice({"brake": True}, {"brake": False})
+    assert [o.key for o in g.offers] == ["ID 3C3 b1.0"]
+
+
+def test_a_switch_with_several_positions_is_asked_for_each_and_saved_with_their_names(car_profile):
+    step = guide.Step("Turn signal switch", "Turn signal {}", "Body", positions=("off", "left", "right"))
+    g = guide.Guide([step], rest=2.0, do=3.0, quiet=4.0)
+    car = Car(g)
+    g.begin(car.t)
+    asked = []
+    while g.state != guide.RESULT:
+        car.run(0.2)
+        if g.state == guide.DO and (not asked or asked[-1] != g.prompt()[0]):
+            asked.append(g.prompt()[0])
+        car.run(0.05, turn=["off", "left", "right", "off"].index(g.asked().split()[-1]) if g.state == guide.DO else 0)
+    assert asked == ["Turn signal off", "Turn signal left", "Turn signal right", "Turn signal off"]
+    # 083 is an emergency message on a CANopen bus, not on a car
+    o = g.offers[0]
+    assert o.key == "ID 083 b0.4:2" and o.values == (0, 1, 2) and o.keep and "each position" in g.message
+    g.accept()
+    p = profiles.parse_profile(observed.build_profile("Car", g.entries(), profiles.OBD2, "t"))
+    sig = p.signals[0]
+    assert sig.text(sig.decode(bytes([0x20, 0, 0, 0, 0, 0, 0, 0]))) == "right"
+    assert g.entries()[0]["observed"]["evidence"][0].startswith("Read 0 in off, 1 in left, 2 in right")
+
+
+def test_a_car_has_its_own_script_and_what_cant_be_repeated_is_asked_for_once():
+    title, steps = guide.build_script({"machine": guide.CAR})
+    assert title == "Car or truck" and guide.next_question({"machine": guide.CAR}) is None
+    by = {s.name: s for s in steps}
+    assert by["Gear lever"].positions == ("P", "R", "N", "D") and by["Driver's door"].back == "Close it again"
+    assert steps[0].stage == guide.PARKED and by["Engine speed"].stage == guide.IDLING
+    truck = {s.name: s for s in guide.build_script({"machine": "ic", "hydraulics": "manual", "height": "both"})[1]}
+    assert truck["Mast height"].once and not truck["Seat switch"].once and truck["Seat switch"].back == "Sit down again"
+
+
+def test_a_step_done_once_is_picked_by_watching_and_a_flicker_loses_its_tick():
+    g = guide.Guide([guide.Step("Mast height switch", "Raise the forks", "Hydraulics", once=True)], rest=2.0, do=3.0,
+                    quiet=4.0)
+    m = Machine(g)
+    g.begin(m.t)
+    m.run(4.1)
+    m.run(2.05)
+    m.run(3.05, lift=True)
+    assert g.state == guide.RESULT and [o.key for o in g.offers] == ["ID 288 b1.2"] and not g.offers[0].keep
+    assert "tick the one that follows" in g.message         # nothing is ticked on one sighting alone
+    for lift in (False, True, False, True):                 # the technician works it while watching
+        m.run(0.6, lift=lift)
+    assert g.offers[0].moved == 4 and g.offers[0].keep and g.offers[0].auto
+    for n in range(guide.HUMAN_MOVES + 4):                  # it turns out to flick on its own
+        m.run(0.1, lift=bool(n % 2))
+    assert not g.offers[0].keep

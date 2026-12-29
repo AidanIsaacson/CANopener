@@ -1771,7 +1771,10 @@ def test_guided_profile_builder_on_the_handheld(app_for, monkeypatch):
     assert isinstance(screen, guide_screen.GuideScreen) and ctx.recording
     g = screen.g
     assert g.feed in ctx.session._listeners
+    from canopener.core.fieldwatch import FieldWatch
+    ctx.fieldwatch = g.watch = FieldWatch()
     ctx.session.remove_listener(g.feed)                     # only the frames fed below: the simulator's own
+    monkeypatch.setattr(guide, "LETGO_SECONDS", 0.5)
     g.quiet, g.rest, g.do = 0.4, 0.3, 0.5                   # traffic moves by itself in windows this short
     for _ in range(2):
         app.step([])
@@ -1781,21 +1784,29 @@ def test_guided_profile_builder_on_the_handheld(app_for, monkeypatch):
     def run(seconds, lift=False):
         end = time.time() + seconds
         while time.time() < end:
-            g.feed(CanFrame(0x288, bytes([0, 4 if lift else 0, 0, 0, 0, 0, 0, 0]), False, time.time()))
+            fr = CanFrame(0x288, bytes([0, 4 if lift else 0, 0, 0, 0, 0, 0, 0]), False, time.time())
+            g.feed(fr)
+            g.watch.feed(fr)
             app.step([])
             time.sleep(0.01)
     run(0.45)
     run(0.32)
     assert g.state == guide.DO
-    run(0.6, lift=True)
-    assert g.state == guide.RESULT and [o.cand.key for o in g.offers] == ["ID 288 b1.2"] and not g.offers[0].keep
-    assert "Next" in [k.label for k in screen.softkeys() if k]          # nothing ticked yet
-    labels = [r.label for r in screen.rows.refresh()]
-    assert any(lb.startswith("Which one moved? Work it and watch") for lb in labels)
+    run(0.55, lift=True)
+    assert g.state == guide.LETGO and "Let go" in [r.label for r in screen.rows.refresh()]
+    while g.state != guide.RESULT:                          # let go, and once more
+        run(0.05, lift=g.state == guide.DO)
+    assert [o.cand.key for o in g.offers] == ["ID 288 b1.2"] and g.offers[0].keep and g.offers[0].rounds == 2
+    rows = screen.rows.refresh()
+    labels = [r.label for r in rows]
+    assert "This followed you" in labels
+    assert "followed you 2 of 2 times" in next(r.hint for r in rows if r.label == g.offers[0].label)
     assert any(lb.startswith("Listening:") for lb in labels)
     row = next(i for i, r in enumerate(screen.rows.rows) if r.label == g.offers[0].label)
     screen.rows.view.focus = row
-    app.action(inp.SELECT)                                  # tick it on the screen
+    app.action(inp.SELECT)                                  # it came ticked: off, and on again
+    assert not g.offers[0].keep and "Next" in [k.label for k in screen.softkeys() if k]
+    app.action(inp.SELECT)
     assert g.offers[0].keep and "Keep, next" in [k.label for k in screen.softkeys() if k]
     screen.keep()
     assert g.state == guide.DONE
@@ -1804,10 +1815,11 @@ def test_guided_profile_builder_on_the_handheld(app_for, monkeypatch):
     assert isinstance(app.top, ChoiceDialog)
     app.action(inp.SELECT)
     assert ctx.wait_idle(20) and ctx.capture.state == cap.SAVED
-    assert [m.label for m in ctx.capture.markers] == ["Hands off (learning)", "Lift: get ready", "Lift", "Lift: let go"]
+    assert [m.label for m in ctx.capture.markers] == ["Hands off (learning)", "Lift: get ready", "Lift", "Lift: let go",
+                                                      "Lift: again", "Lift: let go"]
     rec = ctx.capture.meta["guide"]
     assert rec["script"] == "Something else" and rec["steps"][0]["result"] == "kept"
-    assert rec["steps"][0]["kept"] == [{"key": "ID 288 b1.2", "name": "Lift"}]
+    assert rec["steps"][0]["kept"] == [{"key": "ID 288 b1.2", "name": "Lift", "followed": 2}]
     readme = open(os.path.join(ctx.capture.folder, "README.md"), encoding="utf-8").read()
     assert "## Profile builder" in readme and "Lift (ID 288 b1.2)" in readme
     p = profiles.active()
