@@ -123,7 +123,7 @@ def _can_idle(ctx) -> list:
         rows.append(("Adapter", ctx.adapter.text.removeprefix("Adapter "), _LEVELS.get(ctx.adapter.level, "dim")))
     rows.append(("Bitrate", bitrate_label(int(s.get("can.bitrate") or 0)), "text"))
     if not owner(ctx):                  # (on a car it's the car's)
-        rows.append(("Profile", ctx.profile_name(), "text"))
+        rows.append(("Profile", ctx.profile_label(), "text"))
     if s.get("can.listen_only"):
         rows.append(("Listen-only", "on: never transmits", "warn"))
     if s.get("can.second") == "watch" and ctx.other_port() is not None:

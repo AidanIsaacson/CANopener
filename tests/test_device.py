@@ -176,6 +176,99 @@ def test_context_finder_lock_connects(ctx, monkeypatch):
     assert not ctx.finding and ctx.verdict == ("silent", "Nothing heard at any speed")
 
 
+def test_theres_always_a_way_out_of_couldnt_connect(app_for):
+    """Asking a machine the car question, no answer, and a screen that stayed: Back, Start over and leaving the
+    page all lead to the first screen again."""
+    from canopener.core import link
+    from canopener.device.context import VERDICT_NO_ANSWER
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("can")
+    can = app.top
+    for verdict in (VERDICT_NO_ANSWER, link.SILENT, link.ERRORS_ONLY):
+        ctx.verdict = (verdict, "why")
+        app.step([])
+        app.action(inp.BACK)
+        assert ctx.verdict is None and app.top is can       # one step back, not out of the tile
+        assert can.page.softkeys()[0].label == "Auto"
+        ctx.verdict = (verdict, "why")
+        next(k for k in can.page.softkeys() if k.label == "Start over").fn()
+        assert ctx.verdict is None
+        ctx.verdict = (verdict, "why")
+        app.home()
+        assert ctx.verdict is None                          # it doesn't wait there for the next visit
+        app.open_mode("can")
+        can = app.top
+
+
+def test_the_car_tile_doesnt_leave_the_can_tile_on_obd2(app_for):
+    from canopener.core import profiles
+    app = app_for()
+    ctx = app.ctx
+    ctx.set_profile_auto(False)                             # pinned by hand
+    ctx.apply_profile("generic-canopen")
+    app.open_mode("car")
+    assert ctx.protocol == profiles.OBD2
+    app.home()
+    app.open_mode("can")
+    assert ctx.settings.get("profile") == "generic-canopen"
+    ctx.apply_profile("obd2")                               # from before this was remembered
+    ctx.settings.set("can.profile_before_car", "")
+    app.home()
+    app.open_mode("can")
+    assert ctx.protocol == profiles.J1939_CANOPEN
+
+
+def test_a_profile_from_another_machine_isnt_used_on_this_one(ctx, monkeypatch):
+    from canopener.can.frame import CanFrame
+    from canopener.core import autoconnect, profiles
+    from canopener.core.session import Session
+    s = ctx.session = Session(None)
+    now = time.time()
+    for can_id in (0x181, 0x281, 0x381):
+        s.feed(CanFrame(can_id, bytes(8), False, now))
+    truck = {"name": "Truck 7", "protocol": "canopen", "signals": [
+        {"name": f"V{i}", "id": f"0x{i:03X}", "start": 0, "length": 1} for i in (0x181, 0x281, 0x381)]}
+    here = autoconnect.Identity(profiles.CANOPEN, "CANopen machine")
+    profiles.apply(profiles.parse_profile(truck, "truck-7"))
+    ctx._profile_for(here)
+    assert profiles.active().id == "truck-7"                # its own machine: kept
+    other = {**truck, "name": "Truck 9", "signals": [
+        {"name": f"V{i}", "id": f"0x{i:03X}", "start": 0, "length": 1} for i in (0x190, 0x290, 0x390, 0x181)]}
+    profiles.apply(profiles.parse_profile(other, "truck-9"))
+    ctx._profile_for(here)
+    assert profiles.active().id == "generic-canopen" and "another machine (1 of its 4" in ctx.current_toast()
+    # pinned by hand: it stays, and says so
+    ctx.set_profile_auto(False)
+    profiles.apply(profiles.parse_profile(other, "truck-9"))
+    ctx._profile_for(here)
+    assert profiles.active().id == "truck-9" and "is pinned" in ctx.current_toast()
+    # one of your own made for this machine is found and used
+    monkeypatch.setattr(ctx, "_candidates", lambda: [profiles.parse_profile(truck, "truck-7")])
+    monkeypatch.setattr(profiles, "find", lambda pid: profiles.parse_profile(truck, "truck-7"))
+    ctx.identity = here
+    ctx.settings.set("profile.auto", True)
+    ctx._profile_for(here)
+    assert profiles.active().id == "truck-7" and "made for this machine" in ctx.current_toast()
+    ctx.session = None
+
+
+def test_auto_is_the_first_choice_among_the_profiles_and_picking_one_pins_it(app_for):
+    from canopener.core import profiles
+    from canopener.device.screens.connect import pick_profile
+    app = app_for()
+    ctx = app.ctx
+    app.open_mode("can")
+    assert ctx.profile_auto and ctx.profile_label() == "Auto"
+    pick_profile(app)
+    labels = [o[0] for o in app.top.options]
+    assert labels[0].startswith("Auto: pick the protocol") and not any("imulated" in x for x in labels)
+    app.top.on_pick("generic")
+    assert not ctx.profile_auto and ctx.profile_label() == ctx.profile_name() and ctx.protocol == profiles.J1939
+    app.top.on_pick("\0pick")
+    assert ctx.profile_auto and ctx.protocol == profiles.J1939_CANOPEN
+
+
 def test_context_job_errors_become_toasts(ctx):
     ctx.run_job("Exploding", lambda: 1 / 0)
     assert ctx.wait_idle() and "Exploding failed" in ctx.current_toast()
@@ -2351,14 +2444,15 @@ def test_connect_flow_identifies_reads_codes_and_says_why_not(app_for, monkeypat
     # listening gave up on a silent port: why, and what to try (asking transmits, so it asks first)
     ctx.verdict = (link.SILENT, "Nothing heard at any speed")
     app.step([])
-    assert [k.label for k in can.page.softkeys()][:2] == ["Ask vehicle", "Try again"]
+    # on the CAN tile a car is the unlikely answer: it's asked about last
+    assert [k.label for k in can.page.softkeys()] == ["Try again", "Start over", "Settings", "Is it a car?"]
     asked = []
     monkeypatch.setattr(ctx, "ask_vehicle", lambda: asked.append(1) or True)
-    can.page.softkeys()[0].fn()
+    can.page.softkeys()[3].fn()
     assert isinstance(app.top, ConfirmDialog) and "only reads" in app.top.text and not asked
     app.action(inp.SELECT)                                  # Select straight away = No
     assert not asked
-    can.page.softkeys()[0].fn()
+    can.page.softkeys()[3].fn()
     app.action(inp.ROTATE, 1)
     app.action(inp.SELECT)
     assert asked == [1]

@@ -525,9 +525,7 @@ class CarScreen(CanScreen):
         return f"Car · {self.page.title}"
 
     def on_enter(self):
-        ctx = self.ctx
-        if ctx.connection is None and ctx.protocol != profiles.OBD2:
-            # the Car tile talks to cars: the OBD-II profile, said out loud (System > Profile changes it)
-            ctx.apply_profile(profiles.GENERIC[profiles.OBD2])
-            ctx.toast("Car: the OBD-II profile is picked")
-        super().on_enter()
+        # the Car tile talks to cars: the OBD-II profile, said out loud; the CAN tile puts the other one back
+        if self.ctx.for_cars():
+            self.ctx.toast("Car: the OBD-II profile is picked")
+        self.page.on_enter()

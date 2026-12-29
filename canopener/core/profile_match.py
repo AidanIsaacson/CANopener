@@ -20,6 +20,7 @@ from . import profiles
 
 MIN_MATCHED = 2         # messages a profile must have on the bus to be offered at all
 MIN_SHARE = 0.6         # and this share of its messages
+STRANGER = 0.4          # fewer of its messages than this: the profile was made for another machine
 GOOD_SHARE = 0.8        # this or better is worth saying out loud (a toast on connect)
 
 
@@ -79,6 +80,12 @@ def _on_bus(stream, present: dict) -> bool:
     pgn, sa = stream
     have = present.get(pgn)
     return bool(have) and (sa is None or sa in have)
+
+
+def presence(p: profiles.Profile, present: dict) -> tuple[int, int]:
+    """(how many of a profile's own messages are on the bus, how many it has)."""
+    mine = profile_streams(p)
+    return sum(1 for s in mine if _on_bus(s, present)), len(mine)
 
 
 def similar(candidates: list, present: dict) -> list[Similar]:

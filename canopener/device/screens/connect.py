@@ -7,9 +7,9 @@ The page shows one of five states, whichever applies:
   speed, works out what kind of machine it is and reads the codes; nothing is changed.
 * **Listening**: the speeds being tried, one lit, each ticked off with what was heard there.
 * **Working** (connecting, asking the vehicle): a spinner, the step and a bar.
-* **Why not**: when listening gave up, a plain reason (``ctx.verdict``) and what to do next. A
-  silent port (most newer cars) offers **Ask the vehicle**: the standard OBD-II question, after a
-  yes, since it transmits.
+* **Why not**: when listening gave up, a plain reason (``ctx.verdict``) and what to do next: try again,
+  or start over (Back does too, and so does leaving the page). A silent port offers the standard OBD-II
+  question, after a yes, since it transmits: first on the Car tile, last on the CAN tile.
 * **Connected**: what it is, the dashboard lamps, the profile that fits better (offered in place,
   no pop-up), and big tiles for Codes (read by themselves), Live data and the data log.
 
@@ -22,8 +22,9 @@ import time
 import pygame
 
 from ...can import pythoncan
-from ...core import adapter_buses, autoconnect, interfaces, link, profiles
+from ...core import adapter_buses, autoconnect, interfaces, link, machine_profiles, profiles
 from ...core.connection import ELM, ELM_SIM, SOCKETCAN
+from .. import input as inp
 from ..context import (
     AUTO_GIVE_UP,
     BITRATES,
@@ -79,6 +80,44 @@ FD_RATES = (0, 1000000, 2000000, 4000000, 5000000, 8000000)      # CAN FD data-p
 
 def fd_label(b: int) -> str:
     return f"{b / 1e6:g}M" if b else "Off (classic CAN)"
+
+
+AUTO_PICK, AUTO_ONES, TIDY = "\0pick", "\0auto", "\0tidy"      # choices in the profile list that aren't profiles
+
+
+def pick_profile(app):
+    """Which profile to use: the one in use, the ones that fit this bus, your own and the built-in ones. The ones
+    Auto made are behind one line, with a way to clear out the older copies."""
+    ctx = app.ctx
+    found = profiles.arrange(profiles.available_profiles()[0])
+    if ctx.live and ctx.protocol != profiles.OBD2:
+        ctx.check_profiles()
+    top, autos = machine_profiles.picker(found, profiles.active(), ctx.profile_matches if ctx.live else (),
+                                         simulator=ctx.settings.get("can.source") in SIMULATORS)
+    current = AUTO_PICK if ctx.profile_auto else ctx.settings.get("profile")
+
+    def picked(pid):
+        if pid == AUTO_PICK:
+            ctx.set_profile_auto(True)
+            ctx.toast("Profile: Auto. The protocol and the profile are picked for each machine")
+        elif pid == AUTO_ONES:
+            old = machine_profiles.older_copies()
+            opts = [(p.name.removeprefix("Auto: "), p.id) for p in autos]
+            if old:
+                opts.insert(0, (f"Tidy up: put {len(old)} older copies away", TIDY))
+            choose(app, "Machines Auto worked out", opts, current, picked)
+        elif pid == TIDY:
+            n = machine_profiles.tidy()
+            ctx.toast(f"{n} older copies put away (in the profile folder's 'older')")
+        else:
+            ctx.set_profile_auto(False)
+            ctx.apply_profile(pid)
+            ctx.toast(f"Profile: {ctx.profile_name()}, for every machine until you pick Auto again")
+    opts = [("Auto: pick the protocol and profile for each machine", AUTO_PICK)] + [(p.name, p.id) for p in top]
+    if autos:
+        opts.append((f"Machines Auto worked out ({len(autos)})...", AUTO_ONES))
+    choose(app, "Machine profile", opts, current, picked)
+
 
 class ConnectPage(Screen):
     title = "Connect"
@@ -143,17 +182,24 @@ class ConnectPage(Screen):
     def ask_vehicle(self):
         confirm(self.app, "Ask the vehicle?", autoconnect.ASK_WARNING, "Ask", self.ctx.ask_vehicle, danger=False)
 
+    def start_over(self):
+        self.ctx.start_over()
+
+    def on_leave(self):
+        """A 'couldn't connect' doesn't wait here for the next visit."""
+        if self.ctx.verdict is not None:
+            self.ctx.start_over()
+
+    @property
+    def for_cars(self) -> bool:
+        return getattr(self.parent, "HAS_TESTS", False)     # the Car tile's page
+
     def try_again(self):
         self.ctx.verdict = None
         self.connect()
 
     def profile(self):
-        found = profiles.arrange(profiles.available_profiles()[0])
-
-        def picked(pid):
-            self.ctx.apply_profile(pid)
-            self.ctx.toast(f"Profile: {self.ctx.profile_name()}")
-        choose(self.app, "Machine profile", [(p.name, p.id) for p in found], self.ctx.settings.get("profile"), picked)
+        pick_profile(self.app)
 
     def use_suggestion(self, borrow: bool = True):
         ctx = self.ctx
@@ -206,10 +252,12 @@ class ConnectPage(Screen):
         if ctx.busy:
             return [SoftKey("Working…", None, enabled=False)]
         if ctx.verdict is not None:
-            keys = [SoftKey("Try again", self.try_again)]
-            if ctx.verdict[0] == link.SILENT:
-                keys.insert(0, SoftKey("Ask vehicle", self.ask_vehicle))
-            return keys + [SoftKey("Settings", self.manual)]
+            keys = [SoftKey("Try again", self.try_again), SoftKey("Start over", self.start_over),
+                    SoftKey("Settings", self.manual)]
+            if ctx.verdict[0] == link.SILENT:       # on the CAN tile a car is the unlikely answer: last, by name
+                ask = SoftKey("Ask vehicle" if self.for_cars else "Is it a car?", self.ask_vehicle)
+                keys.insert(0 if self.for_cars else 3, ask)
+            return keys
         label = self.connect_label()[0]
         return [SoftKey(label if len(label) <= 18 else "Connect", self.connect), SoftKey("Settings", self.manual)]
 
@@ -253,6 +301,13 @@ class ConnectPage(Screen):
         return SoftKey(page, lambda: self._open(page))
 
     def on_action(self, action, n=1):
+        if action == inp.BACK and self.ctx.connection is None:
+            if self.ctx.verdict is not None:
+                self.start_over()                   # one step back: the Connect page as it was
+                return True
+            if self.ctx.finding:
+                self.ctx.stop_finder()
+                return True
         return self.targets.on_action(action, n)
 
     # --- drawing --------------------------------------------------------------
@@ -386,10 +441,13 @@ class ConnectPage(Screen):
         ui.dot((x + t.pad, card.y + t.touch * .55), t.pad, level)
         ui.text(title, (x + t.pad * 4, card.y + t.touch * .55), "title", "text", max_w=card.right - x - t.pad * 5)
         body = pygame.Rect(x, card.y + t.touch * 1.1, card.w - t.pad * 6, card.h - t.touch * 2.6)
-        ui.paragraph(_advice(kind, text), body, "body", "dim")
-        actions = [("Try again", self.try_again), ("Settings", self.manual)]
+        ui.paragraph(_advice(kind, text, self.for_cars), body, "body", "dim")
+        actions = [("Try again", self.try_again), ("Start over", self.start_over), ("Settings", self.manual)]
         if kind == link.SILENT:
-            actions.insert(0, ("Ask the vehicle (OBD-II)", self.ask_vehicle))
+            if self.for_cars:
+                actions.insert(0, ("Ask the vehicle (OBD-II)", self.ask_vehicle))
+            else:
+                actions.append(("Is it a car? Ask (OBD-II)", self.ask_vehicle))
         row = pygame.Rect(x, card.bottom - t.touch * 1.25, card.w - t.pad * 6, round(t.touch * 1.0))
         n = len(actions)
         w = (row.w - t.pad * (n - 1)) / n
@@ -449,7 +507,7 @@ class ConnectPage(Screen):
                             label, lamps[key], color)
                 lw = 4 * (cw + t.pad // 2) + t.pad
             prof = pygame.Rect(pr.x + lw, pr.y, pr.w - lw, pr.h)
-            ui.button(prof, f"Profile: {ctx.profile_name()}", self.profile)
+            ui.button(prof, f"Profile: {ctx.profile_label()}", self.profile)
             self.targets.add(prof, self.profile)
             y = pr.bottom + t.pad
         # the big three
@@ -577,12 +635,15 @@ def _offer(sug) -> str:
     return " · ".join(bits)
 
 
-def _advice(kind: str, text: str) -> str:
+def _advice(kind: str, text: str, car: bool = True) -> str:
     """The verdict, with what to try next, in plain words."""
     if kind == link.NO_ADAPTER:
         for lead in ("not found. ", "No CAN adapter found. "):     # the title already says so
             text = text.split(lead, 1)[-1]
         return text
+    if kind == link.SILENT and not car:
+        return ("Listened at every speed and heard nothing. Is the key on, and is this the machine's CAN connector? "
+                "Try again listens once more: turn the key on first.")
     if kind == link.SILENT:
         return ("Listened at every speed and heard nothing. The key may be off, or this is a port that only "
                 "answers when a tool asks, like most newer cars. Ask the vehicle sends the standard OBD-II "
@@ -694,9 +755,7 @@ class ConnectionSettings(Screen):
             rows.append(Row("Slower than a wired CAN adapter", level=lambda: "wait",
                             hint="Live data a few times a second; no bus monitor", select=lambda: self.app.push(
                                 InfoDialog(self.app, "Bluetooth OBD", [BLUETOOTH_WARNING]))))
-        found = profiles.arrange(profiles.available_profiles()[0])
-        rows.append(Row("Profile", ctx.profile_name, select=lambda: choose(
-            self.app, "Machine profile", [(p.name, p.id) for p in found], s.get("profile"), self._profile)))
+        rows.append(Row("Profile", ctx.profile_label, select=lambda: pick_profile(self.app)))
         rows.append(Row("Connect at power-on", select=lambda: self._toggle("can.connect_on_start"),
                         check=lambda: s.get("can.connect_on_start")))
         rows.append(Row("Status", kind="header"))
@@ -751,10 +810,6 @@ class ConnectionSettings(Screen):
     def _bluetooth(self):
         from .bluetooth import BluetoothScreen
         self.app.push(BluetoothScreen(self.app))
-
-    def _profile(self, pid):
-        self.ctx.apply_profile(pid)
-        self.ctx.toast(f"Profile: {self.ctx.profile_name()}")
 
     def _connect(self):
         ctx = self.ctx

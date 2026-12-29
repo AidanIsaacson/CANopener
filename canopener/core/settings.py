@@ -50,6 +50,8 @@ DEFAULTS: dict = {
     "car.extended_unconfirmed": False,  # also OBDb's values still being checked for the car's year, marked ?
     "car.extended": "",                 # OBDb signalset for extended live data: "" by make, "-" off (core.obdb)
     "elm.protocol": "0",                # its ATSP protocol: "0" searches, "6" = CAN 11-bit 500k, "A" = J1939 ...
+    "profile.auto": True,               # pick protocol and profile for each machine (False: "profile" is pinned)
+    "can.profile_before_car": "",       # what the CAN tile used before the Car tile picked the OBD-II profile
     "car.listen": True,                 # hear what a known model broadcasts between questions (core.car_bus)
     "elm.bus": "",                      # a plugin's bus setup id (core.adapter_buses), "" = none
     "bluetooth.names": {},              # address -> the name you gave the adapter

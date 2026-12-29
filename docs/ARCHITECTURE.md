@@ -380,6 +380,10 @@ exercise the real backend.
   heard as the profile's `detect` list. Screens: the desktop's Network tab (banner, rows) and Codes
   tab (banner when something's wrong, `gui/module_check.py`), the handheld's Bus and Codes pages
   (`DeviceContext.roster`, checked once a second); CLI `modules`.
+* **Auto's own profiles** (`core/machine_profiles.py`): `save` writes one per machine, told by its modules
+  (`fingerprint`: node, vendor, product, hardware; `SAME` of them), and merges a run that got fewer answers into what was
+  known. `older_copies` / `tidy` put away the ones from when every run added one; `picker` is what a profile list shows. The
+  handheld picks the profile per machine unless one is pinned (`profile.auto`, `DeviceContext._profile_for`).
 * **Which profile fits** (`core/profile_match.py`): `similar` ranks profiles by how many of their
   own proprietary messages (J1939 0xFF00-0xFFFF and Proprietary A, 11-bit IDs) and recorded
   streams are on the bus; the handheld checks once a few seconds into a connection

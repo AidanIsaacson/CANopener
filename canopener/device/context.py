@@ -24,6 +24,7 @@ from ..core import (
     identity,
     interfaces,
     link,
+    machine_profiles,
     meters,
     observed,
     profile_match,
@@ -2108,6 +2109,8 @@ class DeviceContext:
             return                              # CANopen heartbeats come about once a second: wait for one
         self._identify_done = True
         self.identity = ident
+        if self._auto_wanted and ident.protocol is not None:
+            self._profile_for(ident)
         pid = autoconnect.generic_for(ident, profiles.active())
         if pid:
             self._switch_protocol(pid, ident)
@@ -2117,6 +2120,54 @@ class DeviceContext:
         elif ident.std_only and self.protocol != profiles.OBD2 and self.can_transmit and \
                 self.connection.kind not in (ELM, ELM_SIM):
             self._try_obd()
+
+    @property
+    def profile_auto(self) -> bool:
+        """The profile is picked for each machine (the default), not pinned to one."""
+        return bool(self.settings.get("profile.auto"))
+
+    def profile_label(self) -> str:
+        """The profile in use, for a button: "Auto" before a machine is there to pick one for."""
+        if not self.profile_auto:
+            return self.profile_name()
+        p = profiles.active()
+        waiting = self.connection is None or p is None or p.id in profiles.GENERIC.values()
+        return "Auto" if waiting else self.profile_name() if p.by_auto else f"Auto: {self.profile_name()}"
+
+    def set_profile_auto(self, on: bool):
+        """Pick the profile for each machine again, starting with this one; or keep the one in use."""
+        self.settings.set("profile.auto", bool(on))
+        if not on or self.protocol == profiles.OBD2:
+            return
+        if self.live and self.identity.protocol is not None:
+            self._profile_for(self.identity)
+        elif self.connection is None:
+            self.apply_profile(profiles.GENERIC[profiles.J1939_CANOPEN])
+
+    def _profile_for(self, ident):
+        """The profile for the machine this bus is: one of yours made for it (most of its own messages are
+        here), else the generic one for what it speaks, which Auto then fills in. One that was made for another
+        machine doesn't stay: its names would sit on the wrong values. A pinned profile is only spoken about."""
+        p, present = profiles.active(), profiles.present_pgns(self.session)
+        here, own = profile_match.presence(p, present) if p is not None else (0, 0)
+        stranger = own >= profile_match.MIN_MATCHED and here < profile_match.STRANGER * own
+        if not self.profile_auto:
+            if stranger:
+                self.toast(f"{p.name} is pinned, but it's for another machine ({here} of its {own} messages are "
+                           "here). Profile > Auto picks one for each machine")
+            return
+        mine = [m for m in profile_match.similar(self._candidates(), present)
+                if m.share >= profile_match.GOOD_SHARE and not m.profile.by_auto and not m.profile.builtin]
+        if mine:
+            if p is None or mine[0].profile.id != p.id:
+                self.apply_profile(mine[0].profile.id)
+                self.toast(f"Using {self.profile_name()}: it was made for this machine")
+            return
+        generic = profiles.GENERIC[ident.protocol]
+        if p is None or stranger or p.protocol != ident.protocol and p.id != generic:
+            self.apply_profile(generic)
+            if stranger:
+                self.toast(f"{p.name} is for another machine ({here} of its {own} messages are here): not used")
 
     def _try_obd(self):
         """Ask Mode 01 PID 00 on the bus we're on: does a car answer? (A standard OBD-II read.)"""
@@ -2279,6 +2330,29 @@ class DeviceContext:
         self.verdict = None
         self.connect()
 
+    def for_machines(self):
+        """The CAN tile is open with nothing connected: if the Car tile left its OBD-II profile, put back what
+        was in use before (a machine's), or the profile that suits any machine."""
+        if self.connection is not None or self.busy or self.finding or self.protocol != profiles.OBD2:
+            return
+        before = "" if self.profile_auto else self.settings.get("can.profile_before_car")
+        if not before or profiles.find(before) is None:
+            before = profiles.GENERIC[profiles.J1939_CANOPEN]
+        self.apply_profile(before)
+
+    def for_cars(self) -> bool:
+        """The Car tile is open with nothing connected: the OBD-II profile. True when that's a change."""
+        if self.connection is not None or self.protocol == profiles.OBD2:
+            return False
+        self.settings.set("can.profile_before_car", self.settings.get("profile") or "")
+        self.apply_profile(profiles.GENERIC[profiles.OBD2])
+        return True
+
+    def start_over(self):
+        """Leave 'couldn't connect' behind: back to the Connect page's first screen."""
+        self.verdict = None
+        self._auto_pending = False
+
     # --- Auto (core.auto): work out the machine, every step on screen ---
     @property
     def auto_running(self) -> bool:
@@ -2328,15 +2402,19 @@ class DeviceContext:
             return
         doc = machine.profile_doc()
         active = profiles.active()
-        if doc is not None and (active is None or active.replaceable):
+        path = None
+        if doc is not None:
             try:
-                path = observed.save_profile(doc)
+                path = machine_profiles.save(machine)       # one per machine: this run brings it up to date
             except (OSError, profiles.ProfileError) as e:
                 self.auto_lines.append(f"!! The PDO layout couldn't be saved as a profile: {e}")
-            else:
+        if doc is not None and (active is None or active.replaceable):
+            if path is not None:
                 self.apply_profile(os.path.splitext(os.path.basename(path))[0])
                 self.auto_lines.append(f"OK Using the nodes' own PDO layout: {self.profile_name()}")
         elif doc is not None:
+            if path is not None and active.extends == os.path.splitext(os.path.basename(path))[0]:
+                self.apply_profile(active.id)               # yours is built on it: take in what's new
             self.auto_lines.append(f"   Kept {self.profile_name()} (picked for this machine); "
                                    "the nodes' PDO layout is in the report")
         if self.result is not None and any(m.answered for m in machine.modules):
@@ -2506,8 +2584,11 @@ class DeviceContext:
         return path
 
     def _candidates(self) -> list:
-        """The profiles on the unit worth comparing with this bus: the same kind of machine."""
+        """The profiles on the unit worth comparing with this bus: the same kind of machine, and the
+        simulator's only with the simulator."""
         found = profiles.arrange(profiles.available_profiles()[0])
+        if self.connection is None or self.connection.kind not in SIMULATORS:
+            found = [p for p in found if not p.id.startswith("sim-")]
         kind = self.identity.protocol or (profiles.OBD2 if self.protocol == profiles.OBD2 else None)
         return autoconnect.same_kind(found, kind)
 

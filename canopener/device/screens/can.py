@@ -831,6 +831,7 @@ class CanScreen(Screen):
             self.page.on_enter()
 
     def on_enter(self):
+        self.ctx.for_machines()
         self.page.on_enter()
 
     def on_leave(self):

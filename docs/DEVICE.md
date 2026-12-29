@@ -140,9 +140,9 @@ been set by hand in **Connection settings**):
    plain reason and what to do. *No adapter found*; *Only errors on the wires* (CAN-H and CAN-L
    swapped, or an unusual speed); *The signal comes and goes* (a loose plug); or *Nothing heard on
    this port*: the key is off, or it's a port that only answers when a tool asks, like most newer
-   cars. That one offers **Ask the vehicle (OBD-II)**: the standard OBD-II question every car
-   answers, at 500k and then 250k. It sends (it's a read: nothing is changed), so it asks first,
-   with **No** as the default.
+   cars. That one offers to **Ask the vehicle (OBD-II)** (on the CAN tile, last: *Is it a car?*): the standard
+   OBD-II question every car answers, at 500k and then 250k. It sends (it's a read: nothing is changed), so
+   it asks first, with **No** as the default. **Start over** or **Back** leads to the first screen again.
 3. **Connected.** A summary: what the machine is (*J1939 machine*, *CANopen machine (3 nodes)*,
    *OBD-II vehicle*, worked out from its traffic in a couple of seconds), the speed and how many
    modules answered, the dashboard lamps, and three big tiles: **Codes** (read by themselves: a
@@ -151,8 +151,10 @@ been set by hand in **Connection settings**):
    from yesterday on a J1939 machine), it switches to the right generic profile and says so; plain
    11-bit traffic gets the OBD-II question too, in case it's a car. A known profile that fits
    this bus better is offered on the summary (**Use it** / **Not now**), not in a pop-up; profiles
-   for another kind of machine (a machine's profile for a car) are never offered. **Profile** on
-   the summary picks one by hand.
+   for another kind of machine (a machine's profile for a car) are never offered. **Profile** is on
+   **Auto**: the protocol and the profile are picked for each machine, one of your own that was made for it
+   first. Pick one from the list to pin it for every machine, until you pick **Auto** again. The ones Auto
+   made (one per machine) are behind a line of their own, with **Tidy up** for older copies.
 4. **Auto works the machine out.** As soon as it's clear what the machine speaks, Auto asks
    the modules themselves, one step at a time, on a card under the machine's name (a spinner and
    the step it's on; **Steps** lists every one as it happens, **Stop** ends it early and keeps what
@@ -165,7 +167,7 @@ been set by hand in **Connection settings**):
    values mapped · complete*, or what it couldn't find out), **Details** shows it module by module
    with every step, and the same report is saved in `~/canopener/auto/`. The values the PDO maps
    describe become a profile (*Auto: CANopen machine (5 nodes) ...*) that Live data uses straight
-   away, unless you'd picked a profile for this machine yourself. Auto only reads, the codes are
+   away. There's one per machine: running Auto again brings it up to date. Auto only reads, the codes are
    read after it, and in listen-only it only listens and says what it couldn't ask. 11-bit traffic
    that nothing shows to be CANopen (a heartbeat, or modules reading each other's objects) isn't asked anything (those IDs may only look like CANopen); the card
    then offers **Ask anyway**, after a yes, which asks just the node numbers its IDs point to.

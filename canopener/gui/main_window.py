@@ -1089,7 +1089,7 @@ class MainWindow(QtWidgets.QMainWindow):
     def _auto_finished(self, machine):
         """Use the nodes' own PDO layout as the profile when the one in use is a generic one (a
         profile picked for this machine is kept: the layout is in the report)."""
-        from ..core import observed
+        from ..core import machine_profiles
         if self.ctx.session is None:
             return
         doc = machine.profile_doc()
@@ -1100,7 +1100,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.conn_panel.auto.note(f"Kept {active.name} (picked for this machine); the PDO layout is in Details")
             return
         try:
-            path = observed.save_profile(doc)
+            path = machine_profiles.save(machine)       # one per machine: this run brings it up to date
         except (OSError, profiles.ProfileError) as e:
             self.conn_panel.auto.note(f"The PDO layout couldn't be saved as a profile: {e}")
             return

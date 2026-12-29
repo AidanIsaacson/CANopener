@@ -60,6 +60,16 @@ From a Hyster-Yale electric rider (2026-12-29), a truck that sends no heartbeats
   a warning, and a module that only speaks when asked no longer *goes quiet*.
 - **Hyster's own code numbers.** The supervisor's codes show as the truck shows them (*Hyster 9004*, not *EMCY 232C*). More
   Zapi controllers are recognised (ones that spell their maker *Zapi*, and the ACE2's *AE2M* and *AEP2*).
+- **Profile: Auto.** The first choice in the profile list, and the default: the protocol and the profile are picked for each
+  machine. One of your own that was made for this machine is found and used; one made for another machine doesn't stay
+  in use, with its names on the wrong values. Picking a profile pins it, for every machine, until you pick Auto again.
+- **One profile per machine.** Auto saved a new one, named by the minute, every time it ran. Now a machine has one, which
+  each run brings up to date. The profile list shows the one in use, the ones that fit this bus, your own and the
+  built-in ones; what Auto made is behind one line, with **Tidy up** to put the older copies away (into the profile
+  folder's *older*: nothing is deleted).
+- **A way out of "couldn't connect".** **Start over** and **Back** lead to the first screen, and it isn't still there when you
+  come back. On the CAN tile the question for a car (OBD-II) comes last, and the Car tile no longer leaves CAN on
+  the OBD-II profile.
 - **A log started before connecting** takes the bus in once you connect. It used to stay empty, with *REC* on the screen.
 - **Codes** counts active and stored apart, and marks a code from a module that doesn't answer any more as read
   earlier. Values from the simulator's profiles are no longer suggested for a real machine.
