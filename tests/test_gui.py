@@ -2189,3 +2189,59 @@ def test_codes_are_read_when_auto_is_done(app, tmp_path, monkeypatch):
     assert "Status" in codes.detail.toPlainText() and codes.jam.isHidden()
     w.disconnect()
     w.close()
+
+
+def test_truck_battery_alarm_on_the_desktop(app, tmp_path, monkeypatch):
+    from canopener.can.backends import VirtualBackend, VirtualBus
+    from canopener.can.frame import CanFrame
+    from canopener.core import profiles, sound
+    from canopener.core.session import Session
+    heard = []
+    monkeypatch.setattr(sound, "play", lambda cue, **k: heard.append(cue) or True)
+    w = _own_window(tmp_path, monkeypatch)
+    w.show()
+    pump(app, 0.5)
+    w.timer.stop()
+    profiles.apply(profiles.parse_profile({"name": "Truck", "protocol": "canopen", "signals": [
+        {"name": "Battery voltage", "id": "0x181", "start": 4, "length": 2, "scale": 0.01, "unit": "V"}]}, "truck"))
+    s = w.ctx.session = Session(VirtualBackend(VirtualBus(), "truck"))
+    clock = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+
+    def run(volts, secs):
+        for _ in range(int(secs / 0.25)):
+            clock[0] += 0.25
+            s.feed(CanFrame(0x181, bytes(4) + round(volts * 100).to_bytes(2, "little") + bytes(2), False, clock[0]))
+            w.live.sample()
+            w.pack.tick()
+            w.live.refresh()
+    w.tabs.setCurrentWidget(w.codes)
+    run(36.4, 4)
+    assert w.pack.watch.found == 36 and w.pack.isHidden() and not heard
+    run(28.6, 1)
+    assert heard == ["alert"] and not w.pack.isHidden()
+    assert w.pack.head.text().startswith("Battery low: 28.6 V") and "36 V truck" in w.pack.why.text()
+    w.pack.ok_btn.click()
+    run(28.6, 1)
+    assert w.pack.isHidden() and w.live.model.alarm                             # dismissed: five minutes' quiet
+    clock[0] += 300
+    run(28.6, 1)
+    assert not w.pack.isHidden() and heard == ["alert"]                         # back, without the sound
+    w.pack.view_btn.click()
+    assert w.tabs.currentWidget() is w.live and len(w.live.plotted) == 1 and w.pack.isHidden()
+    w.pack.watch._quiet_until = 0.0
+    w.live.refresh()
+    run(28.6, 0.5)
+    assert w.pack.isHidden() and w.live.shows_alarm() and heard == ["alert"]    # the row itself is red
+    key = next(iter(w.live.model.alarm))
+    red = w.live.table.item(w.live.row_of[key], 1).background().color().name()
+    run(36.0, 12)
+    assert red == "#c92a2a" and not w.live.model.alarm
+    assert w.live.table.item(w.live.row_of[key], 1).background().color().name() != red
+    off = next(a for a in w.pack_menu.actions() if a.text() == "No alarm")
+    off.trigger()
+    run(28.0, 2)
+    assert w.pack.watch.alarm is None and heard == ["alert"]
+    w.ctx.session = None
+    w.close()
+    profiles.apply(None)

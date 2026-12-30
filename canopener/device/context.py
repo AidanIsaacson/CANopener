@@ -27,6 +27,7 @@ from ..core import (
     machine_profiles,
     meters,
     observed,
+    pack_voltage,
     profile_match,
     profiles,
     roster,
@@ -129,6 +130,9 @@ class DeviceContext:
         self.session = None
         self.j1939_live = LiveData()
         self.second_live = LiveData()       # the watched second bus's values (listen-only), shown beside
+        self.pack = pack_voltage.PackWatch()        # an electric truck's battery: too low while it's being read
+        self._pack_session, self._pack_t = None, 0.0
+        self.pack_on_screen = False         # Live is showing the low value itself: no notice over it
         self.fieldwatch = FieldWatch()      # every field on the bus, live (the builder and the bus explorer)
         self.share_failed: set = set()      # profiles (ids) whose last share failed: offered again
         self.profile_matches: list = []     # known profiles this bus looks like (core.profile_match)
@@ -1931,12 +1935,29 @@ class DeviceContext:
                     self.j1939_live.sample(s)
             self._sample_second()
             self.meter_live.sample(self.hub)
+        self._watch_pack(now)
         self._update_link(now)
         self._keep_asking()
         st = self.obd_streamer
         if self._stream_wanted and st is not None and not st.running and not self.busy and self.live \
                 and self.obd_client is not None and self.obd_client.available:
             self.toggle_obd_stream()
+
+    def _watch_pack(self, now: float):
+        """An electric truck's battery voltage, on any page and with Hold on (``core.pack_voltage``)."""
+        s = self.session
+        if s is not self._pack_session:
+            self._pack_session = s
+            self.pack.reset()
+        if now - self._pack_t < SAMPLE_EVERY:
+            return
+        self._pack_t = now
+        live = self.live and self.protocol != profiles.OBD2
+        setting = self.settings.get(pack_voltage.SETTING)
+        if self.pack.update(pack_voltage.readings(s) if live else {}, now, setting):
+            self.cue("truck_volts")
+            self.note(". ".join(self.pack.text(setting)))
+        self.j1939_live.alarm = self.pack.low | self.pack.marked
 
     def second_codes(self) -> tuple[list, list]:
         """The codes the watched bus is sending by itself right now (J1939 DM1 broadcasts, CANopen

@@ -161,13 +161,15 @@ def digits_px(ui, texts, px: int, max_w: int) -> int:
 def draw_value_tile(ui, r, model, row, system: str, focused: bool = False, source: str = ""):
     t = ui.theme
     value, unit, lohi, bad = fmt_value(model, row, system)
-    ui.panel(r, "panel", t.radius * 2)
+    alarm = row.key in getattr(model, "alarm", ())      # the whole tile in red: it has to be seen
+    dim, faint = ("on_bad", "on_bad") if alarm else ("dim", "faint")
+    ui.panel(r, "bad" if alarm else "panel", t.radius * 2)
     if focused:
         ui.fill(r, "focus", t.radius * 2, max(3, t.pad // 2))
     pad = t.pad
-    ui.text(row.sig.name, (r.x + pad, r.y + pad), "body", "dim", valign="top", max_w=r.w - 2 * pad)
+    ui.text(row.sig.name, (r.x + pad, r.y + pad), "body", dim, valign="top", max_w=r.w - 2 * pad)
     if source:
-        ui.text(source, (r.right - pad, r.y + pad + t.font("body").get_linesize()), "small", "faint",
+        ui.text(source, (r.right - pad, r.y + pad + t.font("body").get_linesize()), "small", faint,
                 align="right", valign="top", max_w=r.w - 2 * pad)
     roomy = r.h > t.touch * 4.5                         # an enlarged tile: bigger digits, a taller trace
     # the digits as big as the tile allows (they're read from arm's length), up to the enlarged size
@@ -177,17 +179,17 @@ def draw_value_tile(ui, r, model, row, system: str, focused: bool = False, sourc
     # sized for the lowest and highest seen too, so the digits don't change size as the value moves
     px = digits_px(ui, [value, *(lohi.split(" - ") if row.lo is not None and lohi else ())], px,
                    r.w - 2 * pad - t.touch)
-    vr = ui.text(value, (r.x + pad, r.y + r.h * (.33 if roomy else .48)), "huge", "dim" if unit == RAW else
-                 "bad" if bad else "text", px=px,
+    vr = ui.text(value, (r.x + pad, r.y + r.h * (.33 if roomy else .48)), "huge", "on_bad" if alarm else
+                 "dim" if unit == RAW else "bad" if bad else "text", px=px,
                  max_w=r.w - 2 * pad - t.touch)
     if unit:
-        ui.text(unit, (vr.right + pad // 2, vr.bottom - t.pad), "body", "dim", valign="center")
+        ui.text(unit, (vr.right + pad // 2, vr.bottom - t.pad), "body", dim, valign="center")
     small = t.font("small").get_linesize()
     top = r.y + r.h * (.52 if roomy else .68)           # the trace ends above the min - max line
     spark = pygame.Rect(r.x + pad, top, r.w - 2 * pad, max(4, r.bottom - pad - small - top))
-    ui.sparkline(spark, trace_points(row, system), "warn" if bad else "accent")
+    ui.sparkline(spark, trace_points(row, system), "on_bad" if alarm else "warn" if bad else "accent")
     if lohi:
-        ui.text(lohi, (r.right - pad, r.bottom - pad - small // 2), "small", "faint", align="right", valign="center")
+        ui.text(lohi, (r.right - pad, r.bottom - pad - small // 2), "small", faint, align="right", valign="center")
 
 
 class LivePage(Screen):
@@ -328,6 +330,14 @@ class LivePage(Screen):
         ctx.live_opened()                  # a car only sends values when asked: ask while the page is open
         if ctx.focus_code is not None:
             self._take_code_focus()
+
+    def show_values(self, keys):
+        """These values big, before any others that are picked (the battery notice's View)."""
+        model = self.ctx.j1939_live
+        keys = [k for k in keys if k in model.rows]
+        if keys:
+            model.selected[:] = keys + [k for k in model.selected if k not in keys]
+            self.big, self.saved.zoom, self.grid.focus = True, None, 0
 
     def _take_code_focus(self):
         """A fault code's values (``core.code_live``): picked and shown big, the code's own
@@ -563,6 +573,7 @@ class LivePage(Screen):
         for i, ((m, k), r) in enumerate(zip(items, tiles)):
             if r.colliderect(rect):
                 draw_value_tile(ui, r, m, m.rows[k], system, i == self.grid.focus, m.source_label(m.rows[k].sa))
+                self.ctx.pack_on_screen |= k in getattr(m, "alarm", ())
                 ui.hit(r.clip(rect), lambda i=i: self._tap_tile(i, items))
         ui.surface.set_clip(clip)
         if total > rect.h:
@@ -614,7 +625,7 @@ class LivePage(Screen):
             else:
                 empty_state(ui, rect, "Nothing decoded yet", "Values show up as the machine sends them.")
             return
-        t = ui.theme
+        t, ctx = ui.theme, self.ctx
         unit_w, self._unit_w = getattr(self, "_unit_w", 0) or t.touch, 0       # from the last frame
         names = [e[0].rows[e[1]].sig.name for e in self.entries if isinstance(e, tuple)]
         heads = Counter(n.partition(": ")[0] for n in names if ": " in n)
@@ -651,7 +662,9 @@ class LivePage(Screen):
                 return
             m, k = e
             row = m.rows[k]
-            ui.panel(inner, "panel", t.radius)
+            alarm = k in getattr(m, "alarm", ())            # too low: the whole row in red
+            ctx.pack_on_screen |= alarm
+            ui.panel(inner, "bad" if alarm else "panel", t.radius)
             if focused:
                 ui.fill(inner, "focus", t.radius, max(2, t.pad // 3))
             box = pygame.Rect(0, 0, t.touch * .5, t.touch * .5)
@@ -662,10 +675,10 @@ class LivePage(Screen):
                 self._unit_w = max(self._unit_w, t.font("small").size(unit)[0])
             # the units in a column just wide enough for the widest, each value right beside its unit
             vx = inner.right - t.pad * 2 - unit_w
-            ui.text(unit, (inner.right - t.pad, inner.centery), "small", "dim", align="right")
+            ui.text(unit, (inner.right - t.pad, inner.centery), "small", "on_bad" if alarm else "dim", align="right")
             raw = unit == RAW
-            vr = ui.text(value, (vx, inner.centery), "body" if raw else "big", "dim" if raw else "bad" if bad else
-                         "text", align="right", max_w=round(inner.w * .3))
+            vr = ui.text(value, (vx, inner.centery), "body" if raw else "big", "on_bad" if alarm else
+                         "dim" if raw else "bad" if bad else "text", align="right", max_w=round(inner.w * .3))
             name_w = vr.left - box.right - 3 * t.pad
             title, reading = split_name(row.sig.name, shared)
             src = m.source_label(row.sa)
@@ -673,12 +686,14 @@ class LivePage(Screen):
                 reading = ""
             if UNNAMED.match(title):
                 title += " (no name yet)"
-            ui.text(title, (box.right + t.pad, inner.y + inner.h * .36), "body", "text", max_w=name_w)
+            ui.text(title, (box.right + t.pad, inner.y + inner.h * .36), "body", "on_bad" if alarm else "text",
+                    max_w=name_w)
             src = "" if self.grouping == GROUP_SOURCE else src      # the heading says it
             note = getattr(row.sig, "note", "")       # a profile's caveat, first: it's what a reader needs
             ours = getattr(row.sig, "ours", "")       # an OBDb value we added or corrected: on what evidence
             sub = "   ".join(x for x in (f"! {note}" if note else "", f"ours: {ours}" if ours else "", src, reading,
                                          lohi) if x)
-            ui.text(sub, (box.right + t.pad, inner.y + inner.h * .76), "small", "faint", max_w=name_w)
+            ui.text(sub, (box.right + t.pad, inner.y + inner.h * .76), "small", "on_bad" if alarm else "faint",
+                    max_w=name_w)
 
         self.view.draw(ui, rect, len(self.entries), round(t.row * 1.15), draw_row, self.toggle)

@@ -7,6 +7,7 @@ Installing: [INSTALL.md](INSTALL.md).
 * [Equipment and trucks (J1939)](#equipment-and-trucks-j1939)
 * [Battery trucks and controllers (CANopen)](#battery-trucks-and-controllers-canopen)
 * [Cars and light trucks (OBD-II)](#cars-and-light-trucks-obd-ii)
+* [The truck's battery voltage](#the-trucks-battery-voltage)
 * [Machine profiles](#machine-profiles)
 * [Naming things CANopener doesn't know](#naming-things-canopener-doesnt-know)
 * [Recording a job (the Log tool)](#recording-a-job-the-log-tool)
@@ -287,6 +288,30 @@ is quick from the start. **Forget what this car refused** asks for everything ag
 **Vehicle Scan**; handheld: **Car > Scan > More...**). While streaming, the ticked values come first
 (the maker's own too); with **Hide unticked** (handheld: **Picked only** or **Grid**) the others are asked
 one at a time in the background.
+
+## The truck's battery voltage
+
+On an electric truck, a battery that sags under load causes communication and logic faults that come and go. So whenever a
+battery, keyswitch or supply voltage is being read, CANopener watches it:
+
+| Battery | Read when connected | Alarm under |
+|---|---|---|
+| 24 V | 18 to 28.5 V | 20 V |
+| 36 V | 28.5 to 42 V | 30 V |
+| 48 V | 42 to 60 V | 40 V |
+
+That's about 1.7 V a cell on lead-acid, too low even for a truck working hard. The alarm is a short warble, the value in red
+on **Live Data**, and a red notice in the corner on any other page, with the lowest reading. A dip has to last 0.3 s, or two
+readings in a row where they come slower, so one odd reading doesn't set it off.
+
+**View** on the notice opens the battery's readings on **Live Data**; **Yeah, ok** just closes it. After either, no notice
+comes up for five minutes, even if the voltage recovers and dips again. If it's low after that the notice is back, without
+the sound, which stays off until you connect again. Low values stay red on **Live Data** throughout.
+
+A voltage the truck only gives when asked is read, and watched, while **Live Data** is open, about once a second: a shorter
+dip can be missed. A battery that's nearly flat, or on charge, when you connect can be taken for the wrong one: pick it under
+**Settings > Truck battery alarm** (handheld: **System > Sound > Truck battery low alarm**), or turn the alarm off there.
+Machines with an engine are left alone, since a starter pulls a good battery lower than this.
 
 ## Machine profiles
 

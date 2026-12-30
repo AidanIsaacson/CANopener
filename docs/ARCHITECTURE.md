@@ -380,6 +380,9 @@ exercise the real backend.
   heard as the profile's `detect` list. Screens: the desktop's Network tab (banner, rows) and Codes
   tab (banner when something's wrong, `gui/module_check.py`), the handheld's Bus and Codes pages
   (`DeviceContext.roster`, checked once a second); CLI `modules`.
+* **The truck's battery** (`core/pack_voltage.py`): `readings` picks the battery voltages out of the session by name, `PackWatch`
+  decides which battery it is, when it's too low and when it's over. `DeviceContext._watch_pack` and `gui/pack_notice.py` feed
+  it on every tick; `LiveData.alarm` is the rows to draw in red.
 * **Asking without getting in the way** (`core/manners.py`): one `Manners` per session hears who else asks the CANopen
   nodes (a display, a telematics box). `CanopenClient` and `SdoStreamer` wait for its answers, `others_asking` puts it in
   the clear's warning. `canopen.jam` tells a bus flooded with NMT orders from a machine that's merely quiet.

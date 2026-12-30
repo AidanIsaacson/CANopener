@@ -24,6 +24,7 @@ from .widgets import StripChart, item, setup_table
 COLS = ["Plot", "Signal", "Group", "Value", "Unit", "Min", "Max", "Source", "PGN", "SPN", "Age"]
 C_PLOT, C_NAME, C_GROUP, C_VALUE, C_UNIT, C_MIN, C_MAX, C_SRC, C_PGN, C_SPN, C_AGE = range(len(COLS))
 ALL_GROUPS = "All groups"
+ALARM = "#c92a2a"           # a row that must be seen: the truck's battery is too low
 STALE_AFTER = 3.0
 
 
@@ -36,6 +37,7 @@ class LiveTab(QtWidgets.QWidget):
         super().__init__(parent)
         self.ctx = ctx
         self.model = model if model is not None else LiveData()
+        self._red: set = set()                  # rows drawn as alarms
         self.prefix = settings_prefix
         self.empty_text = empty_text
         # The model's own containers (cleared in place), under the names the tab always used.
@@ -252,6 +254,7 @@ class LiveTab(QtWidgets.QWidget):
             self.streamer.todo = todo
 
     def _rebuild_table(self):
+        self._red.clear()
         t = self.table
         t.blockSignals(True)
         t.clearSpans()
@@ -353,12 +356,20 @@ class LiveTab(QtWidgets.QWidget):
                 it = t.item(i, c)
                 if it is not None and it.text() != text:
                     it.setText(text)
+            alarm = key in getattr(self.model, "alarm", ())
+            if alarm != (key in self._red):                 # too low right now: the whole row in red
+                self._red.symmetric_difference_update({key})
+                for c in range(t.columnCount()):
+                    if t.item(i, c) is not None:
+                        t.item(i, c).setBackground(QtGui.QBrush(QtGui.QColor(ALARM)) if alarm else QtGui.QBrush())
+                        t.item(i, c).setForeground(QtGui.QColor("white") if alarm else
+                                                   self.palette().color(QtGui.QPalette.ColorRole.Text))
             it = t.item(i, C_VALUE)
             if it is not None and getattr(sig, "is_text", False):
                 tip = "Recent messages, newest last:\n" + "\n".join(f"  {m}" for m in r.recent) if r.recent else ""
                 if it.toolTip() != tip:
                     it.setToolTip(tip)
-            if it is not None:
+            if it is not None and not alarm:
                 if stale:
                     it.setForeground(QtGui.QColor("gray"))
                 elif sig.out_of_range(r.value):
@@ -371,6 +382,13 @@ class LiveTab(QtWidgets.QWidget):
         self.chart.update()
 
     # ------------------------------------------------------------------
+    def shows_alarm(self) -> bool:
+        """Whether a value that's too low is on the screen here, so nothing has to pop up over it."""
+        t = self.table
+        high = t.viewport().height()
+        rows = [self.row_of[k] for k in getattr(self.model, "alarm", ()) if k in self.row_of]
+        return self.isVisible() and any(not t.isRowHidden(i) and 0 <= t.rowViewportPosition(i) < high for i in rows)
+
     def _sync_groups(self):
         groups = self.model.groups()
         have = [self.group.itemText(i) for i in range(1, self.group.count())]

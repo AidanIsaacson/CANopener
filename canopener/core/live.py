@@ -68,6 +68,7 @@ class LiveData:
         self.rows: dict[tuple, LiveRow] = {}
         self.order: list[tuple] = []          # first-seen order
         self.selected: list[tuple] = []       # picked by the user, in the order picked
+        self.alarm: set[tuple] = set()        # rows to make stand out: too low right now (core.pack_voltage)
 
     def clear(self):
         """Forget everything (in place, so views holding these containers stay valid)."""

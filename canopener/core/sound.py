@@ -75,6 +75,7 @@ EVENTS = [
     ("cal_saved", "Calibration: channel saved", "double"),
     ("error", "Something failed", "low"),
     ("battery", "Battery low", "double"),
+    ("truck_volts", "Truck's battery voltage too low", "alert"),
     ("game_clear", "Game: circuit or row cleared", "click"),
     ("game_over", "Game over", "falling"),
     ("game_level", "Game: next level, or a puzzle solved", "rising"),

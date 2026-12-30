@@ -305,11 +305,11 @@ class ConnectionPanel(QtWidgets.QDockWidget):
         if self.source.currentData() != cur:
             self.source.currentIndexChanged.emit(self.source.currentIndex())
 
-    def cue(self, name: str, link_status: bool = False):
-        """Play a sound cue on the speaker and/or buzzer (Settings > Sound cues), if that kind is on:
-        ``link_status`` cues (traffic lost / back while connected) have their own checkbox, the
-        signal finder's lock-on chime another. Falls back to the system beep when nothing played."""
-        if not (self.link_sound if link_status else self.sound).isChecked():
+    def cue(self, name: str, link_status: bool = False, always: bool = False):
+        """Play a sound cue on the speaker and/or buzzer (Settings > Sound cues), if that kind is on: ``link_status``
+        cues (traffic lost / back while connected) have their own checkbox, the signal finder's lock-on chime another
+        (``always``: neither decides). Falls back to the system beep when nothing played."""
+        if not always and not (self.link_sound if link_status else self.sound).isChecked():
             return
         speaker = self.settings.value("sound/speaker", "true") in (True, "true")
         if not sound.play(name, speaker=speaker, buzzer=str(self.settings.value("sound/buzzer", sound.AUTO))):

@@ -21,7 +21,7 @@ import pygame
 
 from .. import __version__, plugins
 from ..core import battery as batt
-from ..core import sound, system, themes
+from ..core import pack_voltage, sound, system, themes
 from ..core.settings import Settings
 from . import input as inp
 from . import modes, ui
@@ -31,6 +31,8 @@ from .ui import UI, Theme
 
 TAP_SLOP_MM = 2.5           # a finger moving less than this is a tap, more is a drag
 HOLD_S = 0.5                # a finger held still this long picks up what's under it (ui.hold)
+PACK_OK = "Yeah, ok"        # the low-battery notice's own word for "I've seen it"
+PACK_KEYS_AFTER = 0.8       # seconds the notice is up before the hardware buttons above it are its own
 MIN_WINDOW = 320            # pixels: the smallest a window may be dragged to, either way
 
 
@@ -97,6 +99,7 @@ class DeviceApp:
         self.running = True
         self.switch_to: str | None = None   # another front-end to start once this one has closed
         self.restart = False                # System > Software > Check for updates: start the new version on closing
+        self._pack_up: float | None = None  # since when the low-battery notice is up
         self._pressed = None                # the tap area under the finger, drawn lit while it's down
         self._chirped = False               # one touch chirp per frame (a tap can also be a soft key)
         self._touch = None              # (start pos, tap fn, scroller, moved, last pos)
@@ -297,7 +300,7 @@ class DeviceApp:
                 slots.append(SoftKey("Timestamp", self.ctx.tag))
             elif b5 == inp.HOLD:
                 slots.append(SoftKey("Hold", lambda: self.action(inp.HOLD), active=self.ctx.held))
-        return slots
+        return self._pack_keys(slots)
 
     def chirp(self):
         """Touch / button feedback (System > Sound > Chirp on taps), at most once a frame."""
@@ -535,6 +538,7 @@ class DeviceApp:
         # the screens: everything from the top-most full screen up, so a dialog shows over its page
         base = max(i for i, s in enumerate(self.stack) if not s.modal)
         inner = content.inflate(-self.theme.pad * 2, -self.theme.pad)
+        self.ctx.pack_on_screen = False
         for s in self.stack[base:]:
             self.canvas.set_clip(content)
             s.draw(u, inner if not s.modal else content)
@@ -542,6 +546,7 @@ class DeviceApp:
         self._draw_softkeys(u, keys)
         self._draw_status(u, stat)
         self._draw_toast(u, content)
+        self._draw_pack_alarm(u, content)
         if self._pressed is not None:           # the finger's on it: show it took the tap
             u.glow(self._pressed)
         if self.rotate:
@@ -646,6 +651,55 @@ class DeviceApp:
         """A thin line where a bar meets the page, so the chrome reads as its own layer."""
         y = rect.bottom - 1 if rect.y == 0 else rect.y
         pygame.draw.line(u.surface, u.color("line"), (rect.x, y), (rect.right, y), 1)
+
+    def pack_notice(self) -> tuple[str, int] | None:
+        """(headline, the battery's volts) while the low-battery notice is up, else None: dismissed, or Live is
+        showing the value itself."""
+        ctx = self.ctx
+        setting = ctx.settings.get(pack_voltage.SETTING)
+        head, _why = ctx.pack.notice(setting)
+        return (head, ctx.pack.nominal(setting)) if head and not ctx.pack_on_screen else None
+
+    def _pack_keys(self, slots: list) -> list:
+        """The notice's buttons on the soft keys above it, for a unit without touch. Not at once: a press on its way
+        was meant for the key that was there. A dialog keeps its own keys (its question comes first)."""
+        if self.pack_notice() is None:
+            self._pack_up = None
+            return slots
+        self._pack_up = self._pack_up or time.monotonic()
+        if self.top.modal or time.monotonic() - self._pack_up < PACK_KEYS_AFTER:
+            return slots
+        return [*slots[:2], SoftKey("View", self.pack_view), SoftKey(PACK_OK, self.ctx.pack.dismiss), *slots[4:]]
+
+    def pack_view(self):
+        from .screens.live import LivePage
+        keys = self.ctx.pack.keys()
+        self.ctx.pack.dismiss()
+        self.open_mode("can")
+        self.top.show_page(LivePage)
+        self.top.page.show_values(keys)
+
+    def _draw_pack_alarm(self, u: UI, content):
+        """The truck's battery is too low: in the corner of any page, until it's read or over."""
+        got, t = self.pack_notice(), self.theme
+        if got is None:
+            return
+        head, n = got
+        limit = pack_voltage.LIMITS[n]
+        lines = [(head, "big"), (f"{n} V truck: under {limit:.0f} V is too low, even working hard", "small")]
+        w = max(t.font(f).size(x)[0] for x, f in lines) + t.pad * 3
+        heights = [t.font(f).get_linesize() for _x, f in lines]
+        r = pygame.Rect(0, 0, min(content.w - 2 * t.pad, w), sum(heights) + t.touch + t.pad * 3)
+        r.topright = (content.right - t.pad, content.y + t.pad)
+        u.card(r, "bad", t.radius)
+        u.hit(r, lambda: None)                      # a tap beside the buttons does nothing to the page under it
+        y = r.y + t.pad
+        for (x, f), h in zip(lines, heights):
+            u.text(x, (r.x + t.pad * 3 // 2, y + h // 2), f, "on_bad", max_w=r.w - 3 * t.pad)
+            y += h
+        half = (r.w - 3 * t.pad) // 2
+        for i, (label, fn) in enumerate((("View", self.pack_view), (PACK_OK, self.ctx.pack.dismiss))):
+            u.button(pygame.Rect(r.x + t.pad + i * (half + t.pad), y + t.pad, half, t.touch), label, fn)
 
     def _draw_toast(self, u: UI, content):
         msg = self.ctx.current_toast()

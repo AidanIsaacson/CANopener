@@ -131,3 +131,21 @@ def test_the_handheld_hears_the_car_once_its_vin_is_known():
     finally:
         ctx.session = ctx.obd_streamer = ctx.car = None
         ctx.shutdown()
+
+
+def test_values_a_profile_names_live_on_the_cars_page():
+    """They have no PID: searching the list, a code's PIDs and what to poll must take that."""
+    from canopener.core import profiles
+    from canopener.core.live import HEARD, ObdLiveData
+    from canopener.core.session import Session
+    profiles.apply(profiles.parse_profile({"name": "My car", "protocol": "obd2", "signals": [
+        {"name": "Brake pedal", "id": "0x123", "start": 0, "length": 1}]}, "my-car"))
+    try:
+        s, m = Session(None), ObdLiveData()
+        s.feed(CanFrame(0x123, bytes(8), False, 1000.0))
+        assert m.sample(s)
+        (key,) = m.order
+        assert key[1] == HEARD and m.matches(key) and m.matches(key, "brake") and not m.matches(key, "0c")
+        assert m.find_pids([0x0C]) == [] and m.polled() == [] and m.ids(m.rows[key]) == ("Bus", "123")
+    finally:
+        profiles.apply(None)

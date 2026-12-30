@@ -20,6 +20,22 @@ From going back over our recordings of a Yale walkie pallet truck (Zapi COMBIACX
   taken for ours.
 - A plugin can bring its own device files (`device_dirs()`), building on the built-in ones.
 
+**An alarm for a truck's battery voltage**, on the handheld and the desktop:
+
+- The first readings say which battery it is (36 to 40 V: a 36 V truck). When it then drops under about 1.7 V a cell, which is
+  **20, 30 or 40 V** for a 24, 36 or 48 V truck, there's a short warble, the value's whole row turns red on Live, and on
+  any other page a red notice comes up in the corner. It stays at least six seconds, with the lowest reading.
+- **View** opens the voltage readings on Live, **Yeah, ok** just closes it (on the handheld also with the two buttons above it).
+  After either it stays away for five minutes, even if the voltage dips again, and makes no more sound on that connection.
+- It watches any battery, keyswitch or supply voltage being read at the time: what the truck broadcasts, on any page, and what
+  it only gives when asked, while Live is open. Nothing extra is sent.
+- **System > Sound > Truck battery low alarm** (desktop: **Settings > Truck battery alarm**) sets the battery by hand or
+  turns it off. Machines with an engine are left alone.
+- Checked on our recording of a 36 V rider whose battery fell to 27.1 V raising the mast, and of a healthy 24 V stacker
+  (23.5 V at its hardest: no alarm).
+
+Fixed: values a profile names on a car's bus could stop the desktop's and the handheld's car Live list (since 0.6.3).
+
 ## 0.6.3 (2026-12-29)
 
 From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:

@@ -64,6 +64,7 @@ DEFAULTS: dict = {
     "sound.volume": 80,                 # speaker volume, 0-100 (core.sound.amplitude)
     "sound.touch": False,               # chirp on every tap / button press (the handheld)
     "sound.tones": {},                  # event -> tone name or "off" (core.sound.EVENTS / TONES)
+    "battery.truck": "auto",            # the truck's battery for the low-voltage alarm: auto / 24 / 36 / 48 / 0 = off
     "log.plan": [],
     "log.triggers": [],                 # timestamps the bus sets while recording (core.capture_triggers)
     # measurement sources (core.meters)

@@ -10,7 +10,7 @@ import subprocess
 import time
 
 from ... import __version__
-from ...core import config, hardware, meters, sound, storage, system, themes, units, updates
+from ...core import config, hardware, meters, pack_voltage, sound, storage, system, themes, units, updates
 from ...core.connection import SIM_CARS
 from ..input import ACTION_NAMES
 from . import calibrate, diagnostics
@@ -263,6 +263,8 @@ class SettingsScreen(Screen):
             self._toggle("Chirp on taps and buttons", "sound.touch", lambda: ctx.cue("touch"),
                          hint="a short tick each time a press registers"),
             self._toggle("Chime when CAN traffic drops / returns", "sound.link_cues"),
+            self._row("Truck battery low alarm", pack_voltage.SETTING, pack_voltage.CHOICES,
+                      hint="electric trucks: Auto tells 24, 36 or 48 V from what it reads when connected"),
             Row("Tones for events", select=lambda: self.app.push(TonesScreen(self.app)),
                 hint="pick a sound (or none) for each: log started, codes found, ..."),
             Row("Buzzer", kind="header"),

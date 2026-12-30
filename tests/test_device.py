@@ -3946,3 +3946,77 @@ def test_the_upload_server_and_token_are_typed_on_the_handheld(app_for, monkeypa
     assert stat.S_IMODE(os.stat(upload.token_path()).st_mode) == 0o600
     from canopener.core import settings as settings_mod
     assert not os.path.exists(settings_mod.path()) or "s3cret" not in open(settings_mod.path()).read()
+
+
+def _low_truck(ctx, volts, secs=0.0):
+    """36 V on the bus at ``volts``, on a clock of its own (``ctx.tick`` is given the time)."""
+    from canopener.can.frame import CanFrame
+    data = bytes(4) + round(volts * 100).to_bytes(2, "little") + bytes(2)
+    end = ctx.clock + secs
+    while ctx.clock <= end:
+        ctx.session.feed(CanFrame(0x181, data, False, ctx.clock))
+        ctx.tick(ctx.clock)
+        ctx.clock += 0.25
+
+
+def test_truck_battery_alarm_in_the_corner_and_on_live(app_for, monkeypatch):
+    from canopener.can.backends import VirtualBackend, VirtualBus
+    from canopener.core import connection, profiles
+    from canopener.core.session import Session
+    from canopener.device.screens.live import LivePage
+    app = app_for()
+    ctx = app.ctx
+    heard = []
+    monkeypatch.setattr(ctx, "cue", lambda event, link_status=False: heard.append(event) or True)
+    profiles.apply(profiles.parse_profile({"name": "Truck", "protocol": "canopen", "signals": [
+        {"name": "Battery voltage", "id": "0x181", "start": 4, "length": 2, "scale": 0.01, "unit": "V"}]}, "truck"))
+    monkeypatch.setattr(type(ctx), "protocol", property(lambda self: profiles.CANOPEN))
+    monkeypatch.setattr(app, "_draw_status", lambda *a: None)
+    ctx.session, ctx.clock = Session(VirtualBackend(VirtualBus(), "truck")), time.time()
+    ctx.connection = connection.Connection(connection.SOCKETCAN, ctx.session)
+    drawn = []
+    text = app.ui.text
+    monkeypatch.setattr(app.ui, "text", lambda s, *a, **k: drawn.append(str(s)) or text(s, *a, **k))
+
+    def frame():
+        drawn.clear()
+        ctx.tick = lambda now=None: None
+        app.step([])
+        del ctx.tick
+        return any(s.startswith("Battery low") for s in drawn)
+    _low_truck(ctx, 36.4, 4)
+    assert ctx.pack.found == 36 and not frame()
+    ctx.held = True                                             # Hold freezes the screen, not the alarm
+    _low_truck(ctx, 28.6, 1)
+    ctx.held = False
+    assert heard.count("truck_volts") == 1 and frame()          # on the home screen: in the corner
+    assert any("36 V truck" in m for _t, m in ctx.messages)
+    _low_truck(ctx, 28.6, 1)
+    app.open_mode("can")
+    app.top.show_page(LivePage)
+    assert not frame() and ctx.pack_on_screen                   # Live shows the value itself, in red
+    app.home()
+    # the notice's two buttons, on the screen and on the hardware buttons above it (not in the first moment)
+    app._pack_up = None
+    assert frame() and "View" not in [k and k.label for k in app.softkey_slots()]
+    app._pack_up -= 1
+    assert [k.label for k in app.softkey_slots()[2:4]] == ["View", "Yeah, ok"]
+    app.action("soft3")
+    page = app.top.page
+    assert isinstance(page, LivePage) and page.big
+    assert [m.rows[k].sig.name for m, k in page.picked()] == ["Battery voltage"]
+    app.home()
+    assert not frame() and app.softkey_slots()[3].label != "Yeah, ok"           # viewing it counts as read
+    ctx.pack._quiet_until = 0.0
+    assert frame()
+    app._pack_up -= 1
+    app.action("soft4")
+    assert not frame()
+    ctx.pack._quiet_until = 0.0
+    _low_truck(ctx, 36.0, 12)
+    assert ctx.pack.alarm is None and not frame() and heard.count("truck_volts") == 1
+    ctx.settings.set("battery.truck", 0)
+    _low_truck(ctx, 28.0, 2)
+    assert not frame() and heard.count("truck_volts") == 1
+    ctx.connection = ctx.session = None
+    profiles.apply(None)

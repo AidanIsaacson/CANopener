@@ -53,6 +53,11 @@ class Signal:
         return "; ".join(bits)
 
     @property
+    def pid(self) -> None:
+        """Not an OBD-II value: on a car's Live page these sit among ones that are."""
+        return None
+
+    @property
     def is_text(self) -> bool:
         return self.kind == TEXT
 

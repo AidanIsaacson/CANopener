@@ -33,6 +33,7 @@ from .context import AppContext
 from .export_dialog import ExportDialog
 from .hotkeys import Hotkeys, KeybindDialog
 from .log_panel import LogPanel
+from .pack_notice import PackNotice, add_menu
 from .qt import QT_API, Qt, QtCore, QtGui, QtWidgets, Signal
 from .request_dialog import RequestDialog
 from .settings_dialog import SoundDialog, UnitsDialog
@@ -243,6 +244,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._restore_settings()
         self._fit_to_screen()
+        self.pack = PackNotice(self)            # an electric truck's battery voltage, too low while it's read
         self.timer = QtCore.QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(REFRESH_MS)
@@ -417,6 +419,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.theme_menu.aboutToShow.connect(self._fill_theme_menu)
         self._action(st, "Log tool &keys...", self.edit_keys)
         self._action(st, "Sound &cues (speaker / buzzer)...", self.edit_sound)
+        self.pack_menu = add_menu(self, st)
         self._action(st, "&Save folder...", self.log_panel._change_folder)
         self._action(st, "Set up &passwordless CAN access...", self._install_sudoers)
         self.autoconnect_action = QtGui.QAction("&Connect on startup", self, checkable=True)
@@ -1602,6 +1605,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self.obd.tick()
         else:
             self.live.sample()
+        self.pack.tick()
         self.log_panel.refresh()
         for fn in self._plugin_refresh:
             try:
