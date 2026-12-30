@@ -3,7 +3,7 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
-## Unreleased
+## 0.6.4 (2026-12-30)
 
 From going back over our recordings of a Yale walkie pallet truck (Zapi COMBIACX):
 
@@ -33,6 +33,8 @@ From going back over our recordings of a Yale walkie pallet truck (Zapi COMBIACX
   turns it off. Machines with an engine are left alone.
 - Checked on our recording of a 36 V rider whose battery fell to 27.1 V raising the mast, and of a healthy 24 V stacker
   (23.5 V at its hardest: no alarm).
+
+The handheld's **Meter** shows four probes two by two, so a reading has room; more than fit scroll.
 
 Fixed: values a profile names on a car's bus could stop the desktop's and the handheld's car Live list (since 0.6.3).
 

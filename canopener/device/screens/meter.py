@@ -15,7 +15,7 @@ import pygame
 
 from ...core import measure
 from .. import input as inp
-from ..ui import GridView
+from ..ui import GridView, draw_scroll_bar
 from .base import Row, RowList, Screen, SoftKey, log_key
 from .live import draw_value_tile
 
@@ -160,13 +160,22 @@ class MeterScreen(Screen):
         saved = ctx.settings.get(ZOOM)
         saved = tuple(saved) if saved else None
         self.grid.zoom = keys.index(saved) if saved in keys else None
-        tiles = self.grid.layout(area, len(keys), round(t.touch * 4), round(t.touch * 2.2), 4)
+        # as even as the count allows, like Live's grid: four probes are 2 x 2, wide enough for their readings
+        tiles, total = self.grid.squares(area, len(keys), round(t.touch * 3.2), round(t.touch * 1.9))
+        clip = ui.surface.get_clip()
+        ui.surface.set_clip(area.clip(clip) if clip else area)
         for i, (k, r) in enumerate(zip(keys, tiles)):
+            if not r.colliderect(area):
+                continue
             if self.hold is not None and k in self.hold:
                 draw_value_tile(ui, r, m, self.hold[k], ctx.units, i == self.grid.focus, "HOLD")
             else:
                 draw_value_tile(ui, r, m, m.rows[k], ctx.units, i == self.grid.focus)
-            ui.hit(r, lambda i=i: self._tap(i, keys))
+            ui.hit(r.clip(area), lambda i=i: self._tap(i, keys))
+        ui.surface.set_clip(clip)
+        if total > area.h:                      # more than fit: they scroll
+            draw_scroll_bar(ui, area, total, self.grid.offset)
+            ui.drag(area, self.grid)
 
     def _tap(self, i, keys):
         if self.grid.tap(i):                    # a double tap: enlarged, or back in the grid

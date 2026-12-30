@@ -837,6 +837,25 @@ def test_every_screen_draws_at_common_panel_sizes(app_for, size):
     app.step([])
 
 
+@pytest.mark.parametrize("size", [(800, 480), (1280, 800)])
+def test_four_probes_are_two_by_two(app_for, monkeypatch, size):
+    """Four in one row left too little width for a reading."""
+    from canopener.device.screens import meter
+    app = app_for(size, meters__sim=True)
+    app.open_mode("meter")
+    end = time.time() + 5
+    while time.time() < end and len(app.ctx.meter_live.order) < 4:
+        app.step([])
+        time.sleep(0.02)
+    tiles = []
+    monkeypatch.setattr(meter, "draw_value_tile", lambda ui, r, *a, **k: tiles.append(r))
+    app.step([])
+    assert len(tiles) == 4 and len({r.x for r in tiles}) == 2 and len({r.y for r in tiles}) == 2
+    assert min(r.w for r in tiles) > size[0] * 0.45
+    app.action(inp.DOWN)
+    assert app.top.grid.focus == 2
+
+
 def test_config_txt_controls_send_the_keys_the_app_expects():
     """deploy/raspberry-pi/config-controls.txt and input.DEFAULT_KEYS must agree (CLAUDE.md)."""
     import re
