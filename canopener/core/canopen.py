@@ -20,7 +20,7 @@ from ..can.frame import CanFrame
 from ..canopen import cob, emcy, nmt, objects, pdo, sdo
 from ..canopen.sdo import SdoAbort, SdoError
 from ..j1939.addresses import sa_name
-from . import devices
+from . import devices, manners
 
 __all__ = ["CanopenClient", "SdoAbort", "SdoError", "CanopenCode", "codes", "source_name", "node_src", "id_src"]
 
@@ -68,8 +68,8 @@ def warning_clear(node: int, device=None) -> str:
     how = d.clear_by if d is not None else None
     if how is not None:
         steps = " then ".join(str(v) for v in how.values)
-        method = (f"This sets its clear command ({_clear_label(how)}) to {steps}, as its maker's manual "
-                  "describes; if that's refused or leaves entries, it writes 0 to object 1003 sub 0, the "
+        method = (f"This sets its clear command ({_clear_label(how)}) to {steps}, {how.known}; if that's refused "
+                  "or leaves entries, it writes 0 to object 1003 sub 0, the "
                   "standard CANopen way.")
     else:
         method = "This writes 0 to its pre-defined error field (object 1003 sub 0), the standard CANopen way."
@@ -78,10 +78,42 @@ def warning_clear(node: int, device=None) -> str:
             "is still there.")
 
 
-def warning_clear_nodes(nodes: list[int]) -> str:
+def others_asking(session, nodes=None) -> str:
+    """What to know before clearing codes when somebody else on the bus is asking these nodes too, or ""."""
+    busy = [n for n in manners.of(session).others() if nodes is None or n in nodes] if session is not None else []
+    if not busy:
+        return ""
+    return (f"Something else on this machine keeps asking {canopen.node_name(busy[0])} for data: often a telematics "
+            "box. Unplug it first. On a pallet truck we recorded, clearing with it plugged in jammed the bus, and the "
+            "truck wouldn't drive until the key had been off and on.")
+
+
+JAM_ORDERS, JAM_SECONDS = 20, 3.0
+
+
+def jam(session) -> str:
+    """The bus is being flooded with orders to every module (NMT): what it means and what to do, or "". Seen on
+    a pallet truck after its codes were cleared: "go pre-operational" 60 times a second, so nothing ran."""
+    if session is None:
+        return ""
+    with session.lock:
+        orders = list(session.canopen.orders)
+        now = max((n.last_seen for n in session.canopen.nodes.values()), default=0.0)
+    recent = [cmd for t, cmd, _node in orders if now - t < JAM_SECONDS]
+    if len(recent) < JAM_ORDERS or recent[-1] == nmt.START:
+        return ""
+    label = nmt.COMMANDS[recent[-1]][0]
+    return (f"The bus is jammed: something keeps ordering the modules to '{label}', "
+            f"{len(recent) / JAM_SECONDS:.0f} times a second, so the machine can't run. Turn the key off, unplug the "
+            "telematics box if it has one, and turn the key back on.")
+
+
+def warning_clear_nodes(nodes: list[int], session=None) -> str:
     """``warning_clear`` for several nodes at once: the first one's text, then the others, each
     with its own method where its device documents one."""
     text = warning_clear(nodes[0])
+    if (somebody := others_asking(session, nodes)):
+        text = f"{somebody}\n\n{text}"
     rest = nodes[1:]
     if rest:
         text += "\n\n(The same for nodes " + ", ".join(f"{n:02X}" for n in rest) + ".)"
@@ -117,6 +149,8 @@ class CanopenClient:
             else threading.Lock()
         self._rx: queue.Queue = queue.Queue()
         self._want: set[int] = set()
+        self.manners = manners.of(session)
+        self.no_history: set[int] = set()       # nodes that said they keep no list of errors
         session.add_listener(self._on_frame)
 
     def close(self):
@@ -134,7 +168,9 @@ class CanopenClient:
         if not self.session.send_frame(CanFrame(can_id, data, extended=False)):
             raise SdoError("could not send (listen-only, or the bus refused it)")
 
-    def _answer(self, node: int, deadline: float) -> sdo.SdoFrame:
+    def _answer(self, node: int, deadline: float, about: tuple[int, int] | None = None) -> sdo.SdoFrame:
+        """The node's next answer. ``about``: the object asked for. An answer naming another one is somebody
+        else's (everybody hears them), or a stuck sender's: ours is still to come."""
         while True:
             left = deadline - time.time()
             if left <= 0:
@@ -145,7 +181,7 @@ class CanopenClient:
                 continue
             if can_id == cob.SDO_TX + node:
                 f = sdo.parse(data, from_node=True)
-                if f is not None:
+                if f is not None and (about is None or f.kind.endswith("segment") or (f.index, f.sub) == about):
                     return f
 
     def _begin(self, node: int):
@@ -163,8 +199,9 @@ class CanopenClient:
         with self._lock:
             self._begin(node)
             try:
+                self.manners.wait(node)
                 self._send(cob.SDO_RX + node, sdo.upload_request(index, sub))
-                f = self._answer(node, time.time() + self.timeout)
+                f = self._answer(node, time.time() + self.timeout, (index, sub))
                 if f.kind == "abort":
                     raise SdoAbort(f.abort_code, index, sub)
                 if f.kind != "upload" or (f.index, f.sub) != (index, sub):
@@ -195,8 +232,9 @@ class CanopenClient:
             try:
                 n = 4 - len(value)
                 cmd = bytes([sdo.CCS_INITIATE_DOWNLOAD << 5 | n << 2 | 0x03])
+                self.manners.wait(node)
                 self._send(cob.SDO_RX + node, cmd + bytes([index & 0xFF, index >> 8, sub]) + value.ljust(4, b"\0"))
-                f = self._answer(node, time.time() + self.timeout)
+                f = self._answer(node, time.time() + self.timeout, (index, sub))
                 if f.kind == "abort":
                     raise SdoAbort(f.abort_code, index, sub)
                 if f.kind != "download":
@@ -277,18 +315,26 @@ class CanopenClient:
 
     def error_history(self, node: int) -> list[int]:
         """The node's stored errors (object 0x1003), newest first, as 32-bit values (low 16 bits
-        = the EMCY error code, high 16 = manufacturer extra). Empty if it has no history object."""
+        = the EMCY error code, high 16 = manufacturer extra). Empty if it has no history object, and then
+        it's in ``no_history``: that isn't the same as "no errors". A device that keeps its log in another
+        object (``devices.Device.log``) is asked for that one: its own entries, as ``log_entry`` has them."""
+        d = devices.assigned(node)
+        where = d.log if d is not None and d.log else objects.ERROR_HISTORY
+        self.no_history.discard(node)
         try:
-            count = self.upload(node, objects.ERROR_HISTORY, 0)
+            count = self.upload(node, where, 0)
         except SdoAbort:
+            self.no_history.add(node)
             return []
         out = []
         for sub in range(1, min(count[0] if count else 0, 254) + 1):
             try:
-                out.append(objects.as_uint(self.upload(node, objects.ERROR_HISTORY, sub)))
+                out.append(objects.as_uint(self.upload(node, where, sub)))
             except SdoAbort:
                 break
-        return out
+        if where == objects.ERROR_HISTORY:
+            return out
+        return [v for v, n in map(log_entry, out) if n in (node, 0)]
 
     def find_nodes(self, listen: float = 0.6) -> list[int]:
         """Ask every node ID (1-127) for its device type, to find nodes that don't send heartbeats.
@@ -348,6 +394,8 @@ class CanopenClient:
                 if left is None:        # no 0x1003, or no answer: can't tell
                     return f"{label} written (the history couldn't be read back to check)"
                 note = f"{label} written, but {left} entries were left"
+                if d.log:               # 0x1003 isn't its log: what's there came back by itself
+                    return f"{note}: a fault that's still there comes straight back"
         try:
             self._download_expedited(node, objects.ERROR_HISTORY, 0, b"\x00")
         except SdoError as e:
@@ -371,9 +419,10 @@ class CanopenClient:
         return devices.library().match(vendor or None, product, name, hardware)[0]
 
     def _history_count(self, node: int) -> int | None:
-        """0x1003 sub 0 (how many entries), None if it can't be read."""
+        """How many entries its fault log has (0x1003 sub 0, or its own object's), None if it can't be read."""
+        d = devices.assigned(node)
         try:
-            raw = self.upload(node, objects.ERROR_HISTORY, 0)
+            raw = self.upload(node, d.log if d is not None and d.log else objects.ERROR_HISTORY, 0)
         except SdoError:
             return None
         return raw[0] if raw else 0
@@ -402,6 +451,13 @@ class CanopenClient:
 
 # --- fault codes, shaped for the Fault Codes screen ------------------------------------------------
 
+def log_entry(value: int) -> tuple[int, int]:
+    """(as a 0x1003 entry, the node) for an entry of a fault log that isn't 0x1003 (``devices.Device.log``): the
+    alarm number in both halves, as a Zapi's own 0x1003 has it, with no count (it doesn't say)."""
+    number = value & 0xFFFF
+    return number | (number & 0xFF) << 16, value >> 16 & 0xFF
+
+
 @dataclass
 class CanopenCode:
     """A CANopen error as a fault-code row: an active EMCY, or an entry of the stored history."""
@@ -416,6 +472,8 @@ class CanopenCode:
     entries: int = 1            # how many history entries this row stands for (the same alarm, stored again)
     times: int = 0              # how often the node says it happened (its own count), 0 = it doesn't say
     earlier: bool = False       # read before: the node doesn't answer now
+    alarm: bool = False         # broadcast as the maker's alarm number, with no EMCY (``devices.AlarmAt``)
+    about: int = 0              # the node it says it's about, when it says
     own_log: str = ""           # an active fault in the machine maker's numbers: the controller's own latest alarm
 
     @property
@@ -424,11 +482,12 @@ class CanopenCode:
 
     @property
     def text(self) -> str:
-        return canopen.fault_text(self.node, self.code, self._stored_extra)
+        text = canopen.fault_text(self.node, self.code, self._stored_extra)
+        return f"{text} (about {canopen.node_name(self.about)})" if self.about else text
 
     @property
     def _stored_extra(self) -> int | None:
-        return int.from_bytes(self.extra, "little") if self.status == "Stored" else None
+        return int.from_bytes(self.extra, "little") if self.status == "Stored" or self.alarm else None
 
     @property
     def machine_log(self) -> bool:
@@ -465,7 +524,27 @@ class CanopenCode:
     def maker_bytes(self) -> bytes:
         """``extra``, unless it has been read as a number and a count already."""
         d = devices.assigned(self.node)
-        return b"" if self.status == "Stored" and d is not None and d.history else self.extra
+        return b"" if (self.status == "Stored" or self.alarm) and d is not None and d.history else self.extra
+
+    @property
+    def number_text(self) -> str:
+        """The code for a details page: its label, and the EMCY code behind it where it has one."""
+        d = devices.assigned(self.node)
+        own = self.alarm or self.label.startswith("EMCY") or d is not None and d.log and self.status == "Stored"
+        return self.label if own else f"{self.label} (EMCY {self.code:04X})"
+
+    @property
+    def where_text(self) -> str:
+        """Where a code comes from, in words."""
+        if self.alarm:
+            return "Active: the module says it has this alarm now"
+        if self.status == "Active":
+            return "Active: the node reported it (EMCY) and hasn't reported it cleared"
+        if self.status == "Cleared":
+            return "Seen this session (EMCY), cleared since"
+        d = devices.assigned(self.node)
+        log = d.log if d is not None and d.log else objects.ERROR_HISTORY
+        return f"Stored: in the module's fault log (object {log:04X})"
 
     @property
     def register_text(self) -> str:
@@ -474,6 +553,25 @@ class CanopenCode:
     @property
     def extra_text(self) -> str:
         return self.extra.hex(" ").upper()
+
+
+ALARM_STALE = 15.0      # seconds: an alarm broadcast older than this, from a node still talking, isn't "now"
+
+
+def says_alarm(session, node: int) -> bool:
+    """Whether ``node`` broadcasts the alarm it has now (none counts: that's an answer too)."""
+    d = devices.assigned(node)
+    if d is None or d.alarm is None:
+        return False
+    with session.lock:
+        info = session.canopen.nodes.get(node)
+        return info is not None and d.alarm.cob(node) in info.cobs
+
+
+def _own_log(info, index: int) -> list[int]:
+    count = info.od.get((index, 0))
+    entries = sorted((sub, objects.as_uint(v)) for (i, sub), v in info.od.items() if i == index and sub > 0)
+    return [v for _sub, v in entries[:count[0] if count else None] if v]
 
 
 def codes(session, since: float = 0.0, history: bool = False) -> list[CanopenCode]:
@@ -488,6 +586,13 @@ def codes(session, since: float = 0.0, history: bool = False) -> list[CanopenCod
         stored = {n: [(sub, v) for (i, sub), v in info.od.items() if i == objects.ERROR_HISTORY and sub > 0]
                   for n, info in sn.nodes.items()}
         counts = {n: info.od.get((objects.ERROR_HISTORY, 0)) for n, info in sn.nodes.items()}
+        alarms, logs = [], []
+        for n, info in sn.nodes.items():
+            d = devices.assigned(n)
+            if d is not None and d.log:             # (its 0x1003 only repeats the alarm it has now)
+                stored.pop(n), logs.append((n, _own_log(info, d.log)))
+            if d is not None and d.alarm is not None and (st := info.cobs.get(d.alarm.cob(n))) is not None:
+                alarms.append((n, d.alarm, st.data, st.first, st.last, info.last_seen))
     seen: dict[tuple[int, int], list] = {}
     for e in log:
         if not e.emcy.reset:
@@ -496,6 +601,12 @@ def codes(session, since: float = 0.0, history: bool = False) -> list[CanopenCod
         evs = seen.get((e.node, e.emcy.code), [e])
         out.append(CanopenCode("Active", e.node, e.emcy.code, e.emcy.register, e.emcy.data,
                                evs[0].t, e.t, len(evs)))
+    for n, at, data, first, last, heard in alarms:
+        number = data[at.start] if len(data) > at.start else 0
+        if number and heard - last < ALARM_STALE:
+            byte = dict(at.about).get(number)
+            who = data[byte] if byte is not None and byte < len(data) and 0 < data[byte] < 128 else 0
+            out.append(CanopenCode("Active", n, number, None, bytes([number, 0]), first, last, alarm=True, about=who))
     act = {(c.node, c.code) for c in out}
     latest: dict[int, CanopenCode] = {}         # node -> the top entry of its own log
     for n, entries in stored.items():
@@ -519,8 +630,15 @@ def codes(session, since: float = 0.0, history: bool = False) -> list[CanopenCod
         out += rows.values()
         if rows and d is not None and d.history == "zapi":
             latest[n] = next(iter(rows.values()))
+    mine: dict = {}                 # a master's log names its second processor's alarms too: once is enough
+    for n, entries in logs:
+        for v in entries:
+            val, on = log_entry(v)
+            row = CanopenCode("Stored", on or n, val & 0xFFFF, None, (val >> 16).to_bytes(2, "little"))
+            mine.setdefault((row.node, val), row)
+    out += mine.values()
     for c in out:
-        if c.status == "Active" and 0 < c.code < 0x100 and c.node in latest:
+        if c.status == "Active" and not c.alarm and 0 < c.code < 0x100 and c.node in latest:
             c.own_log = f"{latest[c.node].label} {latest[c.node].text}"
     if history:
         for (n, code), evs in seen.items():

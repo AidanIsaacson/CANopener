@@ -13,7 +13,7 @@ Reads only (SDO uploads), one at a time, and polite about it:
   (``allowed``).
 * **The machine's own questions go first.** A display may be reading the same node, and a node can only
   answer one at a time: on a Hyster R30XM3 (capture 20261209_112109) the traction controller refused
-  its display's question while we were reading it. ``Manners`` hears those questions: it waits while
+  its display's question while we were reading it. ``core.manners`` hears those questions: it waits while
   one is unanswered, and when they come regularly it keeps clear of the next one.
 * **No nagging.** A value the node refuses isn't asked for again; a node that doesn't answer is left
   alone for a while.
@@ -23,12 +23,11 @@ Standard library only.
 
 import threading
 import time
-from collections import deque
 from itertools import cycle
 
-from ..canopen import cob
-from . import interfaces
+from . import interfaces, manners
 from .canopen import CanopenClient, SdoAbort, SdoError
+from .manners import Manners
 from .obd_stream import BACKGROUND_EVERY, plan
 
 SHARE = 0.03            # of the bitrate, for our questions and their answers
@@ -37,8 +36,6 @@ TOP_RATE = 25.0         # reads a second, however fast the bus
 BUSY, FULL = 0.60, 0.80  # of the bitrate in use: above BUSY ask at a quarter of the rate, above FULL not at all
 TIMEOUT = 0.3
 LEAVE_ALONE = 10.0      # seconds, after a node didn't answer
-CLEAR = 0.04            # keep this far from the machine's own next question to the same node
-WAIT_FOR_ANSWER = 0.5   # its question counts as unanswered for no longer than this
 
 
 def allowed(bitrate: int, load: float) -> float:
@@ -64,42 +61,6 @@ def wanted(model, reads, only_picked: bool = False) -> list[tuple[int, int, int]
     return out
 
 
-class Manners:
-    """When may node ``n`` be asked? Fed every frame of the bus; ours are marked ``tx``."""
-
-    def __init__(self):
-        self._asked: dict[int, deque] = {}      # node -> when the machine itself asked it lately
-        self._open: dict[int, float] = {}       # node -> its question that isn't answered yet
-
-    def feed(self, fr):
-        if fr.extended or fr.error or fr.tx:
-            return
-        kind, node = cob.classify(fr.can_id)
-        if kind == "sdo_rx":
-            self._asked.setdefault(node, deque(maxlen=5)).append(fr.timestamp)
-            self._open[node] = fr.timestamp
-        elif kind == "sdo_tx":
-            self._open.pop(node, None)
-
-    def clear_to_ask(self, node: int, now: float) -> bool:
-        asked = self._open.get(node)
-        if asked is not None and now - asked < WAIT_FOR_ANSWER:
-            return False
-        due = self.next_question(node)
-        return due is None or not -CLEAR < due - now < CLEAR
-
-    def next_question(self, node: int) -> float | None:
-        """When the machine's next question to ``node`` is due, if they come at a steady pace."""
-        times = list(self._asked.get(node, ()))
-        if len(times) < 3:
-            return None
-        gaps = [b - a for a, b in zip(times, times[1:])]
-        mean = sum(gaps) / len(gaps)
-        if mean < 4 * CLEAR or max(abs(g - mean) for g in gaps) > 0.1 * mean:
-            return None                         # too quick or too irregular to step around
-        return times[-1] + mean
-
-
 class SdoStreamer:
     def __init__(self, session, bitrate: int = 0):
         self.session = session
@@ -109,7 +70,7 @@ class SdoStreamer:
         self.rate = 0.0                 # answers a second
         self.load = 0.0                 # of the bitrate in use, ours included
         self.held = ""                  # why it isn't asking just now, for the screen
-        self.manners = Manners()
+        self.manners: Manners = manners.of(session)
         self._quiet: dict[int, float] = {}      # node -> leave it alone until
         self._running = False
         self._thread: threading.Thread | None = None
@@ -136,7 +97,6 @@ class SdoStreamer:
         if self._running or not self.available:
             return
         self._running = True
-        self.session.add_listener(self.manners.feed)
         self._thread = threading.Thread(target=self._loop, name="sdo-stream", daemon=True)
         self._thread.start()
 
@@ -146,7 +106,6 @@ class SdoStreamer:
             self._thread.join(timeout=2.0)
         self._thread = None
         self.rate, self.held = 0.0, ""
-        self.session.remove_listener(self.manners.feed)
 
     def _traffic(self) -> float:
         """Bits on the bus so far (11-bit frames, with typical stuffing)."""

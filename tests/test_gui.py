@@ -2167,3 +2167,25 @@ def test_auto_profile_and_editing_profiles_on_the_desktop(app, tmp_path, monkeyp
     w.profile_auto.setChecked(True)
     w.close()
     profiles.apply(None)
+
+
+def test_codes_are_read_when_auto_is_done(app, tmp_path, monkeypatch):
+    """Nobody has to know which button: Auto finds the machine, then its codes are on screen, the first one open."""
+    from canopener.core import auto, connection
+    w = _own_window(tmp_path, monkeypatch)
+    w.show()
+    pump(app, 1.0)
+    w.source.setCurrentIndex(w.source.findData(connection.CANOPEN_SIM))
+    w.connect()
+    pump(app, 1.5)
+    assert w.ctx.result is None
+    w._auto_finished(auto.Machine())
+    end = time.time() + 15
+    while time.time() < end and w.ctx.result is None:
+        pump(app, 0.1)
+    codes = w.codes if hasattr(w, "codes") else next(
+        x for x in w.findChildren(qt.QtWidgets.QWidget) if hasattr(x, "co_rows"))
+    assert w.ctx.result.title == "Full scan" and codes.co_rows and codes.selected() is not None
+    assert "Status" in codes.detail.toPlainText() and codes.jam.isHidden()
+    w.disconnect()
+    w.close()

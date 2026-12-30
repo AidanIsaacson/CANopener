@@ -3,6 +3,23 @@
 What changed in each version, newest first. Versions are git tags (`v0.3.3`): to put a unit back
 on an older one, `git checkout v0.3.2` in its checkout.
 
+## Unreleased
+
+From going back over our recordings of a Yale walkie pallet truck (Zapi COMBIACX):
+
+- **Its fault codes show.** This controller sends no standard error message and keeps its fault log where nothing looked, so
+  the app said *No errors reported* on a truck with a flat battery and alarm 66 standing. Now the alarm it has at the
+  moment is **Active**, its log is **Stored**, both with Zapi's names, what to check and how they clear, and *No Can
+  Msg.* says which module it's missing (*about Node 60*).
+- **A module that keeps no list of errors** no longer counts as one that has none.
+- **The desktop reads the codes by itself** once Auto has worked the machine out, and opens the first one.
+- **A jammed bus is called that.** When something keeps ordering every module to stop, Fault Codes and Auto say so, and
+  how to get out of it. It happened on this truck after its codes were cleared with its telematics box plugged in.
+- **Clearing CANopen codes warns** when something else on the machine, such as a telematics box, is asking the same
+  controller, and says to unplug it first. Our own questions wait for its answers, and its answers are no longer
+  taken for ours.
+- A plugin can bring its own device files (`device_dirs()`), building on the built-in ones.
+
 ## 0.6.3 (2026-12-29)
 
 From an hour's drive in our 2019 Ford F-550, with a vLinker MC+ on the handheld:

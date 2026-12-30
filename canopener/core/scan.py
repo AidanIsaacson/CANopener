@@ -125,6 +125,7 @@ class ScanResult:
     canopen_errors: list[str] = field(default_factory=list)      # nodes that didn't answer a read
     canopen_answered: list[int] = field(default_factory=list)    # nodes that gave their error history
     canopen_silent: list[int] = field(default_factory=list)      # nodes asked for it that didn't answer
+    canopen_no_list: list[int] = field(default_factory=list)     # nodes that answered they don't keep one
     j1939_skipped: bool = False     # no J1939 requests were sent (a CANopen profile, or no J1939 on the bus)
 
     @property
@@ -147,6 +148,8 @@ class ScanResult:
             return f"The questions couldn't be sent: {self.tx_error}"
         if self.quiet or self.canopen_answered:
             return ""
+        if self.canopen_no_list and not self.canopen_silent:
+            return "The modules answered, but none keeps its codes where CANopen puts them."
         if self.canopen_silent or not self.j1939_skipped:
             return "No module answered when asked for its codes."
         return "No module has been asked for its codes: none was found to ask yet."
@@ -220,14 +223,15 @@ def collect(session: Session, requested: list[int], since: float, *, title: str 
     )
 
 
-def read_canopen(session: Session, pgns: list[int]) -> tuple[list[str], list[int], list[int]]:
+def read_canopen(session: Session, pgns: list[int]) -> tuple[list[str], list[int], list[int], list[int]]:
     """The CANopen part of a scan: each node's error history (with DM2, stored codes) and identity
-    (with machine info). Answers land in ``session.canopen`` as they arrive. Returns problems."""
+    (with machine info). Answers land in ``session.canopen`` as they arrive. Returns
+    (problems, nodes that said what they have, silent ones, ones with no list of errors)."""
     nodes = [n.node for n in session.canopen_nodes()]
     if not nodes or session.listen_only:
-        return [], [], []
+        return [], [], [], []
     client = CanopenClient(session, timeout=0.5)
-    problems, answered, silent = [], [], []
+    problems, answered, silent, no_list = [], [], [], []
     try:
         for node in nodes:
             try:
@@ -236,16 +240,17 @@ def read_canopen(session: Session, pgns: list[int]) -> tuple[list[str], list[int
                         client.error_history(node)
                     except SdoError:            # an answer can get lost on a busy bus
                         client.error_history(node)
-                    answered.append(node)
+                    (no_list if node in client.no_history and not canopen.says_alarm(session, node)
+                     else answered).append(node)
                 if PGN_ADDRESS_CLAIM in pgns:
                     client.node_info(node)
             except SdoError as e:
                 problems.append(f"{canopen.source_name(canopen.node_src(node))}: {e}")
-                if DM2 in pgns and node not in answered:
+                if DM2 in pgns and node not in answered and node not in no_list:
                     silent.append(node)
     finally:
         client.close()
-    return problems, answered, silent
+    return problems, answered, silent, no_list
 
 
 def run_scan(session: Session, pgns: list[int], listen: float = 2.5, *, title: str = "Scan",
@@ -266,7 +271,8 @@ def run_scan(session: Session, pgns: list[int], listen: float = 2.5, *, title: s
         if not ok and not sent and session.health.tx_error:
             break                       # the very first request couldn't be sent: the rest won't either
         sleep(0.05)
-    problems, answered, silent = read_canopen(session, pgns) if profiles.speaks_canopen(proto) else ([], [], [])
+    problems, answered, silent, no_list = read_canopen(session, pgns) if profiles.speaks_canopen(proto) \
+        else ([], [], [], [])
     sleep(listen if j1939 else min(listen, 1.0))
     retried = []
     if sent:
@@ -284,7 +290,7 @@ def run_scan(session: Session, pgns: list[int], listen: float = 2.5, *, title: s
     result = collect(session, pgns, t0, title=title)
     result.retried = retried
     result.canopen_errors = problems
-    result.canopen_answered, result.canopen_silent = answered, silent
+    result.canopen_answered, result.canopen_silent, result.canopen_no_list = answered, silent, no_list
     for c in result.canopen:
         c.earlier = c.status == "Stored" and c.node in silent       # what it said before it stopped answering
     result.j1939_skipped = not j1939

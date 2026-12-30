@@ -147,6 +147,10 @@ when asked over SDO (`signed`, `offset` and `decimals` as for a signal). Live Da
 it's open. Auto writes these from the device library, where a device's `"live"` names which of its
 `"objects"` are measurements.
 
+**Controllers with a fault log of their own:** a device file's `"log"` names the object it's in, `"alarm"` where the
+controller broadcasts the alarm it has now (`canopener/core/devices.py`, at the top). A plugin's device files
+(`device_dirs()`) are read after the built-in ones and can be `"like"` them.
+
 **CANopen machines:** `"nodes": {"0x01": "Traction controller"}` names node IDs (like `"sources"`
 for J1939 addresses), `"emcy": {"0xFF01": "..."}` describes a maker's own EMCY error codes,
 `"watch": {"spns": {"520205": [190, "Boom angle"]}, "emcy": {"0xFF01": ["Motor temp"]}}` lists the

@@ -380,6 +380,9 @@ exercise the real backend.
   heard as the profile's `detect` list. Screens: the desktop's Network tab (banner, rows) and Codes
   tab (banner when something's wrong, `gui/module_check.py`), the handheld's Bus and Codes pages
   (`DeviceContext.roster`, checked once a second); CLI `modules`.
+* **Asking without getting in the way** (`core/manners.py`): one `Manners` per session hears who else asks the CANopen
+  nodes (a display, a telematics box). `CanopenClient` and `SdoStreamer` wait for its answers, `others_asking` puts it in
+  the clear's warning. `canopen.jam` tells a bus flooded with NMT orders from a machine that's merely quiet.
 * **Auto's own profiles** (`core/machine_profiles.py`): `save` writes one per machine, told by its modules
   (`fingerprint`: node, vendor, product, hardware; `SAME` of them), and merges a run that got fewer answers into what was
   known. `older_copies` / `tidy` put away the ones from when every run added one; `picker` is what a profile list shows. The

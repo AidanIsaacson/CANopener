@@ -1118,6 +1118,22 @@ class MainWindow(QtWidgets.QMainWindow):
         self.conn_panel.auto.start(session, int(bitrate or 0))
 
     def _auto_finished(self, machine):
+        """Auto is done: the profile for this machine, then its codes, without anybody pressing Read."""
+        from ..core import auto
+        session = self.ctx.session
+        if session is None:
+            return
+        before = profiles.active()
+        self._auto_profile(machine)
+        auto.keep_devices(machine)
+        now = profiles.active()                 # (Auto checked the one that was in use when it started)
+        said = auto.software_of(machine, now) if now is not None and (before is None or now.id != before.id) else None
+        if said is not None:
+            self.conn_panel.auto.note(said[1])
+        if self.ctx.result is None and not session.listen_only and profiles.protocol() != profiles.OBD2:
+            self.ctx.run_preset("full")
+
+    def _auto_profile(self, machine):
         """Use the nodes' own PDO layout as the profile when the one in use is a generic one (a
         profile picked for this machine is kept: the layout is in the report)."""
         from ..core import autoconnect, machine_profiles

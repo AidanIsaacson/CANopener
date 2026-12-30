@@ -46,7 +46,8 @@ def command_frame(command: int, node: int = ALL_NODES) -> tuple[int, bytes]:
 
 
 def parse_command(data: bytes) -> tuple[int, int] | None:
-    """(command, node) from an NMT frame seen on the bus."""
-    if len(data) != 2 or data[0] not in COMMANDS:
+    """(command, node) from an NMT frame seen on the bus. Two bytes; a node acts on a longer one padded with
+    zeros as well (a stuck sender on a pallet truck sent those, and its modules obeyed)."""
+    if len(data) < 2 or any(data[2:]) or data[0] not in COMMANDS:
         return None
     return data[0], data[1]

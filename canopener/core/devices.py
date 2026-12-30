@@ -7,8 +7,8 @@ how its EMCY codes are built, and how its fault history is cleared. ``match`` fi
 for an identity; ``Device.object`` names a mapped object.
 
 Files: ``canopener/devices/*.json`` (built in, public sources only, each citing them: CLAUDE.md
-"Provenance") and ``~/.config/canopener/devices/*.json`` (yours, or a private plugin's: these
-are read after the built-in ones, so an entry there with the same ``id`` replaces it). Format::
+"Provenance") then a plugin's (its ``device_dirs()``), then ``~/.config/canopener/devices/*.json``
+(yours): an entry read later with the same ``id`` replaces the one before. Format::
 
     {"vendor": "0x4349", "maker": "Curtis Instruments",
      "source": "where every fact in this file comes from",
@@ -29,19 +29,26 @@ are read after the built-in ones, so an entry there with the same ``id`` replace
 ``"match": {"hardware": ["ACE0"]}`` goes by the hardware version text (0x1009), the whole of it:
 Zapi's says which controller it is. A node that gives no vendor ID still matches when its device
 name is one of the file's ``"anonymous"`` names (what that maker's nodes answer when they don't say).
-``"like": "zapi-2uc"`` takes the faults, EMCY format and clear method of an earlier entry in the same
-file. A fault's ``"cause"`` and ``"check"`` are shown with its name. The file's ``"numbers"`` are the maker's
-alarm numbers that mean the same on all its controllers, for the ones an entry doesn't list.
+``"like": "zapi-2uc"`` takes the faults (its own are added), EMCY format, fault log and clear method of an earlier
+entry, in the same file or one read before it: a plugin's entry may be like the built-in one it replaces.
+A fault's ``"cause"`` and ``"check"`` are shown with its name. The file's ``"numbers"`` are the maker's alarm numbers
+that mean the same on all its controllers, for the ones an entry doesn't list.
 ``"history"`` says what the high 16 bits of its 0x1003 entries are: ``"zapi"``, Zapi's alarm
 number (the fault entries' ``"zapi"`` field) and a count; ``"machine"``, a display keeping the
 machine's log: where the fault came from and a count, the fault number being the machine maker's.
+``"log": "0x1004"`` is where its fault log is, when that isn't 0x1003: sub 0 counts the entries, and each holds
+the maker's alarm number (16 bits) and the node it was on (the next byte).
+``"alarm": {"pdo": 2, "start": 2, "node": {"248": 4}}`` is where it broadcasts the number of the alarm it has now
+(0: none), for a maker whose controllers send no EMCY; ``"node"`` gives, for some numbers, the byte that says
+which node it's about.
 ``"needs": "CIOS"`` names the hardware version of a module's other processor: Auto says so when that
 one isn't on the bus.
 
 ``"clear_by"`` is the documented clear as SDO writes: each of ``"values"`` written in turn to
 ``"object"`` (``[0, 1]``: a command that acts when it goes from 0 to 1). The clear uses it first and
 falls back to the CiA 301 0x1003 write (``core.canopen.CanopenClient.clear_error_history``). Its
-size is the object's own (read first), else ``"size"`` in bytes.
+size is the object's own (read first), else ``"size"`` in bytes. ``"known": "as ..."`` says how it's known, when
+that isn't the maker's manual.
 
 ``"live": ["0x2114:0", ...]`` picks the objects that are measurements, not settings: what Auto asks the
 module for, and Live data keeps asking while it's open (``core.sdo_stream``).
@@ -89,6 +96,7 @@ class ClearBy:
     values: tuple[int, ...] = (1,)
     size: int = 0                         # bytes; 0 = the object's own size (read it first)
     name: str = ""                        # the maker's name for the object
+    known: str = "as its maker's manual describes"
 
     @property
     def place(self) -> str:
@@ -104,7 +112,27 @@ def _clear_by(raw, objects_: dict) -> ClearBy | None:
     if index is None or s is None or not values:
         return None
     named = (objects_.get((index, s)) or {}).get("name", "")
-    return ClearBy(index, s, values, _int(raw.get("size")) or 0, str(raw.get("name") or named))
+    return ClearBy(index, s, values, _int(raw.get("size")) or 0, str(raw.get("name") or named),
+                   str(raw.get("known") or ClearBy.known))
+
+
+@dataclass(frozen=True)
+class AlarmAt:
+    """Where a controller broadcasts the number of the alarm it has now: byte ``start`` of its PDO ``pdo``."""
+    pdo: int
+    start: int
+    about: tuple = ()                     # ((alarm number, the byte with the node it's about), ...)
+
+    def cob(self, node: int) -> int:
+        return 0x80 + 0x100 * self.pdo + node
+
+
+def _alarm_at(raw) -> AlarmAt | None:
+    if not isinstance(raw, dict) or not 1 <= (_int(raw.get("pdo")) or 0) <= 4:
+        return None
+    about = tuple((n, b) for k, v in (raw.get("node") or {}).items()
+                  if (n := _int(k)) is not None and (b := _int(v)) is not None)
+    return AlarmAt(_int(raw["pdo"]), _int(raw.get("start")) or 0, about)
 
 
 @dataclass
@@ -120,6 +148,8 @@ class Device:
     anonymous: tuple[str, ...] = ()       # 0x1008 names this maker's nodes give when they don't say who they are
     numbers: dict = field(default_factory=dict)     # the maker's alarm numbers that mean the same everywhere
     history: str = ""                     # layout of a 0x1003 entry's high 16 bits: "zapi", "machine" or ""
+    log: int = 0                          # the object its fault log is in, when that isn't 0x1003
+    alarm: AlarmAt | None = None          # where it broadcasts the alarm it has now
     code_label: str = ""                  # how its codes are written on the machine: "Hyster {}" (decimal)
     motor: bool = False                   # a motor controller: traction or hydraulics, its name may not say
     live: tuple = ()                      # (index, sub) of the objects that are measurements
@@ -294,7 +324,11 @@ def _layouts(raw) -> dict:
     return out
 
 
-def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
+_ALIKE = ("faults", "emcy", "clear", "clear_by", "history", "log", "alarm")     # what "like" takes over
+
+
+def loads(doc: dict, file: str = "", earlier: dict | None = None) -> tuple[list[Device], Vendor | None]:
+    """A device file's entries. ``earlier`` collects each one as written, for a later file's ``"like"``."""
     ids = doc.get("vendor")
     ids = [v for v in (_int(x) for x in (ids if isinstance(ids, list) else [ids])) if v is not None]
     vendor = ids[0] if ids else None
@@ -302,10 +336,12 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
     source = str(doc.get("source") or "")
     anonymous = tuple(str(n).strip().lower() for n in doc.get("anonymous", []))
     numbers = {n: str(v) for k, v in (doc.get("numbers") or {}).items() if (n := _int(k)) is not None}
-    out, raw = [], {}
+    out, raw = [], earlier if earlier is not None else {}
     for d in doc.get("devices", []):
         like = raw.get(str(d.get("like") or ""), {})
-        d = {**{k: like[k] for k in ("faults", "emcy", "clear", "clear_by", "history") if k in like}, **d}
+        d = {**{k: like[k] for k in _ALIKE if k in like}, **d}
+        d["faults"] = {**like.get("faults", {}), **(d.get("faults") or {})}
+        d["numbers"] = {**like.get("numbers", {}), **numbers}
         raw[str(d.get("id") or "")] = d
         m = d.get("match") or {}
         out.append(Device(
@@ -314,8 +350,10 @@ def loads(doc: dict, file: str = "") -> tuple[list[Device], Vendor | None]:
             source=str(d.get("source") or source),
             names=tuple(str(n) for n in m.get("name", [])),
             products=tuple(p for p in (_int(x) for x in m.get("product", [])) if p is not None),
-            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous, numbers=numbers,
-            history=str(d.get("history") or ""), code_label=str(d.get("code_label") or ""),
+            hardware=tuple(str(h).strip().upper() for h in m.get("hardware", [])), anonymous=anonymous,
+            numbers=d["numbers"],
+            history=str(d.get("history") or ""), log=_int(d.get("log")) or 0, alarm=_alarm_at(d.get("alarm")),
+            code_label=str(d.get("code_label") or ""),
             motor=bool(d.get("motor")), live=_places(d.get("live")),
             beside=tuple((frozenset(str(h).strip().upper() for h in b.get("hardware", [])), _objects(b.get("objects")))
                          for b in d.get("beside", []) if b.get("hardware")),
@@ -334,15 +372,22 @@ def load(dirs: list[str] | None = None) -> Library:
     """Every device file, built-in first. A broken file is skipped and noted in ``problems``."""
     lib = Library()
     by_id: dict[str, int] = {}
-    for folder in dirs if dirs is not None else [BUILTIN_DIR, user_dir()]:
+    earlier: dict = {}
+    if dirs is None:
+        from .. import plugins
+        dirs = [BUILTIN_DIR, *plugins.extra_device_dirs(), user_dir()]
+    for folder in dirs:
         for path in sorted(glob.glob(os.path.join(folder, "*.json"))):
             try:
                 with open(path, encoding="utf-8") as f:
-                    devs, vendor = loads(json.load(f), path)
+                    devs, vendor = loads(json.load(f), path, earlier)
             except (OSError, ValueError, AttributeError, TypeError) as e:
                 lib.problems.append(f"{os.path.basename(path)}: {e}")
                 continue
             if vendor is not None:
+                before = lib.vendors.get(vendor.vendor)
+                if before is not None:              # (a later file adds to a maker, it doesn't drop its other IDs)
+                    vendor.also = tuple(dict.fromkeys(before.also + vendor.also))
                 lib.vendors[vendor.vendor] = vendor
             for d in devs:
                 if d.id in by_id:

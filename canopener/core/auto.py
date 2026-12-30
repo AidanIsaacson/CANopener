@@ -54,7 +54,7 @@ from ..j1939.dtc import decode_dm19
 from ..j1939.info import decode_ascii_fields
 from ..j1939.info import describe as info_describe
 from . import autoconnect, classify, devices, learn, observed, profiles, roles
-from .canopen import CanopenClient, SdoAbort, SdoError, node_concern, node_src, source_name
+from .canopen import CanopenClient, SdoAbort, SdoError, jam, node_concern, node_src, source_name
 from .identity import traffic as identity_traffic
 from .live import UNNAMED
 
@@ -426,9 +426,7 @@ class AutoScan:
     def _software(self):
         """The profile in use was checked on certain software: does this machine run it? (CANopen
         0x100A, J1939 software IDs and DM19 calibration IDs all count.)"""
-        said = [text for mod in self.machine.modules for label, text in mod.identity
-                if "software" in label.lower() or label == "Calibration ID"]
-        got = profiles.software_check(profiles.active(), said)
+        got = software_of(self.machine, profiles.active())
         if got is not None:
             how, text = got
             self.step(FOUND if how == "ok" else WARN if how == "other" else GUESS, text)
@@ -497,6 +495,10 @@ class AutoScan:
         beating = [n.node for n in heard.values() if n.heartbeat.count or n.state is not None]
         if beating:
             self.step(FOUND, f"CANopen node(s) {_nodes(beating)} confirmed by their heartbeat")
+        held = jam(s)
+        if held:
+            self.step(WARN, held, "from the orders heard on the bus; nothing was sent")
+            m.cautions.append(held)
         for n in heard.values():            # a node that won't run the machine, or keeps restarting
             why = node_concern(n)
             if why:
@@ -1166,6 +1168,20 @@ class AutoScan:
 
 def _nodes(ns) -> str:
     return ", ".join(f"{n:02X}" for n in sorted(ns))
+
+
+def software_of(machine, profile) -> tuple[str, str] | None:
+    """``profiles.software_check`` of ``profile`` against what this machine's modules gave."""
+    return profiles.software_check(profile, [text for mod in machine.modules for label, text in mod.identity
+                                             if "software" in label.lower() or label == "Calibration ID"])
+
+
+def keep_devices(machine):
+    """A profile put to use after Auto names only its own nodes' devices (``devices.assign_all``): the other
+    modules stay what Auto found them to be, so their codes keep their names and are read where they are."""
+    for mod in machine.modules:
+        if mod.kind == "canopen" and mod.device is not None and devices.assigned(mod.address) is None:
+            devices.assign(mod.address, mod.device)
 
 
 def _history_text(mod: Module, value: int) -> str:

@@ -304,7 +304,7 @@ class CodesPage(Screen):
             opts.append((f"Error history, {canopen.source_name(item[1].src)} only", [item[1].node]))
 
         def go(nodes):
-            text = canopen.warning_clear_nodes(nodes)
+            text = canopen.warning_clear_nodes(nodes, self.ctx.session)
             confirm(self.app, "Clear the error history?", text, "Clear",
                     lambda: ctx.clear_canopen(nodes, then=self._show_cleared))
         choose(self.app, "Clear which codes?", opts, None, go)
@@ -352,7 +352,7 @@ class CodesPage(Screen):
                 lines.append(f"Maker's extra bytes: {c.extra_text}")
             if c.status != "Stored":
                 lines.append(f"Seen {c.seen}x, last {time.strftime('%H:%M:%S', time.localtime(c.last))}")
-            lines += ["", f"Code: {c.label}" + ("" if c.label.startswith("EMCY") else f" (EMCY {c.code:04X})")]
+            lines += ["", f"Code: {c.number_text}"]
         else:
             r = item[1]
             title = r.spn_text

@@ -8,8 +8,12 @@
     "0x60": "Tiller head",
     "0x70": "Display"
   },
+  "devices": {"0x08": "zapi-combiacx", "0x09": "zapi-combiacx-second"},
   "detect": {"nodes": ["0x08", "0x09", "0x60", "0x70"], "min_match": 3},
   "signals": [
+    {"name": "Active alarm", "id": "0x288", "start": 2, "length": 1, "decimals": 0,
+     "enum": {"0": "None", "66": "66 Battery Low", "209": "209 Param Restore", "228": "228 Tiller Open (standing)",
+              "248": "248 No Can Msg."}, "group": "Alarms"},
     {"name": "Throttle", "id": "0x1E0", "start": 2, "length": 2, "signed": true, "scale": 0.0244140625,
      "unit": "%", "decimals": 0, "group": "Tiller", "low": -100, "high": 100},
     {"name": "Throttle in neutral", "id": "0x1E0", "start": 0, "bit": 0, "bits": 1,

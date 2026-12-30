@@ -87,6 +87,10 @@ class CodesTab(QtWidgets.QWidget):
         # A bare 'communication error' code rarely says which module is gone: name it here.
         self.check = ModuleCheck(only_problems=True, link="Network tab")
         lay.addWidget(self.check)
+        self.jam = QtWidgets.QLabel()                # the whole bus held up: nothing else matters then
+        self.jam.setWordWrap(True)
+        self.jam.hide()
+        lay.addWidget(self.jam)
 
         split = QtWidgets.QSplitter(Qt.Orientation.Vertical)
         self.table = QtWidgets.QTableWidget()
@@ -212,7 +216,7 @@ class CodesTab(QtWidgets.QWidget):
             QtWidgets.QMessageBox.information(self, "Clear CANopen errors", "No CANopen error history read yet: "
                                               "press Read Stored first, or pick a node under ECU.")
             return
-        text = canopen.warning_clear_nodes(nodes)
+        text = canopen.warning_clear_nodes(nodes, s)
         r = QtWidgets.QMessageBox.warning(self, "Clear CANopen errors", text,
                                           QtWidgets.QMessageBox.StandardButton.Yes
                                           | QtWidgets.QMessageBox.StandardButton.No,
@@ -310,7 +314,8 @@ class CodesTab(QtWidgets.QWidget):
             n_act = sum(1 for r in rows if r.status in ("Active", "Emis. active")) + \
                 sum(1 for c in co if c.status == "Active")
             self.summary.setText(f"{res.title}: codes not known" if res.unsure and not rows and not co else
-                                 f"{res.title}: {len(rows) + len(co)} code(s), {n_act} active"
+                                 f"{res.title}: {len(rows) + len(co)} code(s)"
+                                 + (f", {n_act} active" if scan.DM1 in res.requested or n_act else "")
                                  + ("  (listen-only)" if res.listen_only and not res.offline else ""))
         if not rows and not quiet and not co and res is not None:
             t.insertRow(0)
@@ -320,6 +325,9 @@ class CodesTab(QtWidgets.QWidget):
             if self._key(r) == prev_key:
                 t.selectRow(i)
                 break
+        else:
+            if self._items:                             # what the first one means shows without a click
+                t.selectRow(0)
         self.show_detail()
 
     def _fill(self, i: int, vals: list, status: str):
@@ -415,11 +423,7 @@ class CodesTab(QtWidgets.QWidget):
 
     def _canopen_detail(self, c: CanopenCode):
         e = html.escape
-        what = {"Active": "Active: the node reported it (EMCY) and hasn't reported it cleared",
-                "Stored": "Stored: in the node's error history (object 1003)",
-                "Cleared": "Seen this session (EMCY), cleared since"}[c.status]
-        code = c.label if c.label.startswith("EMCY") else f"{c.label} (EMCY {c.code:04X})"
-        info = [("Status", what), ("Source", canopen.source_name(c.src)), ("Error code", code)]
+        info = [("Status", c.where_text), ("Source", canopen.source_name(c.src)), ("Error code", c.number_text)]
         if c.machine_log:
             info.append(("Log", "The machine's own log, kept by this display, in the machine maker's numbers"))
         info += [("", x[0].upper() + x[1:]) for x in c.detail.split("; ") if x]
@@ -458,6 +462,12 @@ class CodesTab(QtWidgets.QWidget):
 
     def refresh(self):
         s = self.ctx.session
+        jam = canopen.jam(s) if s is not None and self.ctx.live and profiles.speaks_canopen() else ""
+        if jam != self.jam.text():
+            bg, fg = themes.tint("bad")
+            self.jam.setStyleSheet(f"background: {bg.name()}; color: {fg.name()}; padding: 8px; font-weight: bold;")
+            self.jam.setText(jam)
+        self.jam.setVisible(bool(jam))
         self.check.show_roster(roster.check(s) if s is not None and profiles.protocol() != profiles.OBD2 else None)
         if self.history.isChecked() and self.ctx.live:
             with self.ctx.session.lock:

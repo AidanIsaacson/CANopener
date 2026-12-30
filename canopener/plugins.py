@@ -20,6 +20,8 @@ The module may define any of these; all are optional:
 
 * ``PLUGIN_NAME`` / ``PLUGIN_VERSION``: strings shown in Help > About
 * ``profile_dirs() -> list[str]``: extra folders of profile JSON files
+* ``device_dirs() -> list[str]``: extra folders of device files (``core.devices``); an entry with a
+  built-in one's ``id`` replaces it, and may be ``"like"`` it
 * ``obdb_dirs() -> list[str]``: extra folders of OBDb signalsets (``core.obdb``: a model's
   ``signalsets/v3`` files in a folder named after it, or single ``Make-Model.json`` files),
   shipped unchanged with their licence; the user's own folder wins for the same name
@@ -92,6 +94,7 @@ class Plugin:
     version: str = ""
     profile_dirs: list[str] = field(default_factory=list)
     obdb_dirs: list[str] = field(default_factory=list)
+    device_dirs: list[str] = field(default_factory=list)
 
     def hook(self, name: str):
         return getattr(self.module, name, None) if self.module is not None else None
@@ -141,6 +144,8 @@ def discover(refresh: bool = False) -> list[Plugin]:
             p.profile_dirs = [d for d in (dirs() if dirs else []) if os.path.isdir(d)]
             dirs = p.hook("obdb_dirs")
             p.obdb_dirs = [d for d in (dirs() if dirs else []) if os.path.isdir(d)]
+            dirs = p.hook("device_dirs")
+            p.device_dirs = [d for d in (dirs() if dirs else []) if os.path.isdir(d)]
         except Exception as e:      # a broken plugin must not stop the app
             p.module, p.error = None, f"{type(e).__name__}: {e}"
         found.append(p)
@@ -158,3 +163,8 @@ def extra_profile_dirs() -> list[str]:
 
 def extra_obdb_dirs() -> list[str]:
     return [d for p in loaded() for d in p.obdb_dirs]
+
+
+def extra_device_dirs() -> list[str]:
+    """Folders of device files (``core.devices``) that plugins add."""
+    return [d for p in loaded() for d in p.device_dirs]

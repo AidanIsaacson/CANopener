@@ -71,7 +71,9 @@ def as_uint(value: bytes) -> int:
 
 
 def as_text(value: bytes) -> str:
-    return bytes(value).split(b"\x00", 1)[0].decode("latin-1").strip()
+    """The text in a value: up to its first zero, not counting zeros in front (a Zapi COMBIACX's
+    name is ``00 00 4E 41``)."""
+    return bytes(value).lstrip(b"\x00").split(b"\x00", 1)[0].decode("latin-1").strip()
 
 
 def show(index: int, sub: int, value: bytes) -> str:

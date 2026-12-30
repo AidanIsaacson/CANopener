@@ -99,6 +99,7 @@ class CanopenSniffer:
         self.nodes: dict[int, NodeInfo] = {}
         self.emcy_log: deque[EmcyEvent] = deque(maxlen=history)
         self.events: deque[tuple[float, str]] = deque(maxlen=history)     # boot-ups, NMT, state changes
+        self.orders: deque[tuple[float, int, int]] = deque(maxlen=400)     # NMT orders heard: when, which, to whom
         self.sync = CobStats()
         self.frames = 0                 # frames that were CANopen
         self._uploads: dict[int, _Upload] = {}
@@ -160,7 +161,10 @@ class CanopenSniffer:
             if cmd is None:
                 return None
             who = "every node" if cmd[1] == 0 else f"node {cmd[1]:02X}"
-            self.events.append((t, f"NMT {nmt.COMMANDS[cmd[0]][0]} to {who}"))
+            last = self.orders[-1] if self.orders else None
+            if last is None or last[1:] != cmd or t - last[0] > 1.0:        # (not each one of a flood)
+                self.events.append((t, f"NMT {nmt.COMMANDS[cmd[0]][0]} to {who}"))
+            self.orders.append((t, *cmd))
             self.frames += 1
             return kind
         elif kind == "sync":

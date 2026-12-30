@@ -2413,6 +2413,7 @@ class DeviceContext:
                 self.apply_profile(active.id)               # yours is built on it: take in what's new
             self.auto_lines.append(f"   Kept {self.profile_name()} (picked for this machine); "
                                    "the nodes' PDO layout is in the report")
+        auto.keep_devices(machine)
         if self.result is not None and any(m.answered for m in machine.modules):
             # the codes were read before Auto knew these modules: read them again, now they can be asked
             self._auto_read_done, self._codes_again = False, True
